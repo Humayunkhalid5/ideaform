@@ -42,6 +42,7 @@ from app.schemas.nlp import (  # noqa: E402
     IdeaClassification,
     RequirementItem,
     StructuredIdea,
+    SuggestedRequirement,
 )
 from app.services.llm.base import LLMResult  # noqa: E402
 
@@ -153,6 +154,15 @@ class FakeLLM:
             RequirementItem(req_type="functional", description="Students can book a session", priority="must"),
             RequirementItem(req_type="non_functional", description="Search returns results within 2 seconds", priority="should"),
         ]
+        self.suggestions = [
+            SuggestedRequirement(
+                req_type="assumption",
+                description="Students pay $4 per month after a 14-day free trial",
+                priority="should",
+                addresses="How it makes money",
+                rationale="Pricing drives the business model score.",
+            ),
+        ]
         self.fail_with: Exception | None = None
 
     def classify(self, idea_text: str):
@@ -171,10 +181,13 @@ class FakeLLM:
             _result(),
         )
 
-    def requirements_(self, idea_text: str):
+    def requirements_(self, idea_text: str, structured: dict | None = None):
         if self.fail_with:
             raise self.fail_with
         return list(self.requirements), _result()
+
+    def suggest(self, idea_text: str, structured: dict | None, existing: list[str]):
+        return list(self.suggestions), _result()
 
 
 @pytest.fixture
@@ -185,4 +198,5 @@ def fake_llm(monkeypatch):
     monkeypatch.setattr(pipeline, "classify_idea", fake.classify)
     monkeypatch.setattr(pipeline, "extract_idea", fake.extract)
     monkeypatch.setattr(pipeline, "extract_requirements", fake.requirements_)
+    monkeypatch.setattr(pipeline, "suggest_requirements", fake.suggest)
     return fake

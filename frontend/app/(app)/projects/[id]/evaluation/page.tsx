@@ -28,6 +28,7 @@ import {
   EvidenceItem,
   ScoreCard,
 } from "@/components/evaluation/parts";
+import { PlanAdvisor } from "@/components/plan/PlanAdvisor";
 import { RadialGauge } from "@/components/scores/RadialGauge";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
@@ -365,8 +366,9 @@ function ImproveSection({
 
   return (
     <div className="flex flex-col gap-4">
+      {isCurrent && <PlanAdvisor projectId={projectId} compact />}
       <Card className="flex flex-col gap-1">
-        <h3 className="t-title text-ink">Improvement loop</h3>
+        <h3 className="t-title text-ink">Rewrite the idea and re-evaluate</h3>
         <p className="max-w-3xl text-[13px] leading-relaxed text-muted">
           Accept, reject or edit each suggestion. Accepted and edited changes are written into
           version {ev.version_no + 1} of the idea, which is then understood and evaluated again

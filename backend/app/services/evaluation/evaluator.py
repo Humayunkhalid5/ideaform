@@ -74,7 +74,8 @@ class EvaluationDraft:
 
 
 def idea_block(title: str, structured: dict | None, idea_text: str) -> str:
-    s = {k: v for k, v in (structured or {}).items() if v and k != "classification"}
+    skip = {"classification", "clarity", "requirement_suggestions"}
+    s = {k: v for k, v in (structured or {}).items() if v and k not in skip}
     return (
         f"PROJECT: {title}\nIDEA TEXT:\n{idea_text[:3000]}\n\n"
         f"STRUCTURED IDEA (JSON):\n{json.dumps(s, ensure_ascii=False)[:1800]}"

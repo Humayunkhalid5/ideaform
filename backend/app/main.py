@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, blueprint, evaluation, health, orchestration, projects, research, runs, versions
+from app.api import advisor, auth, blueprint, evaluation, health, orchestration, projects, research, runs, versions
 from app.config import check_jwt_secret, get_settings
 
 settings = get_settings()
@@ -71,6 +71,7 @@ app.include_router(projects.router)
 app.include_router(versions.router)
 app.include_router(research.router)
 app.include_router(evaluation.router)
+app.include_router(advisor.router)
 app.include_router(blueprint.router)
 app.include_router(blueprint.artifacts_router)
 app.include_router(orchestration.router)
