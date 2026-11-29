@@ -3,6 +3,7 @@ import type {
   HelpLevel,
   Priority,
   ProjectStatus,
+  RequirementSuggestion,
   RequirementType,
   StructuredIdea,
 } from "./types";
@@ -121,6 +122,15 @@ export function readStructured(value: unknown): StructuredIdea | null {
   if (clarity && typeof clarity === "object" && typeof clarity.vague === "boolean") {
     const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
     idea.clarity = { vague: clarity.vague, reasons: list(clarity.reasons), questions: list(clarity.questions) };
+  }
+  if (Array.isArray(record.requirement_suggestions)) {
+    idea.requirement_suggestions = (record.requirement_suggestions as unknown[]).filter(
+      (item): item is RequirementSuggestion =>
+        !!item &&
+        typeof item === "object" &&
+        typeof (item as RequirementSuggestion).id === "string" &&
+        typeof (item as RequirementSuggestion).description === "string",
+    );
   }
   if (
     record.category === "business" ||

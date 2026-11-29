@@ -73,7 +73,8 @@ def test_passages_numbered_once_and_grouped():
     assert ids == [f"E{n}" for n in range(1, len(ids) + 1)]
     assert len(ids) == len({i.chunk_id for i in evidence.items})  # shared passage numbered once
     assert all("E1" in evidence.groups[d] for d in DIMENSIONS)
-    assert "[E1] (source: Source 0" in format_block(evidence.items[:1])
+    block = format_block(evidence.items[:1])
+    assert block.startswith("[E1] (") and ": Source 0" in block
     assert "no evidence retrieved" in format_block([])
 
 
@@ -225,3 +226,13 @@ def test_retry_after_parsing():
     assert abs(_retry_after(resp({"x-ratelimit-reset-tokens": "697ms"})) - 0.697) < 1e-6
     assert _retry_after(resp({"retry-after": "9999"})) == 65.0
     assert _retry_after(resp({})) is None
+
+
+def test_kb_a_passages_are_interleaved_near_the_top():
+    from types import SimpleNamespace
+
+    from app.services.evaluation.evidence import interleave
+
+    general = [SimpleNamespace(chunk_id=i) for i in ("c1", "c2", "c3")]
+    business = [SimpleNamespace(chunk_id=i) for i in ("a1", "c2")]
+    assert [p.chunk_id for p in interleave(general, business)] == ["c1", "a1", "c2", "c3"]

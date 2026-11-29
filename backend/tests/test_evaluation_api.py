@@ -82,7 +82,7 @@ def test_evaluate_builds_validated_six_dimension_evaluation(client, auth, projec
     links = db_session.scalar(select(func.count()).select_from(EvaluationEvidence))
     assert links > 0
     run = db_session.scalar(select(AgentRun).where(AgentRun.agent_name == "evaluation"))
-    assert run.status == "succeeded" and run.prompt_version == "evaluation/v1" and run.tokens_in > 0
+    assert run.status == "succeeded" and run.prompt_version == "evaluation/v2" and run.tokens_in > 0
     # the project had no structure yet, so understanding ran first on its own run
     assert db_session.scalar(select(AgentRun).where(AgentRun.agent_name == "understanding"))
 
