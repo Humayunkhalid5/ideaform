@@ -20,6 +20,7 @@ from app.schemas.project import (
     ProjectDetail,
     ProjectOut,
     ProjectUpdate,
+    RequirementCreate,
     RequirementOut,
     RequirementUpdateRequest,
     VersionOut,
@@ -172,6 +173,8 @@ def update_requirements(
         row = rows[patch.id]
         if patch.description is not None:
             row.description = patch.description
+        if patch.req_type is not None:
+            row.req_type = patch.req_type
         if patch.priority is not None:
             row.priority = patch.priority
         if patch.confirmed is not None:
@@ -180,6 +183,122 @@ def update_requirements(
 
     db.commit()
     return _requirements(db, version)
+
+
+def _suggestions(version: ProjectVersion) -> list[dict]:
+    return list((version.structured_idea or {}).get("requirement_suggestions") or [])
+
+
+def _set_suggestion_status(version: ProjectVersion, suggestion_id: str, status_: str) -> bool:
+    # copies: SQLAlchemy only saves JSONB that compares unequal to what it loaded
+    items = [dict(item) for item in _suggestions(version)]
+    found = False
+    for item in items:
+        if str(item.get("id")) == suggestion_id:
+            item["status"] = status_
+            found = True
+    if found:
+        # reassign so the JSONB change is saved
+        version.structured_idea = {**(version.structured_idea or {}), "requirement_suggestions": items}
+    return found
+
+
+@router.post(
+    "/{project_id}/requirements",
+    response_model=list[RequirementOut],
+    status_code=status.HTTP_201_CREATED,
+)
+def add_requirement(
+    payload: RequirementCreate,
+    project: Project = Depends(get_owned_project),
+    db: Session = Depends(get_db),
+) -> list[ProjectRequirement]:
+    """Add a requirement the user wrote, or one of the suggested next requirements."""
+    version = _version_or_409(db, project)
+    description = payload.description.strip()
+    taken = {r.description.strip().lower() for r in _requirements(db, version)}
+    if payload.suggestion_id and not _set_suggestion_status(version, payload.suggestion_id, "added"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Suggestion not found.")
+    if description.lower() not in taken:
+        db.add(
+            ProjectRequirement(
+                version_id=version.id,
+                req_type=payload.req_type,
+                description=description,
+                priority=payload.priority,
+                source="user",  # the user chose it, so regeneration keeps it
+                confirmed=True,
+            )
+        )
+    db.commit()
+    return _requirements(db, version)
+
+
+@router.delete("/{project_id}/requirements/{requirement_id}", response_model=list[RequirementOut])
+def delete_requirement(
+    requirement_id: uuid.UUID,
+    project: Project = Depends(get_owned_project),
+    db: Session = Depends(get_db),
+) -> list[ProjectRequirement]:
+    version = _version_or_409(db, project)
+    row = db.get(ProjectRequirement, requirement_id)
+    if row is None or row.version_id != version.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not in this project.")
+    db.delete(row)
+    db.commit()
+    return _requirements(db, version)
+
+
+@router.post("/{project_id}/requirements/suggestions", response_model=ProjectDetail)
+def refresh_suggestions(
+    project: Project = Depends(get_owned_project),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ProjectDetail:
+    """Ask for a fresh set of suggested next requirements (one fast model call)."""
+    from app.services.nlp import pipeline
+
+    version = _version_or_409(db, project)
+    if version.structured_idea is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Run extraction first.")
+    ensure_within_quota(db, current_user)
+    suggestions, result = pipeline.build_suggestions(db, version)
+    if result is None:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not suggest requirements right now.")
+    pipeline.store_suggestions(version, suggestions)
+    db.add(
+        AgentRun(
+            project_id=project.id,
+            version_id=version.id,
+            agent_name="requirements",
+            status="succeeded",
+            input_ref={"version_id": str(version.id), "task": "suggestions"},
+            output_ref={"suggestions": len(suggestions)},
+            model_name=result.model,
+            tokens_in=result.tokens_in,
+            tokens_out=result.tokens_out,
+        )
+    )
+    db.commit()
+    db.refresh(project)
+    return _detail(db, project)
+
+
+@router.post(
+    "/{project_id}/requirements/suggestions/{suggestion_id}/dismiss",
+    response_model=ProjectDetail,
+)
+def dismiss_suggestion(
+    suggestion_id: str,
+    project: Project = Depends(get_owned_project),
+    db: Session = Depends(get_db),
+) -> ProjectDetail:
+    version = _version_or_409(db, project)
+    if not _set_suggestion_status(version, suggestion_id, "dismissed"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Suggestion not found.")
+    db.commit()
+    db.refresh(project)
+    return _detail(db, project)
 
 
 def _dispatch(
@@ -214,6 +333,7 @@ def _dispatch(
             logger.warning("celery unavailable, running %s inline for %s", agent_name, project.id)
 
     from app.services.blueprint.agent import run_blueprint
+    from app.services.evaluation.advisor import run_advice
     from app.services.evaluation.agent import run_evaluation
     from app.services.evaluation.improve import run_improvement
     from app.services.nlp import pipeline
@@ -226,6 +346,7 @@ def _dispatch(
         "evaluate_project": run_evaluation,
         "improve_project": run_improvement,
         "generate_blueprint": run_blueprint,
+        "advise_project": run_advice,
     }[task_name]
     stage = "Extraction" if agent_name in ("understanding", "requirements") else agent_name.capitalize()
     try:

@@ -1,16 +1,57 @@
 {
-  "generated_at": "2026-11-25T20:57:14+00:00",
+  "generated_at": "2026-11-29T14:53:59+00:00",
   "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
   "files": {
+    "arxiv": {
+      "duplicate": 39,
+      "chunks": 0
+    },
+    "datasets": {
+      "duplicate": 10,
+      "chunks": 0
+    },
+    "docs": {
+      "duplicate": 28,
+      "chunks": 0
+    },
+    "documents": {},
+    "github": {
+      "duplicate": 21,
+      "chunks": 0
+    },
+    "gleif": {
+      "duplicate": 6,
+      "chunks": 0
+    },
+    "hackernews": {
+      "duplicate": 36,
+      "chunks": 0
+    },
+    "notes": {
+      "duplicate": 7,
+      "chunks": 0
+    },
+    "tech_saas": {
+      "created": 760,
+      "chunks": 2235
+    },
     "wikipedia": {
-      "created": 84,
-      "chunks": 1345
+      "duplicate": 84,
+      "chunks": 0
+    },
+    "worldbank": {
+      "duplicate": 12,
+      "chunks": 0
+    },
+    "yelp": {
+      "created": 272,
+      "chunks": 1327
     }
   },
   "knowledge_bases": {
     "A": {
-      "sources": 118,
-      "chunks": 820
+      "sources": 1150,
+      "chunks": 4382
     },
     "B": {
       "sources": 125,
@@ -18,7 +59,7 @@
     }
   },
   "sources_by_type": {
-    "dataset": 10,
+    "dataset": 1042,
     "wikipedia": 84,
     "github": 21,
     "docs": 28,

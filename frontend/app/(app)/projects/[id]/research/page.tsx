@@ -18,6 +18,7 @@ import {
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { PlanAdvisor } from "@/components/plan/PlanAdvisor";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
@@ -678,6 +679,8 @@ export default function ResearchPage() {
           </Card>
         </div>
       </div>
+
+      {sources.length > 0 && !busy && <PlanAdvisor projectId={id} />}
     </div>
   );
 }

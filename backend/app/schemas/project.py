@@ -42,9 +42,19 @@ class RequirementOut(BaseModel):
 
 class RequirementPatch(BaseModel):
     id: uuid.UUID
+    req_type: ReqType | None = None
     description: str | None = Field(default=None, min_length=3, max_length=2_000)
     priority: Priority | None = None
     confirmed: bool | None = None
+
+
+class RequirementCreate(BaseModel):
+    """A requirement the user writes, or a suggested one they add (``suggestion_id``)."""
+
+    req_type: ReqType = "functional"
+    description: str = Field(min_length=3, max_length=2_000)
+    priority: Priority = "should"
+    suggestion_id: str | None = Field(default=None, max_length=64)
 
 
 class RequirementUpdateRequest(BaseModel):
