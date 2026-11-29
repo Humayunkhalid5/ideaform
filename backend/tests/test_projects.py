@@ -66,7 +66,7 @@ def test_understand_extracts_structure_and_requirements(client, auth, project, f
 
     run = client.get(f"/runs/{r.json()['run_id']}", headers=auth).json()
     assert run["status"] == "succeeded"
-    assert run["tokens_in"] + run["tokens_out"] == 3 * TOKENS
+    assert run["tokens_in"] + run["tokens_out"] == 4 * TOKENS  # classify, extract, requirements, suggestions
 
     detail = client.get(f"/projects/{pid}", headers=auth).json()
     assert detail["status"] == "ready"
@@ -153,7 +153,7 @@ def test_regenerate_keeps_confirmed_and_user_rows(client, auth, project, fake_ll
 
 def test_daily_token_limit_is_enforced(client, auth, project, fake_llm, db_session):
     user = db_session.scalar(select(User))
-    user.daily_token_limit = 3 * TOKENS  # exactly one understanding run
+    user.daily_token_limit = 4 * TOKENS  # exactly one understanding run
     db_session.commit()
 
     pid = project["id"]

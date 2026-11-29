@@ -33,3 +33,15 @@ class RequirementItem(BaseModel):
 
 class RequirementList(BaseModel):
     requirements: list[RequirementItem] = Field(default_factory=list, max_length=40)
+
+
+class SuggestedRequirement(RequirementItem):
+    """A requirement proposed to close a gap the idea text leaves open."""
+
+    source: Literal["extracted", "ai_suggestion"] = "ai_suggestion"
+    addresses: str = Field(default="", max_length=400)  # the missing item it answers
+    rationale: str = Field(default="", max_length=600)
+
+
+class SuggestedRequirementList(BaseModel):
+    suggestions: list[SuggestedRequirement] = Field(default_factory=list, max_length=12)

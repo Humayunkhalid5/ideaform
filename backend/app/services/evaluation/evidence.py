@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from itertools import zip_longest
 from dataclasses import asdict, dataclass, field
 
 from sqlalchemy.orm import Session
@@ -37,6 +38,12 @@ DIMENSION_QUERIES: dict[str, tuple[str, list[str]]] = {
 EXTRA_QUERIES: dict[str, tuple[str, list[str]]] = {
     "risks": ("{domain} startup failure reasons risks {problem}", ["A", "C"]),
 }
+
+# KB-A (curated business datasets) is small next to a project's own crawled pages, so it was
+# outranked and never reached the model. These keys always get a couple of KB-A passages.
+KB_A_KEYS = ("market_opportunity", "business_model", "competition", "risks")
+KB_A_PER_QUERY = 2
+KB_LABELS = {"A": "KB-A business benchmark", "B": "KB-B technical reference", "C": "project research"}
 
 _REF = re.compile(r"\[(E\d{1,3})\]", re.IGNORECASE)
 
@@ -160,7 +167,27 @@ def gather_evidence(
     results: dict[str, list[Passage]] = {}
     for key, (query, kbs) in build_queries(title, structured, idea_text).items():
         results[key] = search(db, query, scope=scope, filters=Filters(kbs=kbs), k=per_query)
+        if key in KB_A_KEYS:
+            try:
+                business = search(
+                    db, query, scope=scope, filters=Filters(kbs=["A"]), k=KB_A_PER_QUERY
+                )
+            except Exception:  # noqa: BLE001 - an empty KB-A must not stop the evaluation
+                business = []
+            results[key] = interleave(results[key], business)
     return number_passages(results)
+
+
+def interleave(general: list[Passage], business: list[Passage]) -> list[Passage]:
+    """Put KB-A passages near the top (2nd, 4th ...) so the per-key round-robin keeps them."""
+    out: list[Passage] = []
+    seen: set = set()
+    for pair in zip_longest(general, business):
+        for p in pair:
+            if p is not None and p.chunk_id not in seen:
+                seen.add(p.chunk_id)
+                out.append(p)
+    return out
 
 
 def format_block(items: list[EvidenceItem], max_chars: int = SNIPPET_CHARS) -> str:
@@ -171,7 +198,8 @@ def format_block(items: list[EvidenceItem], max_chars: int = SNIPPET_CHARS) -> s
     for item in items:
         body = item.content if len(item.content) <= max_chars else item.content[:max_chars] + "…"
         lines.append(
-            f"[{item.id}] (source: {item.title or 'untitled'}, {item.published_at or 'n.d.'}, "
+            f"[{item.id}] ({KB_LABELS.get(item.kb, 'source')}: {item.title or 'untitled'}, "
+            f"{item.published_at or 'n.d.'}, "
             f"{item.url or 'uploaded document'}) {body}"
         )
     return "\n".join(lines)

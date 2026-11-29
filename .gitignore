@@ -34,3 +34,7 @@ backups/
 
 # local dev database (scripts/dev_db.ps1)
 .pgdata/
+
+# Yelp Open Dataset (4.3 GB tar, terms forbid redistribution)
+Yelp-JSON/
+__MACOSX/
