@@ -35,10 +35,13 @@ DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "api_spec": ("ui_ux", "architecture", "database_schema"),
     "prd": ("ui_ux", "architecture"),
     "roadmap": ("ui_ux", "architecture", "database_schema", "api_spec", "prd"),
+    "launch_plan": ("prd", "roadmap"),
 }
-ORDER = ("ui_ux", "architecture", "database_schema", "api_spec", "prd", "roadmap")
+ORDER = ("ui_ux", "architecture", "database_schema", "api_spec", "prd", "roadmap", "launch_plan")
 USES_REFERENCES = {"architecture", "database_schema", "api_spec"}
-USES_EVALUATION = {"ui_ux", "prd"}
+# the launch plan is grounded in a live web search for the founder's place instead of KB-B
+USES_LOCAL_SUPPORT = {"launch_plan"}
+USES_EVALUATION = {"ui_ux", "prd", "launch_plan"}
 
 # strong model for the two agents and the schema, fast model for the documents: the two
 # tiers have separate per-minute budgets, so this also spreads the load.
@@ -49,9 +52,11 @@ TIERS = {
     "api_spec": LLMTier.FAST,
     "prd": LLMTier.FAST,
     "roadmap": LLMTier.FAST,
+    "launch_plan": LLMTier.STRONG,
 }
 MAX_TOKENS = {"ui_ux": 3000, "architecture": 3000, "database_schema": 3000,
-              "api_spec": 3400, "prd": 2600, "roadmap": 2600}
+              "api_spec": 3400, "prd": 2600, "roadmap": 2600,
+              "launch_plan": 3200}
 TEMPERATURE = 0.3
 REASONING = "low"
 EDITED_CHARS = 2_400  # how much of a user-edited upstream section the prompt sees
@@ -89,6 +94,9 @@ class Context:
     evaluation: str | None = None  # the EVALUATION block, when the version was evaluated
     references: list[dict] = field(default_factory=list)  # id, title, url, content
     requirements: list[dict] = field(default_factory=list)  # kind, priority, text (stored rows)
+    location: str = ""  # where the founder is based (launch plan)
+    local_support: list[dict] = field(default_factory=list)  # web-search passages for that place
+    local_search: str = "ok"  # ok | empty (searched, nothing found) | off (no search key)
 
 
 @dataclass
@@ -176,6 +184,10 @@ def _summary(up: Upstream) -> str:
         return "Endpoints:\n" + "\n".join(
             f"- {e.get('method')} {e.get('path')}: {e.get('summary', '')}" for e in d.get("endpoints", [])
         )
+    if t == "roadmap":
+        return "Phases:\n" + "\n".join(
+            f"- {p.get('name')} ({p.get('duration') or 'estimate'}): {p.get('goal', '')}" for p in d.get("phases", [])
+        )
     if t == "prd":
         feats = [f"- ({f.get('priority')}) {f.get('name')}: {f.get('description', '')}" for f in d.get("features", [])]
         return "\n".join(["Goals:", *[f"- {g}" for g in d.get("goals", [])], "Features:", *feats])
@@ -199,7 +211,8 @@ def strip_unknown_refs(value, valid: set[str]):
     return value
 
 
-def _render(artifact_type: str, result: BaseModel, refs: list[dict]) -> tuple[str, list[str]]:
+def _render(artifact_type: str, result: BaseModel, refs: list[dict],
+            ctx: Context | None = None) -> tuple[str, list[str]]:
     if artifact_type == "ui_ux":
         return render.render_ui_ux(result), []
     if artifact_type == "architecture":
@@ -213,6 +226,10 @@ def _render(artifact_type: str, result: BaseModel, refs: list[dict]) -> tuple[st
         return render.render_api(result, refs, notes), notes
     if artifact_type == "roadmap":
         return render.render_roadmap(result), []
+    if artifact_type == "launch_plan":
+        status = ctx.local_search if ctx else ("ok" if refs else "empty")
+        notes = render.review_launch_plan(result, refs, status)
+        return render.render_launch_plan(result, refs, notes, status), notes
     raise ValueError(artifact_type)
 
 
@@ -236,8 +253,14 @@ def generate_section(
         if up is not None:
             label = dep.replace("_", " ").upper() + (" (edited by the user)" if up.edited else "")
             parts.append(f"{label}:\n{_summary(up)}")
+    refs = ctx.local_support if artifact_type in USES_LOCAL_SUPPORT else ctx.references
     if artifact_type in USES_REFERENCES:
         parts.append(f"REFERENCES:\n{references_block(ctx.references)}")
+    if artifact_type in USES_LOCAL_SUPPORT:
+        parts.append(f"LOCATION: {ctx.location or 'unknown'}")
+        parts.append("LOCAL SUPPORT (web search results for that place):\n" + (
+            references_block(refs, max_chars=380) if refs
+            else "(no local search results; name no organisations)"))
     if instructions and instructions.strip():
         parts.append(prompts.INSTRUCTIONS_NOTE.format(instructions=instructions.strip()[:2_000]))
 
@@ -256,7 +279,7 @@ def generate_section(
     )
     usage.add(call)
 
-    valid = {r["id"] for r in ctx.references}
+    valid = {r["id"] for r in refs}
     result = schema.model_validate(strip_unknown_refs(result.model_dump(), valid))
 
     if artifact_type == "prd":
@@ -264,7 +287,7 @@ def generate_section(
         reqs = ((design.data or {}).get("result") or {}).get("requirements", []) if design and not design.edited else []
         markdown, notes = render.render_prd(result, reqs or ctx.requirements), []
     else:
-        markdown, notes = _render(artifact_type, result, ctx.references)
+        markdown, notes = _render(artifact_type, result, refs, ctx)
 
     used = render._used_refs(markdown)
     return Section(
@@ -272,7 +295,7 @@ def generate_section(
         data={
             "result": result.model_dump(),
             "review_notes": notes,
-            "references": [{k: r[k] for k in ("id", "title", "url")} for r in ctx.references if r["id"] in used],
+            "references": [{k: r[k] for k in ("id", "title", "url")} for r in refs if r["id"] in used],
         },
         markdown=markdown,
         notes=notes,

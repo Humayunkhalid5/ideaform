@@ -34,3 +34,6 @@ backups/
 
 # local dev database (scripts/dev_db.ps1)
 .pgdata/
+
+# walkthrough video (large binary)
+walkthrough/

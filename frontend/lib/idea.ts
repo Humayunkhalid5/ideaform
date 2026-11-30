@@ -120,7 +120,29 @@ export function readStructured(value: unknown): StructuredIdea | null {
   const clarity = record.clarity as Record<string, unknown> | undefined;
   if (clarity && typeof clarity === "object" && typeof clarity.vague === "boolean") {
     const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-    idea.clarity = { vague: clarity.vague, reasons: list(clarity.reasons), questions: list(clarity.questions) };
+    idea.clarity = {
+      vague: clarity.vague,
+      reasons: list(clarity.reasons),
+      questions: list(clarity.questions),
+      auto_completed: clarity.auto_completed === true,
+    };
+  }
+  const userText = text("user_text");
+  if (userText) idea.user_text = userText;
+  const auto = record.auto_completed as Record<string, unknown> | undefined;
+  if (auto && typeof auto === "object" && !Array.isArray(auto)) {
+    const answers = Array.isArray(auto.answers)
+      ? (auto.answers as unknown[]).flatMap((item) => {
+          const row = item as Record<string, unknown> | null;
+          return row && typeof row.question === "string" && typeof row.answer === "string"
+            ? [{ question: row.question, answer: row.answer }]
+            : [];
+        })
+      : [];
+    const decisions = Array.isArray(auto.decisions)
+      ? (auto.decisions as unknown[]).filter((x): x is string => typeof x === "string")
+      : [];
+    idea.auto_completed = { answers, decisions };
   }
   if (
     record.category === "business" ||

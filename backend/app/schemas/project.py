@@ -13,13 +13,18 @@ HelpLevel = Literal["evaluate", "research", "blueprint", "everything"]
 ProjectStatus = Literal["draft", "analysing", "ready", "failed", "archived"]
 ReqType = Literal["functional", "non_functional", "constraint", "assumption"]
 Priority = Literal["must", "should", "could"]
+Expertise = Literal["non_technical", "technical"]
 
 
 class ProjectCreate(BaseModel):
-    title: str = Field(min_length=3, max_length=200)
+    # optional for non-technical users: derived from the idea, then named by IdeaForm
+    title: str | None = Field(default=None, min_length=3, max_length=200)
     idea_text: str = Field(min_length=20, max_length=20_000)
     category: Category | None = None
     help_level: HelpLevel = "everything"
+    expertise: Expertise = "technical"
+    # where the founder is based or will launch; found in the idea text when not given
+    location: str | None = Field(default=None, max_length=200)
 
 
 class ProjectUpdate(BaseModel):
@@ -27,6 +32,8 @@ class ProjectUpdate(BaseModel):
     category: Category | None = None
     help_level: HelpLevel | None = None
     status: ProjectStatus | None = None
+    expertise: Expertise | None = None
+    location: str | None = Field(default=None, max_length=200)
 
 
 class RequirementOut(BaseModel):
@@ -70,6 +77,8 @@ class ProjectOut(BaseModel):
     category: Category
     help_level: HelpLevel
     status: ProjectStatus
+    expertise: Expertise = "technical"
+    location: str | None = None
     current_version_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime

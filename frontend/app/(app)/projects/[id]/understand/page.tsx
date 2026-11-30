@@ -5,9 +5,12 @@ import {
   Check,
   CheckCheck,
   Loader2,
+  MapPin,
   Sparkles,
   UserPen,
+  UserRound,
   Wand2,
+  Wrench,
 } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -20,7 +23,7 @@ import { Card } from "@/components/ui/card";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { PRIORITY_LABEL, readStructured, REQUIREMENT_GROUPS } from "@/lib/idea";
-import type { ProjectDetail, Requirement } from "@/lib/types";
+import type { Expertise, ProjectDetail, Requirement } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export default function UnderstandPage() {
@@ -35,6 +38,10 @@ export default function UnderstandPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [rerunning, setRerunning] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [place, setPlace] = useState("");
+  const [editingPlace, setEditingPlace] = useState(false);
+  const [savingPlace, setSavingPlace] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -52,6 +59,9 @@ export default function UnderstandPage() {
   }, [load]);
 
   const structured = readStructured(project?.version?.structured_idea);
+  // non-technical: IdeaForm decided every row, so there is nothing to confirm
+  const guided = project?.expertise === "non_technical";
+  const autoDone = Boolean(structured?.clarity?.auto_completed);
   const confirmed = requirements.filter((item) => item.confirmed).length;
 
   const grouped = useMemo(
@@ -137,7 +147,35 @@ export default function UnderstandPage() {
     }
   }
 
-  const busy = rerunning || regenerating;
+  async function switchMode(next: Expertise) {
+    setSwitching(true);
+    setError(null);
+    try {
+      const updated = await api.updateProject(id, { expertise: next });
+      setProject((current) => (current ? { ...current, expertise: updated.expertise } : current));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change the working mode.");
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  async function saveLocation() {
+    const value = place.trim();
+    setSavingPlace(true);
+    setError(null);
+    try {
+      const updated = await api.updateProject(id, { location: value });
+      setProject((current) => (current ? { ...current, location: updated.location } : current));
+      setEditingPlace(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the location.");
+    } finally {
+      setSavingPlace(false);
+    }
+  }
+
+  const busy = rerunning || regenerating || switching;
 
   if (!project) {
     return error ? <ErrorNotice message={error} onRetry={load} /> : <PageSkeleton cards={2} />;
@@ -149,13 +187,19 @@ export default function UnderstandPage() {
 
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <p className="t-label text-primary">Extracted requirements</p>
-          <h2 className="t-section mt-0.5 text-ink">Here is how IdeaForm understood your idea</h2>
+          <p className="t-label text-primary">{guided ? "Specification" : "Extracted requirements"}</p>
+          <h2 className="t-section mt-0.5 text-ink">
+            {guided ? "IdeaForm completed your specification" : "Here is how IdeaForm understood your idea"}
+          </h2>
           <p className="t-body mt-0.5 text-muted">
-            Everything below comes from your own words. Confirm what is true before the analysis builds on it.
+            {guided
+              ? autoDone
+                ? "You described the idea; IdeaForm decided everything else, from the core journeys to security and privacy. Nothing needs your confirmation."
+                : "Rebuild the specification and IdeaForm will decide every requirement for you."
+              : "Everything below comes from your own words. Confirm what is true before the analysis builds on it."}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className={cn("flex items-center gap-2", guided && "hidden")}>
           <span className="rounded-full bg-surface px-3 py-1.5 font-mono text-[12px] tabular text-muted shadow-sm">
             {confirmed}/{requirements.length} confirmed
           </span>
@@ -213,6 +257,7 @@ export default function UnderstandPage() {
                         <button
                           type="button"
                           onClick={() => toggle(requirement)}
+                          disabled={guided}
                           role="checkbox"
                           aria-checked={requirement.confirmed}
                           aria-label={requirement.description}
@@ -241,14 +286,14 @@ export default function UnderstandPage() {
                             )}
                             {requirement.source === "ai_suggestion" ? (
                               <Badge tone="info">
-                                <Wand2 className="size-3" /> AI suggestion
+                                <Wand2 className="size-3" /> {guided ? "Decided by IdeaForm" : "AI suggestion"}
                               </Badge>
                             ) : requirement.source === "user" ? (
                               <Badge tone="success">
                                 <UserPen className="size-3" /> Yours
                               </Badge>
                             ) : (
-                              <Badge tone="neutral">Extracted</Badge>
+                              <Badge tone="neutral">{guided ? "From your words" : "Extracted"}</Badge>
                             )}
                           </div>
                         </div>
@@ -262,7 +307,127 @@ export default function UnderstandPage() {
         </section>
 
         <aside className="flex flex-col gap-4">
-          {structured?.clarity?.vague && project?.version && (
+          <Card className="flex flex-col gap-2.5">
+            <h3 className="flex items-center gap-1.5 t-sub text-ink">
+              {guided ? <UserRound className="size-4 text-accent" /> : <Wrench className="size-4 text-accent" />}
+              {guided ? "IdeaForm decides the details" : "You review the details"}
+            </h3>
+            <p className="text-[12px] leading-snug text-muted">
+              {guided
+                ? "Requirements, security and launch scope are set for you, and improvements are applied as one plan."
+                : "You confirm or edit each requirement and choose which improvements to apply."}
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => switchMode(guided ? "technical" : "non_technical")}
+              disabled={busy}
+              className="self-start"
+            >
+              {switching && <Loader2 className="size-3.5 animate-spin" />}
+              {guided ? "Switch to technical mode" : "Let IdeaForm decide instead"}
+            </Button>
+            {guided && !autoDone && (
+              <p className="text-[11.5px] leading-snug text-warning">
+                Rebuild the specification to let IdeaForm fill in every requirement.
+              </p>
+            )}
+          </Card>
+
+          <Card className="flex flex-col gap-2">
+            <h3 className="flex items-center gap-1.5 t-sub text-ink">
+              <MapPin className="size-4 text-accent" /> Location
+            </h3>
+            {editingPlace ? (
+              <form
+                className="flex flex-col gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveLocation();
+                }}
+              >
+                <label htmlFor="project-place" className="sr-only">
+                  City and country
+                </label>
+                <input
+                  id="project-place"
+                  value={place}
+                  maxLength={200}
+                  autoFocus
+                  onChange={(event) => setPlace(event.target.value)}
+                  placeholder="City and country, e.g. Lahore, Pakistan"
+                  className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-[13px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
+                />
+                <div className="flex gap-2">
+                  <Button type="submit" size="sm" disabled={savingPlace}>
+                    {savingPlace && <Loader2 className="size-3.5 animate-spin" />} Save
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditingPlace(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <p className={cn("text-[12.5px]", project.location ? "text-ink" : "text-muted")}>
+                  {project.location || "Not given"}
+                </p>
+                <p className="text-[11.5px] leading-snug text-muted">
+                  {project.category === "business"
+                    ? "The startup launch plan searches this place for incubators, grants and registration rules."
+                    : "Used for local market and compliance research."}
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="self-start"
+                  onClick={() => {
+                    setPlace(project.location ?? "");
+                    setEditingPlace(true);
+                  }}
+                >
+                  {project.location ? "Change location" : "Add location"}
+                </Button>
+              </>
+            )}
+          </Card>
+
+          {guided && structured?.user_text && (
+            <Card className="flex flex-col gap-2">
+              <h3 className="t-sub text-ink">Your words</h3>
+              <p className="whitespace-pre-line text-[12.5px] leading-relaxed text-muted">{structured.user_text}</p>
+            </Card>
+          )}
+
+          {guided && (structured?.auto_completed?.decisions ?? []).length > 0 && (
+            <Card className="flex flex-col gap-2">
+              <h3 className="t-sub text-ink">Decisions IdeaForm made</h3>
+              <ul className="flex flex-col gap-1.5">
+                {structured?.auto_completed?.decisions.map((item) => (
+                  <li key={item} className="flex items-start gap-1.5 text-[12px] leading-snug text-ink/90">
+                    <Wand2 className="mt-0.5 size-3 shrink-0 text-info" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          {guided && (structured?.auto_completed?.answers ?? []).length > 0 && (
+            <Card className="flex flex-col gap-2.5">
+              <h3 className="t-sub text-ink">Questions answered for you</h3>
+              <dl className="flex flex-col gap-2.5">
+                {structured?.auto_completed?.answers.map((row) => (
+                  <div key={row.question} className="flex flex-col gap-0.5">
+                    <dt className="text-[12px] font-medium text-ink">{row.question}</dt>
+                    <dd className="text-[12px] leading-snug text-muted">{row.answer}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          )}
+
+          {!guided && structured?.clarity?.vague && project?.version && (
             <ClarifyCard
               projectId={id}
               ideaText={project.version.idea_text}
@@ -306,7 +471,7 @@ export default function UnderstandPage() {
             </Card>
           )}
 
-          <Card className="flex flex-col gap-2.5">
+          <Card className={cn("flex flex-col gap-2.5", guided && "hidden")}>
             <h3 className="flex items-center gap-1.5 t-sub text-ink">
               <AlertTriangle className="size-4 text-warning" /> Still missing
             </h3>
@@ -340,10 +505,14 @@ export default function UnderstandPage() {
           </span>
           <div className="min-w-0">
             <p className="text-[12.5px] font-medium text-ink">
-              {confirmed} of {requirements.length} requirements confirmed
+              {guided
+                ? `${requirements.length} requirements set by IdeaForm`
+                : `${confirmed} of ${requirements.length} requirements confirmed`}
             </p>
             <p className="text-[11px] text-muted">
-              Regenerating keeps confirmed and edited requirements; re-running replaces everything.
+              {guided
+                ? "Rebuilding writes the specification again from your own words."
+                : "Regenerating keeps confirmed and edited requirements; re-running replaces everything."}
             </p>
           </div>
         </div>
@@ -353,6 +522,7 @@ export default function UnderstandPage() {
           onClick={regenerate}
           disabled={busy || requirements.length === 0}
           size="md"
+          className={cn(guided && "hidden")}
         >
           {regenerating ? (
             <Loader2 className="size-4 animate-spin" />
@@ -368,7 +538,7 @@ export default function UnderstandPage() {
             </>
           ) : (
             <>
-              <Sparkles className="size-4" /> Re-run extraction
+              <Sparkles className="size-4" /> {guided ? "Rebuild specification" : "Re-run extraction"}
             </>
           )}
         </Button>

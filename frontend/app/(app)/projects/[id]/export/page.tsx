@@ -30,6 +30,7 @@ const CONTENTS: { key: string; label: string }[] = [
   { key: "database_schema", label: "Database schema" },
   { key: "api_spec", label: "API specification" },
   { key: "roadmap", label: "Development roadmap" },
+  { key: "launch_plan", label: "Startup launch plan" },
 ];
 
 function kb(bytes: number): string {
@@ -94,7 +95,11 @@ export default function ExportPage() {
     present.add("business_model");
   }
   for (const a of blueprint?.artifacts ?? []) present.add(a.artifact_type);
-  const count = CONTENTS.filter((c) => present.has(c.key)).length;
+  // the launch plan is business-only: list it only when it applies (made, or still missing)
+  const contents = CONTENTS.filter(
+    (c) => c.key !== "launch_plan" || present.has(c.key) || (blueprint?.missing ?? []).includes("launch_plan"),
+  );
+  const count = contents.filter((c) => present.has(c.key)).length;
 
   return (
     <div className="flex flex-col gap-5">
@@ -102,7 +107,7 @@ export default function ExportPage() {
         <div className="flex items-baseline gap-2.5">
           <h2 className="t-title text-ink">Export</h2>
           <span className="font-mono text-[12px] text-muted">
-            {count}/{CONTENTS.length} sections ready
+            {count}/{contents.length} sections ready
           </span>
         </div>
         <label className="flex items-center gap-2 text-[12.5px] text-muted">
@@ -155,7 +160,7 @@ export default function ExportPage() {
         <Card className="flex flex-col gap-3">
           <h3 className="t-sub text-ink">What v{versionNo} contains</h3>
           <ul className="flex flex-col gap-1.5">
-            {CONTENTS.map((c) => {
+            {contents.map((c) => {
               const ok = present.has(c.key);
               return (
                 <li key={c.key} className="flex items-center gap-2 text-[12.5px]">
@@ -165,7 +170,7 @@ export default function ExportPage() {
               );
             })}
           </ul>
-          {count < CONTENTS.length && (
+          {count < contents.length && (
             <p className="border-t border-line pt-3 text-[11.5px] leading-relaxed text-muted">
               Missing sections are listed as “not generated yet” inside the export. Run the full analysis on the Overview
               tab to fill them in.

@@ -13,6 +13,7 @@ import re
 from app.schemas.blueprint import (
     ApiResult,
     ArchitectureResult,
+    LaunchPlanResult,
     PrdResult,
     ProductDesignResult,
     RoadmapResult,
@@ -383,3 +384,140 @@ def render_roadmap(r: RoadmapResult) -> str:
         "## Milestones\n\n" + _bullets(r.milestones),
         "## Assumptions\n\n" + _bullets(r.assumptions),
     ]).strip() + "\n"
+
+
+# ------------------------------------------------------------------ startup launch plan
+
+SUPPORT_KIND_LABELS = {
+    "incubator": "Incubator", "accelerator": "Accelerator", "grant": "Grant",
+    "government_program": "Government programme", "investor_network": "Investor network",
+    "coworking": "Coworking space", "mentorship": "Mentorship", "competition": "Competition",
+    "other": "Support",
+}
+_NAME_WORD = re.compile(r"[a-z0-9]{3,}")
+
+
+def _mentioned(name: str, refs: list[dict], ids: list[str]) -> bool:
+    """The programme's name (most of its words) occurs in a passage it cites."""
+    words = set(_NAME_WORD.findall(name.lower())) - {"the", "and", "for", "program", "programme"}
+    if not words:
+        return False
+    for r in refs:
+        if r["id"] in ids:
+            text = f"{r.get('title') or ''} {r.get('content') or ''}".lower()
+            if sum(1 for w in words if w in text) / len(words) >= 0.5:
+                return True
+    return False
+
+
+_PROGRAMME_NAME = re.compile(
+    r"\b(?:the\s+)?((?:[A-Z][\w&'’.-]*\s+){1,5}"
+    r"(Fund|Challenge|Competition|Accelerator|Incubator|Programme|Program|Grant|Prize|Network|Hub|Lab))\b"
+)
+
+
+def _unverified_names(items: list[str], sources: str) -> tuple[list[str], list[str]]:
+    """Replace programme-like proper names that no search source mentions with a generic phrase."""
+    removed: list[str] = []
+
+    def swap(m: re.Match) -> str:
+        name = m.group(1).strip()
+        if name.lower() in sources:
+            return m.group(0)
+        removed.append(name)
+        return f"a {m.group(2).lower()}"
+
+    return [_PROGRAMME_NAME.sub(swap, item) for item in items], removed
+
+
+def review_launch_plan(p: LaunchPlanResult, refs: list[dict], status: str = "ok") -> list[str]:
+    """Keep only programmes the web search really found; never show an invented organisation."""
+    sources = " ".join(f"{r.get('title') or ''} {r.get('content') or ''}" for r in refs).lower()
+    unverified: list[str] = []
+    for field in ("funding_path", "first_customers", "team_and_hiring", "checklist", "legal_and_registration"):
+        cleaned, removed = _unverified_names(getattr(p, field), sources)
+        setattr(p, field, cleaned)
+        unverified += removed
+    for stage in p.stages:
+        stage.actions, removed = _unverified_names(stage.actions, sources)
+        unverified += removed
+    kept, dropped = [], []
+    for prog in p.support_programs:
+        (kept if prog.reference_ids and _mentioned(prog.name, refs, prog.reference_ids) else dropped).append(prog)
+    p.support_programs = kept
+    notes = []
+    if dropped:
+        notes.append(
+            f"Removed {len(dropped)} programme(s) that the local search results did not mention: "
+            + ", ".join(d.name for d in dropped[:6]) + "."
+        )
+    if unverified:
+        notes.append("Replaced names the search did not confirm with a general description: "
+                     + ", ".join(sorted(set(unverified))[:6]) + ".")
+    if status == "off":
+        notes.append("Web search is not configured (no TAVILY_API_KEY), so no local programmes are named.")
+    elif not refs:
+        notes.append("The web search returned nothing for this place, so no local programmes are named.")
+    return notes
+
+
+def _no_programmes(location: str, status: str) -> str:
+    if status == "off":
+        return ("_Local programmes come from a live web search, which is not set up on this server "
+                "(TAVILY_API_KEY). Once it is, regenerate this section to list incubators, accelerators "
+                "and grants near you._")
+    if not location:
+        return ("_No location is known. Add your city and country to the project on the Understanding "
+                "tab, then regenerate this section to find local incubators and grants._")
+    return (f"_The web search found no programmes for {location} that fit this idea. Regenerate this "
+            "section later, or try a nearby larger city as the project location._")
+
+
+def render_launch_plan(p: LaunchPlanResult, refs: list[dict], notes: list[str], status: str = "ok") -> str:
+    by_id = {r["id"]: r for r in refs}
+    stages = []
+    for i, st in enumerate(p.stages, 1):
+        head = f"### Stage {i}: {st.name}" + (f" ({st.timeframe})" if st.timeframe else "")
+        cost = f"\n\n**Cost (estimate):** {st.cost_estimate}" if st.cost_estimate else ""
+        stages.append(f"{head}\n\n{st.goal}\n\n{_bullets(st.actions)}{cost}")
+    rows = []
+    for prog in p.support_programs:
+        src = by_id.get(prog.reference_ids[0]) if prog.reference_ids else None
+        link = f"[{src.get('title') or 'source'}]({src['url']})" if src and src.get("url") else "—"
+        cites = " ".join(f"[{r}]" for r in prog.reference_ids)
+        rows.append(
+            f"| {_cell(prog.name)} {cites} | {SUPPORT_KIND_LABELS.get(prog.kind, 'Support')} | "
+            f"{_cell(prog.why)} | {_cell(prog.how_to_apply)} | {link} |"
+        )
+    programmes = (
+        "| Programme | Type | Why it fits | How to apply | Source |\n| --- | --- | --- | --- | --- |\n"
+        + "\n".join(rows)
+        if rows
+        else _no_programmes(p.location, status)
+    )
+    where = p.location or "your area"
+    body = "\n\n".join([
+        "# Startup launch plan",
+        p.summary,
+        f"**Location:** {p.location or 'not given (steps are general)'}",
+        "> Timeframes and costs are rough estimates. Programmes come from a live web search; "
+        "check eligibility and deadlines on their own websites before applying.",
+        "## Stages\n\n" + ("\n\n".join(stages) if stages else "_No stages described._"),
+        f"## Incubators, accelerators and funding in {where}\n\n{programmes}",
+        "## Register the business\n\n" + _bullets(p.legal_and_registration),
+        "## Licences and compliance\n\n" + _bullets(p.licences_and_compliance),
+        "## Funding path\n\n" + _bullets(p.funding_path),
+        "## Banking and finance\n\n" + _bullets(p.banking_and_finance),
+        "## Team and hiring\n\n" + _bullets(p.team_and_hiring),
+        "## First customers\n\n" + _bullets(p.first_customers),
+        "## Next 90 days\n\n" + "\n".join(f"- [ ] {c}" for c in p.checklist if c.strip()) if p.checklist else "## Next 90 days\n\n_None stated._",
+        "## Assumptions\n\n" + _bullets(p.assumptions),
+    ])
+    used = _used_refs(body)
+    sources = [r for r in refs if r["id"] in used]
+    footer = ""
+    if sources:
+        footer = "\n\n## Local sources (web search)\n\n" + "\n".join(
+            f"- [{r['id']}] {r.get('title') or 'Untitled'}" + (f" ({r['url']})" if r.get("url") else "") for r in sources
+        )
+    return (body + _notes_section(notes) + footer).strip() + "\n"

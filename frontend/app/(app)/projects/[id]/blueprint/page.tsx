@@ -13,6 +13,7 @@ import {
   Network,
   PencilLine,
   RotateCw,
+  Rocket,
   Route,
   Sparkles,
   X,
@@ -41,8 +42,11 @@ const SECTIONS: { type: ArtifactType; label: string; icon: typeof FileText; blur
   { type: "database_schema", label: "Database schema", icon: Database, blurb: "Tables and ER diagram" },
   { type: "api_spec", label: "API specification", icon: Braces, blurb: "Endpoints and conventions" },
   { type: "roadmap", label: "Roadmap", icon: Route, blurb: "Phases, tasks, estimates" },
+  { type: "launch_plan", label: "Startup launch plan", icon: Rocket, blurb: "Incubators, funding, registration" },
 ];
-const GENERATION_ORDER: ArtifactType[] = ["ui_ux", "architecture", "database_schema", "api_spec", "prd", "roadmap"];
+const GENERATION_ORDER: ArtifactType[] = [
+  "ui_ux", "architecture", "database_schema", "api_spec", "prd", "roadmap", "launch_plan",
+];
 const LABEL = Object.fromEntries(SECTIONS.map((s) => [s.type, s.label])) as Record<ArtifactType, string>;
 
 function BlueprintView() {
@@ -85,7 +89,11 @@ function BlueprintView() {
     () => Object.fromEntries((blueprint?.artifacts ?? []).map((a) => [a.artifact_type, a])) as Partial<Record<ArtifactType, Artifact>>,
     [blueprint],
   );
-  const selected = (search.get("section") as ArtifactType | null) ?? SECTIONS.find((s) => byType[s.type])?.type ?? "prd";
+  // a section shows when it exists or still applies to this project (the launch plan is business-only)
+  const applies = (type: ArtifactType) => Boolean(byType[type]) || (blueprint?.missing ?? []).includes(type);
+  const sections = SECTIONS.filter((s) => applies(s.type));
+  const order = GENERATION_ORDER.filter(applies);
+  const selected = (search.get("section") as ArtifactType | null) ?? sections.find((s) => byType[s.type])?.type ?? "prd";
   const latest = byType[selected];
   const viewing = history.find((h) => h.id === viewingId) ?? latest;
   const isLatest = !latest || viewing?.id === latest.id;
@@ -207,12 +215,12 @@ function BlueprintView() {
             <p className="t-sub text-ink">Generating the blueprint</p>
           </div>
           <p className="text-[12.5px] text-muted">
-            Six sections, each built on the ones before it. This takes two to five minutes on the free Groq tier.
+            {order.length} sections, each built on the ones before it. This takes two to five minutes on the free Groq tier.
           </p>
           <ol className="grid gap-2 sm:grid-cols-3">
-            {GENERATION_ORDER.map((type, i) => {
+            {order.map((type, i) => {
               const ready = Boolean(byType[type]) && done > 0;
-              const current = !ready && GENERATION_ORDER.slice(0, i).every((t) => byType[t]);
+              const current = !ready && order.slice(0, i).every((t) => byType[t]);
               return (
                 <li key={type} className="flex items-center gap-2 rounded-lg bg-surface-soft px-3 py-2 text-[12.5px]">
                   {ready ? (
@@ -244,7 +252,7 @@ function BlueprintView() {
         <div className="grid gap-5 lg:grid-cols-[240px_1fr] lg:items-start">
           {/* ---------------- section list ---------------- */}
           <nav aria-label="Blueprint sections" className="no-scrollbar flex gap-2 overflow-x-auto lg:sticky lg:top-20 lg:flex-col lg:gap-1">
-            {SECTIONS.map((section) => {
+            {sections.map((section) => {
               const artifact = byType[section.type];
               const active = section.type === selected;
               return (

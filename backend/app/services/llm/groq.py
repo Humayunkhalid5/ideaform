@@ -53,6 +53,25 @@ def _retry_after(response: httpx.Response) -> float | None:
     return None
 
 
+MIN_COMPLETION_TOKENS = 1_200
+_TPM = re.compile(r"Limit (\d+), Requested (\d+)")
+
+
+def _fit_to_tpm(response: httpx.Response, payload: dict) -> int | None:
+    """A smaller ``max_tokens`` that fits Groq's tokens-per-minute cap, from a 413 body.
+
+    Groq counts the prompt plus ``max_tokens`` against the cap ("Limit 8000, Requested
+    8264"). Returns None when the prompt alone is too big to leave a useful completion.
+    """
+    match = _TPM.search(GroqProvider._error_detail(response))
+    if not match:
+        return None
+    limit, requested = int(match.group(1)), int(match.group(2))
+    current = int(payload.get("max_tokens") or 0)
+    shrunk = current - (requested - limit) - 150  # small margin for Groq's own estimate
+    return shrunk if shrunk >= MIN_COMPLETION_TOKENS else None
+
+
 class GroqProvider(LLMProvider):
     name = "groq"
 
@@ -143,6 +162,14 @@ class GroqProvider(LLMProvider):
                 if response.status_code == 200:
                     return self._parse(response, model, started)
                 last_error = f"HTTP {response.status_code}: {self._error_detail(response)}"
+                shrunk = _fit_to_tpm(response, payload) if response.status_code == 413 else None
+                if shrunk is not None and attempt < MAX_ATTEMPTS:
+                    # the prompt plus max_tokens is over the per-minute cap: ask for fewer
+                    # output tokens instead of failing the whole step
+                    logger.warning("groq 413 over the TPM cap: max_tokens %s -> %s",
+                                   payload["max_tokens"], shrunk)
+                    payload = {**payload, "max_tokens": shrunk}
+                    continue
                 if response.status_code not in RETRYABLE_STATUS:
                     raise LLMError(f"Groq request failed ({last_error})")
                 if response.status_code == 429:

@@ -89,7 +89,7 @@ def test_full_blueprint_renders_every_section_with_valid_structure():
     provider = FakeBlueprintProvider()
     sections = run_all(provider)
     assert provider.calls == ["ProductDesignResult", "ArchitectureResult", "SchemaResult",
-                              "ApiResult", "PrdResult", "RoadmapResult"]
+                              "ApiResult", "PrdResult", "RoadmapResult", "LaunchPlanResult"]
     md = {t: s.markdown for t, s in sections.items()}
     assert md["ui_ux"].startswith("# UI/UX concepts") and len(mermaid_blocks(md["ui_ux"])) == 1
     assert mermaid_blocks(md["architecture"])[0].startswith("flowchart LR")

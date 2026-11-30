@@ -20,7 +20,7 @@ from app.services.evaluation.evidence import (
     validate_dimension,
 )
 from app.services.knowledge.retrieval import Passage
-from app.services.llm.groq import _retry_after
+from app.services.llm.groq import _fit_to_tpm, _retry_after
 from tests.evaluation_fakes import SCORES, FakeEvalProvider
 
 
@@ -225,3 +225,50 @@ def test_retry_after_parsing():
     assert abs(_retry_after(resp({"x-ratelimit-reset-tokens": "697ms"})) - 0.697) < 1e-6
     assert _retry_after(resp({"retry-after": "9999"})) == 65.0
     assert _retry_after(resp({})) is None
+
+
+def _tpm_413(requested: int, limit: int = 8000):
+    import httpx
+
+    body = {"error": {"message": f"Request too large ... tokens per minute (TPM): Limit {limit}, "
+                                 f"Requested {requested}, please reduce your message size"}}
+    return httpx.Response(413, json=body)
+
+
+def test_413_over_the_tpm_cap_asks_for_fewer_output_tokens():
+    # prompt + 4000 max_tokens = 8264 requested: drop 264 plus a margin
+    assert _fit_to_tpm(_tpm_413(8264), {"max_tokens": 4000}) == 4000 - 264 - 150
+    # the prompt alone fills the window: nothing useful is left, so the error stands
+    assert _fit_to_tpm(_tpm_413(11000), {"max_tokens": 4000}) is None
+    import httpx
+
+    assert _fit_to_tpm(httpx.Response(413, text="payload too large"), {"max_tokens": 4000}) is None
+
+
+def test_groq_retries_a_413_with_a_smaller_completion(monkeypatch):
+    import httpx
+
+    from app.config import get_settings
+    from app.services.llm.base import ChatMessage
+    from app.services.llm.groq import GroqProvider
+
+    sent: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        payload = json.loads(request.content)
+        sent.append(payload["max_tokens"])
+        if len(sent) == 1:
+            return _tpm_413(8264)
+        return httpx.Response(200, json={
+            "model": "m", "choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        })
+
+    real_client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw))
+    provider = GroqProvider(get_settings())
+    provider._api_key = "test-key"
+    result = provider.complete([ChatMessage.user("hi")], max_tokens=4000)
+    assert result.text == "{}" and sent == [4000, 4000 - 264 - 150]

@@ -16,10 +16,19 @@ from pydantic import BaseModel, BeforeValidator, Field, field_validator
 
 from app.schemas.evaluation import _text_list
 
-BLUEPRINT_TYPES = ("ui_ux", "architecture", "database_schema", "api_spec", "prd", "roadmap")
-BlueprintType = Literal["ui_ux", "architecture", "database_schema", "api_spec", "prd", "roadmap"]
+BLUEPRINT_TYPES = ("ui_ux", "architecture", "database_schema", "api_spec", "prd", "roadmap", "launch_plan")
+BlueprintType = Literal["ui_ux", "architecture", "database_schema", "api_spec", "prd", "roadmap", "launch_plan"]
+# sections that only make sense for some projects (the rest apply to every project)
+CATEGORY_ONLY = {"launch_plan": ("business",)}
+
+
+def applicable_types(category: str | None) -> tuple[str, ...]:
+    """The blueprint sections of a project in this category (business adds the launch plan)."""
+    return tuple(t for t in BLUEPRINT_TYPES if t not in CATEGORY_ONLY or category in CATEGORY_ONLY[t])
+
 
 ARTIFACT_TITLES = {
+    "launch_plan": "Startup launch plan",
     "prd": "Product requirements (PRD)",
     "architecture": "Architecture",
     "database_schema": "Database schema",
@@ -284,7 +293,52 @@ class RoadmapResult(BaseModel):
     assumptions: TextList = Field(default_factory=list)
 
 
+# ------------------------------------------------------------------ Startup launch plan (business)
+
+SupportKind = Annotated[
+    Literal["incubator", "accelerator", "grant", "government_program", "investor_network",
+            "coworking", "mentorship", "competition", "other"],
+    BeforeValidator(lambda v: _lower(v) if _lower(v) in (
+        "incubator", "accelerator", "grant", "government_program", "investor_network",
+        "coworking", "mentorship", "competition") else "other"),
+]
+
+
+class LaunchStage(BaseModel):
+    name: str
+    timeframe: str = ""  # an estimate, e.g. "month 1-2"
+    goal: str = ""
+    actions: TextList = Field(default_factory=list)
+    cost_estimate: str = ""
+
+
+class SupportProgram(BaseModel):
+    """A real programme found by the web search; ``reference_ids`` must point at it."""
+
+    name: str
+    kind: SupportKind = "other"
+    why: str = ""
+    how_to_apply: str = ""
+    reference_ids: RefList = Field(default_factory=list)
+
+
+class LaunchPlanResult(BaseModel):
+    summary: str = ""
+    location: str = ""
+    stages: list[LaunchStage] = Field(default_factory=list)
+    support_programs: list[SupportProgram] = Field(default_factory=list)
+    legal_and_registration: TextList = Field(default_factory=list)
+    licences_and_compliance: TextList = Field(default_factory=list)
+    funding_path: TextList = Field(default_factory=list)
+    banking_and_finance: TextList = Field(default_factory=list)
+    team_and_hiring: TextList = Field(default_factory=list)
+    first_customers: TextList = Field(default_factory=list)
+    checklist: TextList = Field(default_factory=list)
+    assumptions: TextList = Field(default_factory=list)
+
+
 RESULT_SCHEMAS: dict[str, type[BaseModel]] = {
+    "launch_plan": LaunchPlanResult,
     "ui_ux": ProductDesignResult,
     "architecture": ArchitectureResult,
     "database_schema": SchemaResult,

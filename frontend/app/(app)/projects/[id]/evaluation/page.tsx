@@ -305,10 +305,13 @@ function ImproveSection({
   ev,
   projectId,
   isCurrent,
+  guided,
 }: {
   ev: Evaluation;
   projectId: string;
   isCurrent: boolean;
+  /** non-technical project: the whole plan is applied, no per-change choices */
+  guided: boolean;
 }) {
   const router = useRouter();
   const [decisions, setDecisions] = useState<Record<string, Decision | undefined>>({});
@@ -321,7 +324,13 @@ function ImproveSection({
     [ev.dimensions],
   );
 
-  const chosen = Object.entries(decisions).filter(([, d]) => d && d !== "rejected").length;
+  // every change is part of the plan unless the user leaves it out (technical mode only)
+  const decisionOf = (item: ImprovementSuggestion): Decision =>
+    guided ? "accepted" : (decisions[item.id] ?? "accepted");
+  const chosen = ev.improvements.filter((item) => decisionOf(item) !== "rejected").length;
+  const addedRequirements = ev.improvements
+    .filter((item) => decisionOf(item) !== "rejected")
+    .reduce((sum, item) => sum + (item.requirements?.length ?? 0), 0);
   const canSubmit = !busy && (chosen > 0 || note.trim().length > 0);
 
   function set(item: ImprovementSuggestion, decision: Decision | undefined) {
@@ -335,17 +344,20 @@ function ImproveSection({
     setBusy(true);
     setError(null);
     try {
-      const payload = Object.entries(decisions)
-        .filter(([, d]) => d)
-        .map(([improvement_id, decision]) => ({
-          improvement_id,
-          decision: decision as Decision,
-          ...(decision === "edited" ? { edited_text: edits[improvement_id] ?? "" } : {}),
-        }));
+      const payload = guided
+        ? []
+        : Object.entries(decisions)
+            .filter(([, d]) => d)
+            .map(([improvement_id, decision]) => ({
+              improvement_id,
+              decision: decision as Decision,
+              ...(decision === "edited" ? { edited_text: edits[improvement_id] ?? "" } : {}),
+            }));
       const run = await api.improve(projectId, {
         evaluation_id: ev.id,
         decisions: payload,
         note: note.trim() || undefined,
+        apply_all: true, // the rest of the plan is accepted as a whole
       });
       if (run.status === "queued") {
         router.push(`/projects/${projectId}/run?run=${run.run_id}`);
@@ -366,11 +378,11 @@ function ImproveSection({
   return (
     <div className="flex flex-col gap-4">
       <Card className="flex flex-col gap-1">
-        <h3 className="t-title text-ink">Improvement loop</h3>
+        <h3 className="t-title text-ink">Improvement plan</h3>
         <p className="max-w-3xl text-[13px] leading-relaxed text-muted">
-          Accept, reject or edit each suggestion. Accepted and edited changes are written into
-          version {ev.version_no + 1} of the idea, which is then understood and evaluated again
-          against this evaluation, so every score change comes with a reason.
+          {guided
+            ? `During the analysis IdeaForm already applied its own plans and kept the best-scoring version. This is the next plan for version ${ev.version_no + 1}, built from your specification and the evidence. Apply it for another round; it is evaluated again against this evaluation, so every score change comes with a reason.`
+            : `One plan that covers every weak score at once, so you do not have to improve one thing at a time. Every change is included unless you leave it out or edit it. Version ${ev.version_no + 1} gets all of them plus the requirements they add, and is evaluated again against this evaluation with the same evidence, so every score change comes with a reason.`}
         </p>
         {!isCurrent && (
           <p className="mt-1 flex items-center gap-1.5 text-[12px] text-warning">
@@ -382,7 +394,7 @@ function ImproveSection({
 
       <ul className="flex flex-col gap-3">
         {ev.improvements.map((item) => {
-          const decision = decisions[item.id];
+          const decision = decisionOf(item);
           const previous = item.decision;
           return (
             <li
@@ -413,17 +425,27 @@ function ImproveSection({
                   <h4 className="mt-1.5 t-sub text-ink">{item.title}</h4>
                   <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{item.rationale}</p>
                 </div>
-                <div className="flex shrink-0 gap-1.5">
-                  <Button size="sm" variant={decision === "accepted" ? "primary" : "secondary"} onClick={() => set(item, "accepted")}>
-                    <Check className="size-3.5" /> Accept
-                  </Button>
-                  <Button size="sm" variant={decision === "edited" ? "primary" : "secondary"} onClick={() => set(item, "edited")}>
-                    <Pencil className="size-3.5" /> Edit
-                  </Button>
-                  <Button size="sm" variant={decision === "rejected" ? "danger" : "ghost"} onClick={() => set(item, "rejected")}>
-                    <X className="size-3.5" /> Reject
-                  </Button>
-                </div>
+                {!guided && (
+                  <div className="flex shrink-0 gap-1.5">
+                    <Button
+                      size="sm"
+                      variant={decision === "edited" ? "primary" : "secondary"}
+                      onClick={() => set(item, "edited")}
+                      aria-pressed={decision === "edited"}
+                    >
+                      <Pencil className="size-3.5" /> Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={decision === "rejected" ? "danger" : "ghost"}
+                      onClick={() => set(item, "rejected")}
+                      aria-pressed={decision === "rejected"}
+                    >
+                      {decision === "rejected" ? <Check className="size-3.5" /> : <X className="size-3.5" />}
+                      {decision === "rejected" ? "Left out" : "Leave out"}
+                    </Button>
+                  </div>
+                )}
               </div>
               {decision === "edited" ? (
                 <Textarea
@@ -438,6 +460,22 @@ function ImproveSection({
                   {item.change || item.title}
                   {item.expected_effect && <span className="text-muted"> — {item.expected_effect}</span>}
                 </p>
+              )}
+              {(item.requirements ?? []).length > 0 && decision !== "rejected" && (
+                <div className="flex flex-col gap-1">
+                  <p className="t-label text-muted">Adds requirements</p>
+                  <ul className="flex flex-col gap-1">
+                    {item.requirements?.map((row) => (
+                      <li key={row.description} className="flex items-start gap-1.5 text-[12px] leading-snug text-ink/90">
+                        <Check className="mt-0.5 size-3 shrink-0 text-success" />
+                        <span className="min-w-0">
+                          {row.description}
+                          <span className="ml-1.5 font-mono text-[10.5px] uppercase text-muted">{row.priority}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </li>
           );
@@ -469,12 +507,13 @@ function ImproveSection({
         {error && <ErrorNotice message={error} />}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[12px] text-muted">
-            {chosen} change{chosen === 1 ? "" : "s"} selected. Rewriting and re-evaluating takes a few
-            minutes on the free Groq tier.
+            {chosen} of {ev.improvements.length} change{ev.improvements.length === 1 ? "" : "s"} in the plan
+            {addedRequirements > 0 ? `, adding ${addedRequirements} requirement${addedRequirements === 1 ? "" : "s"}` : ""}.
+            Rewriting and re-evaluating takes a few minutes.
           </p>
           <Button onClick={submit} disabled={!canSubmit}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-            {busy ? "Building the next version…" : `Create v${ev.version_no + 1} and re-evaluate`}
+            {busy ? "Building the next version…" : `Apply the plan as v${ev.version_no + 1} and re-evaluate`}
           </Button>
         </div>
       </Card>
@@ -497,16 +536,19 @@ function EvaluationView() {
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [section, setSection] = useState<Section>("risks");
+  const [guided, setGuided] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [list, vers] = await Promise.all([
+      const [list, vers, project] = await Promise.all([
         api.evaluations(id, versionParam ? Number(versionParam) : undefined),
         api.versions(id),
+        api.project(id),
       ]);
       setEvaluation(list[0] ?? null);
       setVersions(vers);
+      setGuided(project.expertise === "non_technical");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load the evaluation.");
     } finally {
@@ -735,7 +777,7 @@ function EvaluationView() {
         {section === "risks" && <RisksSection ev={evaluation} evidence={evidence} />}
         {section === "competitors" && <CompetitorsSection ev={evaluation} />}
         {section === "business" && <BusinessSection ev={evaluation} />}
-        {section === "improve" && <ImproveSection ev={evaluation} projectId={id} isCurrent={isCurrent} />}
+        {section === "improve" && <ImproveSection ev={evaluation} projectId={id} isCurrent={isCurrent} guided={guided} />}
         {section === "evidence" && (
           <ul className="grid gap-2 md:grid-cols-2">
             {evaluation.evidence.map((e) => (

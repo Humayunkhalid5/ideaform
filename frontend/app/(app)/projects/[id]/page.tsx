@@ -28,7 +28,7 @@ import type { ProjectDetail } from "@/lib/types";
 const NEXT_PHASES = [
   { phase: "Sources", title: "Research", body: "Market and technical sources you can open and check.", path: "research" },
   { phase: "Scores", title: "Evaluation", body: "Six scored dimensions with evidence, risks, competitors and an improvement loop.", path: "evaluation" },
-  { phase: "Build plan", title: "Blueprint", body: "PRD, architecture, schema, API, UI/UX and a roadmap, each editable.", path: "blueprint" },
+  { phase: "Build plan", title: "Blueprint", body: "PRD, architecture, schema, API, UI/UX, a roadmap and, for a business, a startup launch plan, each editable.", path: "blueprint" },
   { phase: "Share", title: "Documents and export", body: "Feasibility report, business model, version history and PDF, Word, Markdown or ZIP export.", path: "export" },
 ];
 

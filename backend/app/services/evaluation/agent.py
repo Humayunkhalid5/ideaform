@@ -52,7 +52,7 @@ from app.services.evaluation.evidence import (
 )
 from app.services.evaluation.prompts import PROMPT_VERSION
 from app.services.llm import get_llm
-from app.services.nlp.pipeline import _fail_run, _load, _start_run
+from app.services.nlp.pipeline import _fail_run, _load, _start_run, requirement_lines
 
 logger = logging.getLogger(__name__)
 
@@ -317,6 +317,8 @@ def run_evaluation(
             idea_text=version.idea_text,
             evidence=evidence,
             baseline=baseline_info,
+            # the NLP-extracted specification, so improvements can target implementation details
+            requirements=requirement_lines(version),
         )
 
         notices = list(draft.notices)

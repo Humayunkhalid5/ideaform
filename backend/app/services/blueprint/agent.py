@@ -23,9 +23,10 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models.agent import AgentRun, ProjectArtifact
 from app.models.project import Project, ProjectRequirement, ProjectVersion
-from app.schemas.blueprint import ARTIFACT_TITLES, BLUEPRINT_TYPES, ArtifactOut
+from app.schemas.blueprint import ARTIFACT_TITLES, BLUEPRINT_TYPES, ArtifactOut, applicable_types
 from app.services.blueprint import generators
 from app.services.blueprint.generators import Context, Upstream, Usage
 from app.services.blueprint.prompts import PROMPT_VERSION
@@ -33,6 +34,7 @@ from app.services.evaluation.agent import _understand_first, latest_evaluation
 from app.services.knowledge.retrieval import Filters, Scope, search
 from app.services.llm import get_llm
 from app.services.nlp.pipeline import _fail_run, _load, _start_run
+from app.services.research import discovery
 
 logger = logging.getLogger(__name__)
 
@@ -171,6 +173,52 @@ def gather_references(db: Session, project: Project, structured: dict | None) ->
     return refs
 
 
+MAX_LOCAL_SOURCES = 10
+LOCAL_RESULTS_PER_QUERY = 4
+
+
+def local_support_queries(project: Project, structured: dict | None) -> list[str]:
+    """Web searches for real help in the founder's place (incubators, grants, registration)."""
+    place = (project.location or "").strip()
+    s = structured or {}
+    field = (s.get("key_features") or [project.title])[0] if s else project.title
+    where = f"in {place}" if place else ""
+    return [
+        f"startup incubators and accelerators {where}".strip(),
+        f"government grants and funding programmes for startups {where}".strip(),
+        f"how to register a company step by step {where}".strip(),
+        f"business licence and permits for {project.title} {where}".strip(),
+        f"startup competitions angel investor networks {where} {field}".strip(),
+    ]
+
+
+def gather_local_support(db: Session, project: Project, structured: dict | None) -> list[dict]:
+    """Live web-search results for the launch plan (RAG over the founder's place).
+
+    Search failures never stop the blueprint: the plan then names no organisations.
+    """
+    try:
+        provider = discovery.get_search_provider()
+    except Exception as exc:  # noqa: BLE001 - search is optional
+        logger.warning("no search provider for the launch plan (%s)", exc)
+        return []
+    seen: set[str] = set()
+    out: list[dict] = []
+    for query in local_support_queries(project, structured):
+        try:
+            hits = provider.search(db, query, max_results=LOCAL_RESULTS_PER_QUERY, category="business")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("local support search failed for %r (%s)", query, exc)
+            continue
+        for hit in hits:
+            if hit.url in seen or len(out) >= MAX_LOCAL_SOURCES:
+                continue
+            seen.add(hit.url)
+            out.append({"id": f"R{len(out) + 1}", "title": hit.title, "url": hit.url,
+                        "content": (hit.snippet or "")[:900]})
+    return out
+
+
 # ------------------------------------------------------------------ run
 
 
@@ -186,9 +234,9 @@ def run_blueprint(
     project, version = _load(db, project_id)
     run = _start_run(db, run_id)
     started = time.monotonic()
-    wanted = [t for t in generators.ORDER if t in (types or generators.ORDER)]
-    if not wanted:
-        raise ValueError(f"Unknown blueprint section(s): {types}")
+    unknown = [t for t in (types or []) if t not in generators.ORDER]
+    if unknown:
+        raise ValueError(f"Unknown blueprint section(s): {unknown}")
 
     try:
         if version.structured_idea is None:
@@ -197,6 +245,12 @@ def run_blueprint(
             run = db.get(AgentRun, run_id) if run_id else None
             project.status = "analysing"
             db.commit()
+
+        # decided after understanding: it may change the category (business adds the launch plan)
+        allowed = applicable_types(project.category)
+        wanted = [t for t in generators.ORDER if t in (types or generators.ORDER) and t in allowed]
+        if not wanted:
+            raise ValueError(f"No blueprint section(s) {types} apply to a {project.category} project")
 
         notices: list[str] = []  # run-level, for the run summary
         evaluation = _evaluation_text(db, version.id)
@@ -211,6 +265,18 @@ def run_blueprint(
         )
         if set(wanted) & generators.USES_REFERENCES and not refs:
             notices.append(no_refs)
+        local = (
+            gather_local_support(db, project, version.structured_idea)
+            if set(wanted) & generators.USES_LOCAL_SUPPORT
+            else []
+        )
+        if set(wanted) & generators.USES_LOCAL_SUPPORT and not project.location:
+            notices.append("No location is known, so the launch plan is general. Add the city and "
+                           "country to the project for local incubators, grants and rules.")
+        search_off = not get_settings().tavily_api_key
+        if set(wanted) & generators.USES_LOCAL_SUPPORT and search_off and not local:
+            notices.append("Web search is not configured (TAVILY_API_KEY is empty), so the launch plan "
+                           "names no local programmes.")
 
         def section_notices(artifact_type: str) -> list[str]:
             """Only the notices that are true for this section's own inputs."""
@@ -230,6 +296,9 @@ def run_blueprint(
                  "priority": r["priority"] or "should", "text": r["description"]}
                 for r in reqs if r["req_type"] in ("functional", "non_functional")
             ],
+            location=project.location or "",
+            local_support=local,
+            local_search="ok" if local else ("off" if search_off else "empty"),
         )
 
         usage = Usage()

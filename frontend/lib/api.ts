@@ -8,6 +8,7 @@ import type {
   ReportsResponse,
   TrackedRun,
   Decision,
+  Expertise,
   Evaluation,
   Project,
   ProjectDetail,
@@ -113,15 +114,17 @@ export const api = {
   me: () => request<User>("/auth/me"),
   projects: () => request<Project[]>("/projects"),
   createProject: (payload: {
-    title: string;
+    title?: string;
     idea_text: string;
     category?: string;
     help_level: string;
+    expertise: Expertise;
+    location?: string;
   }) => request<ProjectDetail>("/projects", { method: "POST", body: JSON.stringify(payload) }),
   project: (id: string) => request<ProjectDetail>(`/projects/${id}`),
   updateProject: (
     id: string,
-    payload: Partial<Pick<Project, "title" | "category" | "help_level" | "status">>,
+    payload: Partial<Pick<Project, "title" | "category" | "help_level" | "status" | "expertise" | "location">>,
   ) => request<Project>(`/projects/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteProject: (id: string) =>
     request<void>(`/projects/${id}`, { method: "DELETE" }),
@@ -199,6 +202,8 @@ export const api = {
       evaluation_id?: string;
       decisions: { improvement_id: string; decision: Decision; edited_text?: string }[];
       note?: string;
+      /** every suggestion without a decision counts as accepted */
+      apply_all?: boolean;
     },
   ) =>
     request<{ run_id: string; status: string }>(`/projects/${id}/improve`, {

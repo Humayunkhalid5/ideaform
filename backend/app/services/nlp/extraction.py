@@ -52,7 +52,10 @@ def extract_idea(idea_text: str, category: str) -> tuple[StructuredIdea, LLMResu
         _messages(
             "Turn the idea into a structured record. Keep lists to 3-6 short items. "
             "Use the given category. Anything the idea does not state goes into "
-            f"missing_information instead of being invented.\nCategory: {category}",
+            "missing_information instead of being invented. Set location to the city or region "
+            "and country the founder is based in or will launch in (e.g. 'Lahore, Pakistan') "
+            "only when the text says so; otherwise an empty string."
+            f"\nCategory: {category}",
             idea_text,
         ),
         StructuredIdea,
