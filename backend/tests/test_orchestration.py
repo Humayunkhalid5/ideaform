@@ -11,11 +11,13 @@ from sqlalchemy import select
 
 from app.models.agent import AgentRun, LLMCache, ProjectArtifact
 from tests.blueprint_fakes import FakeBlueprintProvider
-from tests.conftest import register_and_login
+from tests.conftest import IDEA as IDEA_TEXT, register_and_login
 from tests.evaluation_fakes import FakeEvalProvider
 
-STEPS = ["understanding", "research", "evaluation", "evidence_validation",
+STEPS = ["understanding", "research", "evaluation", "evidence_validation", "improvement",
          "business", "product_design", "technical_architect", "documentation"]
+# the steps that run for a technical project (it chooses its own improvements)
+TECH_RUN = [s for s in STEPS if s != "improvement"]
 URLS = ["https://tutors.test/market", "https://reviews.test/tutors"]
 
 
@@ -33,6 +35,9 @@ def fakes(monkeypatch, fake_llm):
     monkeypatch.setattr(eval_agent, "get_llm", lambda: evaluation)
     monkeypatch.setattr(eval_agent, "_lookup_websites", lambda *a, **k: {})
     monkeypatch.setattr(blueprint_agent, "get_llm", lambda: blueprint)
+    from tests.blueprint_fakes import FakeSearch
+
+    monkeypatch.setattr(blueprint_agent.discovery, "get_search_provider", lambda: FakeSearch())
     monkeypatch.setattr("app.services.llm.get_llm", lambda: evaluation)
 
     fetcher = FakeFetcher({URLS[0]: _page("Tutor market size"), URLS[1]: _page("Tutor reviews compared")})
@@ -67,10 +72,11 @@ def test_one_submission_runs_every_agent_and_exports(client, auth, project, fake
     assert run["prompt_version"] == "orchestrator/v1" and run["duration_seconds"] is not None
     steps = _steps(run)
     assert list(steps) == STEPS
-    assert all(s["status"] == "succeeded" for s in steps.values()), steps
+    assert all(steps[s]["status"] == "succeeded" for s in TECH_RUN), steps
+    assert steps["improvement"]["status"] == "skipped" and "technical" in steps["improvement"]["reason"]
     # every step is its own tracked run under the analysis run
     children = run["steps"]
-    assert [c["agent_name"] for c in children] == STEPS
+    assert [c["agent_name"] for c in children] == TECH_RUN
     assert all(c["parent_run_id"] == run["id"] and c["status"] == "succeeded" for c in children)
     assert run["tokens_in"] == sum(c["tokens_in"] or 0 for c in children) > 0
     assert run["output"]["sources"] == 2 and run["output"]["overall_score"] is not None
@@ -268,3 +274,72 @@ def test_content_hash_cache_answers_repeat_extraction_without_tokens(db_session)
     # without cache=True nothing is cached or reused
     generate_json(Counting(), msgs, IdeaClassification, tier=LLMTier.FAST)
     assert Counting.calls == 3
+
+
+# ---------------------------------------------------------------- non-technical: IdeaForm improves itself
+
+
+def test_non_technical_analysis_improves_itself_and_keeps_the_best_version(
+    client, auth, fakes, monkeypatch, db_session
+):
+    """Understanding writes the spec, then the plan is applied and re-evaluated automatically.
+
+    The fake re-evaluation scores every version +8 over the first one, so round 1 gains 8
+    and round 2 gains nothing: the loop stops and v2 (the best) stays current.
+    """
+    from app.models.project import ProjectFeedback, ProjectVersion
+    from app.services.evaluation import improve
+
+    fakes["evaluation"].bump = 8
+    monkeypatch.setattr(improve, "get_llm", lambda: fakes["evaluation"])
+    r = client.post("/projects", json={"idea_text": IDEA_TEXT, "expertise": "non_technical"}, headers=auth)
+    assert r.status_code == 201, r.text
+    project = r.json()
+
+    run = _analyse(client, auth, project)
+    assert run["status"] == "succeeded", run
+    steps = _steps(run)
+    assert all(steps[s]["status"] == "succeeded" for s in STEPS), steps
+    loop = steps["improvement"]
+    assert [(x["round"], x["version_no"]) for x in loop["rounds"]] == [(1, 2), (2, 3)]
+    assert loop["rounds"][0]["to"] - loop["rounds"][0]["from"] == 8
+    assert "gained 0" in loop["stop_reason"]
+    assert any("improved the idea itself" in n for n in run["output"]["notices"])
+
+    # the improvement runs are tracked under the analysis run, so the budget counts them
+    names = [c["agent_name"] for c in run["steps"]]
+    assert names.count("improvement") == 2 and names.count("evaluation") == 3
+
+    pid = project["id"]
+    detail = client.get(f"/projects/{pid}", headers=auth).json()
+    assert detail["version"]["version_no"] == 2  # best score, not simply the newest
+    structured = detail["version"]["structured_idea"]
+    assert structured["user_text"] == IDEA_TEXT  # the founder's words survive every round
+    assert structured["auto_completed"]["built_on_previous"] is True
+    assert all(r["confirmed"] for r in detail["requirements"])
+    added = {r["description"] for r in detail["requirements"]}
+    assert "Tutors are charged a 10% commission per booked session" in added  # from the plan
+
+    # every suggestion was applied by IdeaForm, none needed a decision from the user
+    v1 = client.get(f"/projects/{pid}/evaluations?version=1", headers=auth).json()[0]
+    assert {i["decision"] for i in v1["improvements"]} == {"accepted"}
+    assert db_session.scalars(select(ProjectFeedback)).all() == []
+
+    # the blueprint and the reports were built for the best version
+    blueprint = client.get(f"/projects/{pid}/artifacts", headers=auth).json()
+    assert blueprint["missing"] == []
+    v2 = db_session.scalar(select(ProjectVersion).where(ProjectVersion.project_id == detail["id"])
+                           .where(ProjectVersion.version_no == 2))
+    stored = db_session.scalars(select(ProjectArtifact.artifact_type).where(ProjectArtifact.version_id == v2.id)).all()
+    assert {"architecture", "database_schema", "api_spec", "prd", "feasibility_report"} <= set(stored)
+
+
+def test_auto_improvement_stops_at_the_target_score(client, auth, fakes, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "auto_improve_target_score", 10)
+    r = client.post("/projects", json={"idea_text": IDEA_TEXT, "expertise": "non_technical"}, headers=auth)
+    run = _analyse(client, auth, r.json())
+    loop = _steps(run)["improvement"]
+    assert loop["status"] == "skipped" and "reached the target" in loop["reason"]
+    assert _steps(run)["documentation"]["status"] == "succeeded"

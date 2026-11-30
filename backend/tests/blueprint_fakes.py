@@ -6,7 +6,8 @@ import json
 
 from app.services.llm.base import LLMProvider, LLMResult
 
-SCHEMAS = ("ProductDesignResult", "ArchitectureResult", "SchemaResult", "ApiResult", "PrdResult", "RoadmapResult")
+SCHEMAS = ("ProductDesignResult", "ArchitectureResult", "SchemaResult", "ApiResult", "PrdResult", "RoadmapResult",
+           "LaunchPlanResult")
 
 
 class FakeBlueprintProvider(LLMProvider):
@@ -139,3 +140,49 @@ class FakeBlueprintProvider(LLMProvider):
             ],
             "milestones": ["MVP live"],
         }
+
+    def _LaunchPlanResult(self):
+        return {
+            "summary": "Register, validate with students, then apply to the local incubator.",
+            "location": "Lahore, Pakistan",
+            "stages": [
+                {"name": "Validate", "timeframe": "month 1", "goal": "Ten paying students",
+                 "actions": ["Interview 20 students", "Run a paid pilot"], "cost_estimate": "low"},
+                {"name": "Register", "timeframe": "month 2", "goal": "A legal company",
+                 "actions": "Register the company; open a business bank account"},
+            ],
+            "support_programs": [
+                {"name": "Campus Launchpad Incubator", "kind": "Incubator", "why": "Edtech focus",
+                 "how_to_apply": "Online form", "reference_ids": ["R1"]},
+                {"name": "Imaginary Founders Fund", "kind": "grant", "why": "Invented by the model",
+                 "reference_ids": ["R2"]},
+                {"name": "Ghost Accelerator", "kind": "accelerator", "reference_ids": ["R9"]},
+            ],
+            "legal_and_registration": ["Register a private limited company"],
+            "funding_path": ["Bootstrap", "Apply to the Campus Launchpad Incubator",
+                             "Win the Imaginary Founders Fund grant"],
+            "first_customers": ["Partner with two student societies"],
+            "checklist": ["Book 20 interviews", "Register the company"],
+            "assumptions": ["Two founders"],
+        }
+
+
+class FakeSearch:
+    """A search provider for the launch plan's local support (no network)."""
+
+    name = "fake"
+
+    def __init__(self, hits=None):
+        from app.services.research.discovery import SearchHit
+
+        self.queries: list[str] = []
+        self.hits = hits if hits is not None else [
+            SearchHit(url="https://launchpad.test/apply", title="Campus Launchpad Incubator",
+                      snippet="Campus Launchpad Incubator supports edtech startups in Lahore. Apply online."),
+            SearchHit(url="https://register.test/company", title="Company registration guide",
+                      snippet="Register a private limited company online in five steps."),
+        ]
+
+    def search(self, db, query, *, max_results, category=None):
+        self.queries.append(query)
+        return list(self.hits)

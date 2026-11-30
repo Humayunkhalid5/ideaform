@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timezone
 
@@ -10,8 +11,13 @@ from sqlalchemy.orm import Session
 
 from app.models.agent import AgentRun
 from app.models.project import Project, ProjectRequirement, ProjectVersion
+from app.schemas.nlp import RequirementItem
 from app.services.nlp import clarity
+from app.services.nlp.autocomplete import autocomplete_spec, derive_title, merge_requirements
 from app.services.nlp.extraction import classify_idea, extract_idea, extract_requirements
+from app.services.llm.base import LLMResult
+
+MIN_SPEC_REQUIREMENTS = 8
 
 
 def _utcnow() -> datetime:
@@ -59,6 +65,144 @@ def _load(db: Session, project_id: uuid.UUID) -> tuple[Project, ProjectVersion]:
     return project, version
 
 
+def _priority(project: Project, item: RequirementItem) -> str:
+    # a technical user's own words decide what is a must; for a non-technical user
+    # IdeaForm sets the priorities itself (security and core journeys can be musts)
+    if is_non_technical(project):
+        return item.priority
+    return clarity.calibrate_priority(item.priority, item.source)
+
+
+def _sum_results(results: list[LLMResult]) -> LLMResult:
+    return LLMResult(
+        text="",
+        model=results[0].model,
+        tokens_in=sum(r.tokens_in for r in results),
+        tokens_out=sum(r.tokens_out for r in results),
+    )
+
+
+def is_non_technical(project: Project) -> bool:
+    return getattr(project, "expertise", "technical") == "non_technical"
+
+
+def _user_text(version: ProjectVersion) -> str:
+    """The founder's own words: kept aside once the brief has replaced ``idea_text``."""
+    stored = (version.structured_idea or {}).get("user_text")
+    return stored if isinstance(stored, str) and len(stored.strip()) >= 20 else version.idea_text
+
+
+def requirement_lines(version: ProjectVersion) -> list[str]:
+    """The version's requirement set as one line each, for prompts (the NLP 'brain')."""
+    return [
+        f"[{r.priority or 'should'}] {r.req_type}: {r.description}"
+        for r in sorted(
+            version.requirements,
+            key=lambda r: ({"must": 0, "should": 1, "could": 2}.get(r.priority or "", 3), r.req_type),
+        )
+    ]
+
+
+def adopt_location(project: Project, candidate: str | None, user_text: str) -> None:
+    """Take the NLP-found location when the project has none, but only if the user said it.
+
+    The place drives the launch plan's search for local incubators, grants and rules, so a
+    model guess ("Austin, Texas" for an idea that names no place) must never become it.
+    """
+    place = (candidate or "").strip()
+    if project.location or not place:
+        return
+    said = user_text.lower()
+    parts = [p.strip().lower() for p in place.split(",") if len(p.strip()) >= 3]
+    if parts and any(p in said for p in parts):
+        project.location = place[:200]
+
+
+EVIDENCE_PASSAGES = 6
+_WORD = re.compile(r"[a-z0-9]{4,}")
+
+
+def _stated_in(description: str, user_text: str, share: float = 0.5) -> bool:
+    """True when at least ``share`` of the row's key words (4+ letters) occur in the user's text."""
+    words = set(_WORD.findall(description.lower()))
+    if not words:
+        return False
+    said = set(_WORD.findall(user_text.lower()))
+    # crude stemming so "borrow"/"borrowing" and "tool"/"tools" match
+    said |= {w.rstrip("s") for w in said} | {w[:-3] for w in said if w.endswith("ing")}
+    hits = sum(1 for w in words if w in said or w.rstrip("s") in said)
+    return hits / len(words) >= share
+
+
+def _evidence_for(db: Session, project: Project, query: str) -> tuple[str, int]:
+    """RAG: the knowledge-base passages (KB-A/B and this project's KB-C) most relevant to the idea.
+
+    Retrieval problems never block understanding: the spec is then written from the words alone.
+    """
+    from app.services.knowledge.retrieval import Scope, format_evidence, search
+
+    try:
+        passages = search(
+            db,
+            query[:800],
+            scope=Scope(user_id=project.user_id, project_id=project.id),
+            k=EVIDENCE_PASSAGES,
+        )
+    except Exception:  # noqa: BLE001 - an empty or unavailable index is not an error here
+        db.rollback()
+        return "", 0
+    return format_evidence(passages, max_chars=450), len(passages)
+
+
+def _complete_for_non_technical(
+    db: Session, project: Project, version: ProjectVersion, category: str
+) -> tuple[dict, list[RequirementItem], list[LLMResult]]:
+    """Decide every detail for a non-technical user: brief, answers, full requirements.
+
+    The 'brain' is the NLP result plus RAG: the founder's words, the current specification
+    (after improvement rounds) and the knowledge-base evidence retrieved for the idea.
+    The brief becomes the version's ``idea_text`` so research, evaluation and the blueprint
+    all work from the complete specification; the user's own words stay in ``user_text``.
+    """
+    user_text = _user_text(version)
+    # an improved version already holds a fuller specification: build on it, not from scratch
+    current_spec = version.idea_text if version.idea_text.strip() != user_text.strip() else ""
+    evidence, evidence_used = _evidence_for(db, project, f"{project.title}. {user_text}")
+    spec, spec_result = autocomplete_spec(
+        user_text, category, evidence=evidence, current_spec=current_spec,
+        location=project.location or "",
+    )
+    results = [spec_result]
+    # "from your words" must be true: a row counts as extracted only when the founder's
+    # own text carries most of its key words; everything else is IdeaForm's decision
+    spec.requirements = [
+        item if item.source != "extracted" or _stated_in(item.description, user_text)
+        else item.model_copy(update={"source": "ai_suggestion"})
+        for item in spec.requirements
+    ]
+    brief = spec.brief.strip()
+    if len(brief) >= max(20, len(user_text.strip()) // 2):
+        version.idea_text = brief
+    requirements = list(spec.requirements)
+    if len(requirements) < MIN_SPEC_REQUIREMENTS:
+        extracted, req_result = extract_requirements(version.idea_text)
+        results.append(req_result)
+        requirements = merge_requirements(spec, extracted)
+    if spec.title.strip() and project.title == derive_title(user_text):
+        project.title = spec.title.strip()[:200]
+    adopt_location(project, spec.location, user_text)
+    extra = {
+        "user_text": user_text,
+        "auto_completed": {
+            "answers": [a.model_dump() for a in spec.answers],
+            "decisions": spec.decisions,
+            "evidence_used": evidence_used,
+            "built_on_previous": bool(current_spec),
+        },
+    }
+    return extra, requirements, results
+
+
 def run_requirements(
     db: Session, project_id: uuid.UUID, run_id: uuid.UUID | None = None
 ) -> dict:
@@ -73,14 +217,25 @@ def run_requirements(
     run = _start_run(db, run_id)
 
     try:
-        requirements, result = extract_requirements(version.idea_text)
+        if is_non_technical(project):
+            extra, requirements, results = _complete_for_non_technical(
+                db, project, version, project.category
+            )
+            version.structured_idea = {**(version.structured_idea or {}), **extra}
+            result = results[0]
+        else:
+            requirements, result = extract_requirements(version.idea_text)
 
-        db.execute(
+        stale = (
             delete(ProjectRequirement)
             .where(ProjectRequirement.version_id == version.id)
-            .where(ProjectRequirement.confirmed.is_(False))
             .where(func.coalesce(ProjectRequirement.source, "extracted") != "user")
         )
+        if not is_non_technical(project):
+            # a technical user's confirmed rows are theirs; a non-technical user's rows
+            # were all confirmed by IdeaForm and are replaced by the fresh specification
+            stale = stale.where(ProjectRequirement.confirmed.is_(False))
+        db.execute(stale)
         kept = {
             r.description.strip().lower()
             for r in db.scalars(
@@ -96,8 +251,9 @@ def run_requirements(
                     version_id=version.id,
                     req_type=item.req_type,
                     description=item.description,
-                    priority=clarity.calibrate_priority(item.priority, item.source),
+                    priority=_priority(project, item),
                     source=item.source,
+                    confirmed=is_non_technical(project),
                 )
             )
             added += 1
@@ -126,17 +282,39 @@ def run_understanding(
     run = _start_run(db, run_id)
 
     try:
-        classification, cls_result = classify_idea(version.idea_text)
+        non_technical = is_non_technical(project)
+        classification, cls_result = classify_idea(_user_text(version))
+        extra: dict = {}
+        if non_technical:
+            # IdeaForm decides the details itself: no questions, no review step
+            extra, requirements, extra_results = _complete_for_non_technical(
+                db, project, version, classification.category
+            )
+            req_result = _sum_results(extra_results)
         structured, idea_result = extract_idea(version.idea_text, classification.category)
-        requirements, req_result = extract_requirements(version.idea_text)
+        if not non_technical:
+            requirements, req_result = extract_requirements(version.idea_text)
 
+        if non_technical:
+            assessed = {
+                "vague": False,
+                "reasons": [],
+                "questions": [],
+                "auto_completed": True,
+            }
+        else:
+            # UC-1 alternate flow: a vague idea gets clarifying questions instead of guesses
+            assessed = clarity.assess(
+                version.idea_text, structured.model_dump(), classification.confidence
+            )
         version.structured_idea = {
             **structured.model_dump(),
             "classification": classification.model_dump(),
-            # UC-1 alternate flow: a vague idea gets clarifying questions instead of guesses
-            "clarity": clarity.assess(version.idea_text, structured.model_dump(), classification.confidence),
+            "clarity": assessed,
+            **extra,
         }
         project.category = classification.category
+        adopt_location(project, structured.location, _user_text(version))
 
         db.execute(
             delete(ProjectRequirement).where(ProjectRequirement.version_id == version.id)
@@ -147,8 +325,10 @@ def run_understanding(
                     version_id=version.id,
                     req_type=item.req_type,
                     description=item.description,
-                    priority=clarity.calibrate_priority(item.priority, item.source),
+                    priority=_priority(project, item),
                     source=item.source,
+                    # a non-technical user does not confirm rows: IdeaForm has decided them
+                    confirmed=non_technical,
                 )
             )
 

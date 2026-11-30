@@ -28,6 +28,9 @@ PROJECT_STATUSES = ("draft", "analysing", "ready", "failed", "archived")
 REQ_TYPES = ("functional", "non_functional", "constraint", "assumption")
 PRIORITIES = ("must", "should", "could")
 REQ_SOURCES = ("extracted", "user", "ai_suggestion")
+# non_technical: IdeaForm decides and completes every requirement itself;
+# technical: the user reviews and edits requirements and picks improvements
+EXPERTISE = ("non_technical", "technical")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -40,6 +43,7 @@ class Project(UUIDPrimaryKey, Timestamps, Base):
         CheckConstraint(_in("category", CATEGORIES), name="ck_projects_category"),
         CheckConstraint(_in("help_level", HELP_LEVELS), name="ck_projects_help_level"),
         CheckConstraint(_in("status", PROJECT_STATUSES), name="ck_projects_status"),
+        CheckConstraint(_in("expertise", EXPERTISE), name="ck_projects_expertise"),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -49,6 +53,11 @@ class Project(UUIDPrimaryKey, Timestamps, Base):
     category: Mapped[str] = mapped_column(Text, nullable=False)
     help_level: Mapped[str] = mapped_column(Text, nullable=False, default="everything")
     status: Mapped[str] = mapped_column(Text, nullable=False, default="draft")
+    expertise: Mapped[str] = mapped_column(
+        Text, nullable=False, default="technical", server_default=text("'technical'")
+    )
+    # where the founder is based or launches ("Lahore, Pakistan"): typed in, or found by NLP
+    location: Mapped[str | None] = mapped_column(Text)
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey(

@@ -18,7 +18,7 @@ const stages: Stage[] = [
   },
   {
     title: "Understand",
-    body: "Category, problem, users, features and typed requirements, taken from your own words. Gaps are flagged, never filled in.",
+    body: "Category, problem, users, features and typed requirements. Technical users confirm each one; if you are not technical, IdeaForm fills the gaps itself and lists every choice it made.",
   },
   {
     title: "Research",
@@ -30,7 +30,7 @@ const stages: Stage[] = [
   },
   {
     title: "Blueprint",
-    body: "PRD, UI/UX, architecture and ER diagrams, API specification and a roadmap. Regenerate or edit any section on its own.",
+    body: "PRD, UI/UX, architecture and ER diagrams, API specification and a roadmap; for a business, also a startup launch plan with local incubators, funding and registration steps. Regenerate or edit any section on its own.",
   },
 ];
 

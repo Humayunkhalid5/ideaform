@@ -1,9 +1,13 @@
 """Full-analysis orchestrator (architecture.md 6, AI_DESIGN 6.7): one submission runs the
 whole pipeline as a LangGraph ``StateGraph`` over a shared ``ProjectState``.
 
-    understand -> research -> evaluate -> validate_evidence -+-> business -> product_design
-                                 ^                            |        -> technical_architect
-                                 +---- retry once ------------+        -> documentation -> finish
+    understand -> research -> evaluate -> validate_evidence -+-> improve -> business -> product_design
+                                 ^                            |                    -> technical_architect
+                                 +---- retry once ------------+                    -> documentation -> finish
+
+* ``improve`` runs only for non-technical projects: IdeaForm applies its own improvement plan
+  (built from the NLP specification and the RAG evidence) and re-evaluates, for a few rounds,
+  then the best version is used for the blueprint and the reports.
 
 * Every agent step gets its own ``agent_runs`` row (``parent_run_id`` = the analysis run) with
   status, model, prompt version, tokens, timing and errors, so the UI can show progress.
@@ -34,12 +38,12 @@ from app.config import get_settings
 from app.models.agent import AgentRun, ProjectArtifact
 from app.models.evaluation import DIMENSIONS, Evaluation
 from app.models.project import Project, ProjectVersion
-from app.schemas.blueprint import BLUEPRINT_TYPES
+from app.schemas.blueprint import BLUEPRINT_TYPES, applicable_types
 
 logger = logging.getLogger(__name__)
 
 STEPS = (
-    "understanding", "research", "evaluation", "evidence_validation",
+    "understanding", "research", "evaluation", "evidence_validation", "improvement",
     "business", "product_design", "technical_architect", "documentation",
 )
 STEP_LABELS = {
@@ -47,6 +51,7 @@ STEP_LABELS = {
     "research": "Research Agent",
     "evaluation": "Evaluation Agent",
     "evidence_validation": "Evidence validation",
+    "improvement": "Improvement loop",
     "business": "Business Agent",
     "product_design": "Product Design Agent",
     "technical_architect": "Technical Architect Agent",
@@ -54,8 +59,9 @@ STEP_LABELS = {
 }
 # which steps each help level runs (HELP_LEVELS in models/project.py)
 DEPTH_STEPS = {
-    "evaluate": {"understanding", "evaluation", "evidence_validation", "business", "documentation"},
-    "research": {"understanding", "research", "evaluation", "evidence_validation", "business", "documentation"},
+    "evaluate": {"understanding", "evaluation", "evidence_validation", "improvement", "business", "documentation"},
+    "research": {"understanding", "research", "evaluation", "evidence_validation", "improvement", "business",
+                 "documentation"},
     "blueprint": set(STEPS),
     "everything": set(STEPS),
 }
@@ -85,6 +91,7 @@ class ProjectState(TypedDict, total=False):
     evidence_issues: list[str]
     stopped: str | None
     status: str
+    improvement_rounds: list[dict]
 
 
 def ordered_steps(steps: dict[str, dict]) -> list[dict]:
@@ -125,11 +132,21 @@ class Orchestrator:
         )
         return int(total or 0)
 
+    def budgets(self) -> tuple[int, int]:
+        """Token and time budget of this run; a non-technical run also pays for its improvement rounds."""
+        tokens, seconds = self.settings.analysis_token_budget, self.settings.analysis_max_seconds
+        project = self.db.get(Project, self.parent.project_id)
+        if project is not None and project.expertise == "non_technical" and self.settings.auto_improve_rounds > 0:
+            tokens += self.settings.auto_improve_token_budget
+            seconds += self.settings.auto_improve_max_seconds
+        return tokens, seconds
+
     def over_budget(self) -> str | None:
-        if self.tokens_used() >= self.settings.analysis_token_budget:
-            return f"token budget of {self.settings.analysis_token_budget:,} reached"
-        if time.monotonic() - self.started >= self.settings.analysis_max_seconds:
-            return f"time budget of {self.settings.analysis_max_seconds} s reached"
+        tokens, seconds = self.budgets()
+        if self.tokens_used() >= tokens:
+            return f"token budget of {tokens:,} reached"
+        if time.monotonic() - self.started >= seconds:
+            return f"time budget of {seconds} s reached"
         return None
 
     def _save_progress(self, state: ProjectState) -> None:
@@ -399,6 +416,8 @@ class Orchestrator:
         types = []
         if depth in ("blueprint", "everything"):
             types = ["prd", "roadmap"] if depth == "everything" else ["prd"]
+            if depth == "everything" and "launch_plan" in applicable_types(project.category):
+                types.append("launch_plan")  # business: the real-world startup launch plan
         kwargs = {"provider": self.provider} if self.provider else {}
 
         def call(rid):
@@ -420,6 +439,119 @@ class Orchestrator:
         if out is not None:
             state = {**state, "artifacts": {**state.get("artifacts", {}), **out["sections"]}}
         return state
+
+    # ------------------------------------------------------------ auto improvement
+
+    def auto_improve(self, state: ProjectState) -> ProjectState:
+        """Improvement loop for non-technical projects (no user decisions needed).
+
+        The evaluation's improvement plan (built from the NLP specification and the RAG
+        evidence) is applied as a whole, the new version is understood again (the spec is
+        rebuilt on top of the improved brief, grounded in the evidence) and re-evaluated
+        against the previous evaluation. This repeats while the score rises, up to
+        ``auto_improve_rounds``; the best-scoring version becomes current, and the
+        blueprint and reports are built from it.
+        """
+        from app.services.evaluation.improve import run_improvement
+
+        project, _ = self.project_version()
+        if project.expertise != "non_technical":
+            return self.skip(state, "improvement", "technical project: you choose which changes to apply")
+        if not state.get("evaluation_id"):
+            return self.skip(state, "improvement", "no evaluation to improve")
+
+        settings = self.settings
+        rounds: list[dict] = []
+        best = {"evaluation_id": state["evaluation_id"], "overall_score": state.get("overall_score"),
+                "version_id": str(self.parent.version_id)}
+        current_eval = state["evaluation_id"]
+        tokens_before = self.tokens_used()
+        loop_started = time.monotonic()
+        stop_reason = f"{settings.auto_improve_rounds} rounds done"
+        kwargs = {"provider": self.provider} if self.provider else {}
+
+        for number in range(1, settings.auto_improve_rounds + 1):
+            evaluation = self.db.get(Evaluation, uuid.UUID(current_eval))
+            score = evaluation.overall_score or 0
+            if score >= settings.auto_improve_target_score:
+                stop_reason = f"overall score {score} reached the target of {settings.auto_improve_target_score}"
+                break
+            plan = [i for i in (evaluation.improvements or []) if isinstance(i, dict)]
+            if not plan:
+                stop_reason = "the evaluation suggested no further changes"
+                break
+            if self.tokens_used() - tokens_before >= settings.auto_improve_token_budget:
+                stop_reason = "improvement token budget reached"
+                break
+            if time.monotonic() - loop_started >= settings.auto_improve_max_seconds:
+                stop_reason = "improvement time budget reached"
+                break
+
+            changes = [
+                {"title": i.get("title"), "change": i.get("change") or i.get("title"),
+                 "dimension": i.get("dimension_affected"), "requirements": i.get("requirements") or [],
+                 "evidence_ids": i.get("evidence_ids") or []}
+                for i in plan
+            ]
+
+            def call(rid, ev=current_eval, ch=changes):
+                return run_improvement(self.db, project.id, rid, evaluation_id=ev, changes=ch,
+                                       parent_run_id=self.parent.id, **kwargs)
+
+            def check(out) -> list[str]:
+                return [] if out and out.get("evaluation_id") else ["no re-evaluation was stored"]
+
+            out, state = self.run_step(state, "improvement", call, check, retries=0)
+            if out is None:
+                stop_reason = f"round {number} failed"
+                break
+            # only a round that went through marks the plan as applied by IdeaForm
+            # (new dicts, so the JSONB change is detected)
+            evaluation = self.db.get(Evaluation, uuid.UUID(current_eval))
+            evaluation.improvements = [{**i, "decision": "accepted"} for i in plan]
+            self.db.commit()
+            # later steps (blueprint, reports) work on the newest version from here on
+            parent = self.db.get(AgentRun, self.parent.id)
+            parent.version_id = uuid.UUID(out["version_id"])
+            self.db.commit()
+            self.parent = parent
+            gain = (out.get("overall_score") or 0) - score
+            rounds.append({"round": number, "version_no": out["version_no"], "from": score,
+                           "to": out.get("overall_score"), "changes": len(changes)})
+            current_eval = out["evaluation_id"]
+            if (out.get("overall_score") or 0) > (best["overall_score"] or 0):
+                best = {"evaluation_id": out["evaluation_id"], "overall_score": out.get("overall_score"),
+                        "version_id": out["version_id"]}
+            if gain < settings.auto_improve_min_gain:
+                stop_reason = f"round {number} gained {gain} points, below {settings.auto_improve_min_gain}"
+                break
+
+        # the best version wins, even if a later round scored lower
+        project, _ = self.project_version()
+        if str(project.current_version_id) != best["version_id"]:
+            project.current_version_id = uuid.UUID(best["version_id"])
+        parent = self.db.get(AgentRun, self.parent.id)
+        parent.version_id = uuid.UUID(best["version_id"])
+        self.db.commit()
+        self.parent = parent
+
+        steps = dict(state.get("steps", {}))
+        record = dict(steps.get("improvement") or {"label": STEP_LABELS["improvement"]})
+        if not rounds:
+            record = {"status": "skipped", "label": STEP_LABELS["improvement"], "reason": stop_reason}
+        record.update({"rounds": rounds, "stop_reason": stop_reason,
+                       "best_overall_score": best["overall_score"]})
+        steps["improvement"] = record
+        notices = list(state.get("notices", []))
+        if rounds:
+            first, last = rounds[0]["from"], best["overall_score"]
+            notices.append(
+                f"IdeaForm improved the idea itself in {len(rounds)} round(s): overall score {first} → {last} "
+                f"({stop_reason})."
+            )
+        return {**state, "steps": steps, "notices": notices, "version_id": best["version_id"],
+                "evaluation_id": best["evaluation_id"], "overall_score": best["overall_score"],
+                "improvement_rounds": rounds}
 
     # ------------------------------------------------------------ graph
 
@@ -464,6 +596,7 @@ class Orchestrator:
         graph.add_node("evaluate", self.guarded("evaluation", self.evaluate))
         graph.add_node("validate_evidence", self.guarded("evidence_validation", self.validate_evidence))
         graph.add_node("retry_evaluation", self.count_retry)
+        graph.add_node("improve", self.guarded("improvement", self.auto_improve))
         graph.add_node("business", self.guarded("business", self.business))
         graph.add_node("product_design", self.guarded("product_design", self.product_design))
         graph.add_node("technical_architect", self.guarded("technical_architect", self.technical_architect))
@@ -473,7 +606,8 @@ class Orchestrator:
         graph.add_edge("research", "evaluate")
         graph.add_edge("evaluate", "validate_evidence")
         graph.add_conditional_edges("validate_evidence", self.after_validation,
-                                    {"retry": "retry_evaluation", "continue": "business"})
+                                    {"retry": "retry_evaluation", "continue": "improve"})
+        graph.add_edge("improve", "business")
         graph.add_edge("retry_evaluation", "evaluate")
         graph.add_edge("business", "product_design")
         graph.add_edge("product_design", "technical_architect")
@@ -539,6 +673,8 @@ def run_analysis(
         "evaluation_id": final.get("evaluation_id"),
         "overall_score": final.get("overall_score"),
         "evidence": final.get("evidence"),
+        "improvement_rounds": final.get("improvement_rounds", []),
+        "version_id": final.get("version_id"),
         "sources": final.get("sources"),
         "artifacts": final.get("artifacts", {}),
         "low_confidence": sorted(set(final.get("low_confidence", []))),

@@ -73,12 +73,23 @@ class EvaluationDraft:
     notices: list[str] = field(default_factory=list)
 
 
-def idea_block(title: str, structured: dict | None, idea_text: str) -> str:
-    s = {k: v for k, v in (structured or {}).items() if v and k != "classification"}
-    return (
-        f"PROJECT: {title}\nIDEA TEXT:\n{idea_text[:3000]}\n\n"
+# bookkeeping keys of structured_idea that are not part of the idea itself
+_NOT_IDEA = {"classification", "user_text", "auto_completed", "clarity"}
+
+
+def idea_block(
+    title: str, structured: dict | None, idea_text: str, requirements: list[str] | None = None
+) -> str:
+    """The idea as the agents see it: text, NLP structure and the current requirement set."""
+    s = {k: v for k, v in (structured or {}).items() if v and k not in _NOT_IDEA}
+    block = (
+        f"PROJECT: {title}\nIDEA TEXT:\n{idea_text[:3200]}\n\n"
         f"STRUCTURED IDEA (JSON):\n{json.dumps(s, ensure_ascii=False)[:1800]}"
     )
+    if requirements:
+        listed = "\n".join(f"- {r}" for r in requirements)[:1800]
+        block += f"\n\nCURRENT REQUIREMENTS (the specification so far):\n{listed}"
+    return block
 
 
 def _baseline_block(baseline: Baseline | None, dims: tuple[str, ...]) -> str:
@@ -171,7 +182,7 @@ def critique(
         usage,
         tier=LLMTier.STRONG,
         temperature=CREATIVE_TEMPERATURE,
-        max_tokens=3200,
+        max_tokens=4000,
     )
 
 
@@ -218,10 +229,11 @@ def evaluate(
     idea_text: str,
     evidence: EvidenceSet,
     baseline: Baseline | None = None,
+    requirements: list[str] | None = None,
 ) -> EvaluationDraft:
     """Run every call and return the raw draft; validation and storage happen later."""
     usage = Usage()
-    idea = idea_block(title, structured, idea_text)
+    idea = idea_block(title, structured, idea_text, requirements)
     summary, dimensions = score_dimensions(provider, idea, evidence, usage, baseline)
     crit = critique(provider, idea, dimensions, evidence, usage)
     notices: list[str] = []
@@ -273,6 +285,7 @@ def rewrite_idea(
     idea_text: str,
     changes: list[dict],
     note: str | None,
+    context: str = "",
 ) -> tuple[RewrittenIdea, LLMResult]:
     lines = [f"- {c.get('title', 'Change')}: {c.get('change') or c.get('title')}" for c in changes]
     if note and note.strip():
@@ -282,14 +295,15 @@ def rewrite_idea(
         [
             ChatMessage.system(prompts.REWRITE_TASK),
             ChatMessage.user(
-                f"PROJECT: {title}\nCURRENT IDEA:\n{idea_text[:4000]}\n\n"
+                f"PROJECT: {title}\nCURRENT IDEA:\n{idea_text[:8000]}\n\n"
                 "ACCEPTED CHANGES:\n" + "\n".join(lines)
+                + (f"\n\n{context}" if context else "")
             ),
         ],
         RewrittenIdea,
         tier=LLMTier.STRONG,
         temperature=0.3,
-        max_tokens=1800,
+        max_tokens=3200,
         reasoning_effort=REASONING,
     )
     return parsed, result

@@ -189,3 +189,125 @@ def test_failed_regeneration_keeps_project_ready(client, auth, project, fake_llm
     detail = client.get(f"/projects/{pid}", headers=auth).json()
     assert detail["status"] == "ready"
     assert len(detail["requirements"]) == 3
+
+
+# ---------------------------------------------------------------- non-technical mode
+
+
+def _non_technical_project(client, auth, **extra):
+    r = client.post(
+        "/projects",
+        json={"idea_text": IDEA, "expertise": "non_technical", "help_level": "evaluate", **extra},
+        headers=auth,
+    )
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_technical_project_still_needs_a_title(client, auth):
+    r = client.post("/projects", json={"idea_text": IDEA}, headers=auth)
+    assert r.status_code == 422
+    r = client.post("/projects", json={"title": "Tutor finder", "idea_text": IDEA}, headers=auth)
+    assert r.status_code == 201 and r.json()["expertise"] == "technical"
+
+
+def test_non_technical_project_needs_only_the_idea(client, auth):
+    project = _non_technical_project(client, auth)
+    assert project["expertise"] == "non_technical"
+    assert project["help_level"] == "everything"  # IdeaForm decides the depth too
+    assert project["title"].startswith("An AI platform that helps")
+
+
+def test_non_technical_understanding_completes_everything(client, auth, fake_llm):
+    project = _non_technical_project(client, auth)
+    pid = project["id"]
+    r = client.post(f"/projects/{pid}/understand", headers=auth)
+    assert r.status_code == 202 and r.json()["status"] == "succeeded", r.text
+
+    detail = client.get(f"/projects/{pid}", headers=auth).json()
+    assert detail["title"] == "Campus Tutor Match"  # named by IdeaForm
+    structured = detail["version"]["structured_idea"]
+    assert structured["user_text"] == IDEA  # the founder's own words are kept
+    assert detail["version"]["idea_text"].startswith(IDEA) and "commission" in detail["version"]["idea_text"]
+    assert structured["clarity"] == {"vague": False, "reasons": [], "questions": [], "auto_completed": True}
+    assert structured["auto_completed"]["answers"][0]["answer"] == "University students"
+
+    reqs = detail["requirements"]
+    assert len(reqs) == 10 and all(r["confirmed"] for r in reqs)  # nothing left to confirm
+    security = next(r for r in reqs if "authorised" in r["description"])
+    assert security["priority"] == "must" and security["source"] == "ai_suggestion"
+    # the fake marks "Core journey N" as extracted, but the founder never said it
+    journeys = [r for r in reqs if r["description"].startswith("Core journey")]
+    assert journeys and all(r["source"] == "ai_suggestion" for r in journeys)
+
+
+def test_non_technical_short_spec_is_topped_up_from_extraction(client, auth, fake_llm):
+    fake_llm.spec_rows = 2
+    pid = _non_technical_project(client, auth)["id"]
+    client.post(f"/projects/{pid}/understand", headers=auth)
+    reqs = client.get(f"/projects/{pid}", headers=auth).json()["requirements"]
+    assert len(reqs) == 3 + 3  # 2 journeys + security + 3 extracted rows, deduplicated
+
+
+def test_non_technical_regeneration_works_from_the_users_words(client, auth, fake_llm):
+    pid = _non_technical_project(client, auth)["id"]
+    client.post(f"/projects/{pid}/understand", headers=auth)
+    r = client.post(f"/projects/{pid}/requirements/regenerate", headers=auth)
+    assert r.status_code == 202, r.text
+    assert fake_llm.autocomplete_inputs == [IDEA, IDEA]  # never re-expands its own brief
+    reqs = client.get(f"/projects/{pid}", headers=auth).json()["requirements"]
+    assert len(reqs) == 10 and all(r["confirmed"] for r in reqs)  # replaced, not duplicated
+
+
+def test_expertise_can_be_switched(client, auth, project):
+    r = client.patch(f"/projects/{project['id']}", json={"expertise": "non_technical"}, headers=auth)
+    assert r.status_code == 200 and r.json()["expertise"] == "non_technical"
+    r = client.patch(f"/projects/{project['id']}", json={"expertise": "expert"}, headers=auth)
+    assert r.status_code == 422
+
+
+def test_non_technical_spec_is_grounded_in_rag_evidence(client, auth, fake_llm):
+    """The spec writer receives knowledge-base passages for the idea (here: an uploaded doc)."""
+    import io
+
+    pid = _non_technical_project(client, auth)["id"]
+    doc = " ".join(
+        f"Survey {i}: university students compare tutor prices and want verified reviews." for i in range(30)
+    )
+    r = client.post(
+        f"/projects/{pid}/documents",
+        files={"file": ("survey.txt", io.BytesIO(doc.encode()), "text/plain")},
+        headers=auth,
+    )
+    assert r.status_code == 201, r.text
+    client.post(f"/projects/{pid}/understand", headers=auth)
+    context = fake_llm.autocomplete_context[-1]
+    assert "verified reviews" in context["evidence"] and "[E1]" in context["evidence"]
+    assert context["current_spec"] == ""  # first version: written from the founder's words
+    used = client.get(f"/projects/{pid}", headers=auth).json()["version"]["structured_idea"]["auto_completed"]
+    assert used["evidence_used"] >= 1 and used["built_on_previous"] is False
+
+
+def test_location_is_taken_only_when_the_user_said_it():
+    from types import SimpleNamespace
+
+    from app.services.nlp.pipeline import adopt_location
+
+    words = "A tool library for my neighbours in Lahore, starting with drills."
+    p = SimpleNamespace(location=None)
+    adopt_location(p, "Austin, Texas", words)  # a model guess the user never wrote
+    assert p.location is None
+    adopt_location(p, "Lahore, Pakistan", words)
+    assert p.location == "Lahore, Pakistan"
+    adopt_location(p, "Karachi, Pakistan", "a Karachi shop")  # a given location is never replaced
+    assert p.location == "Lahore, Pakistan"
+
+
+def test_project_location_from_the_wizard_reaches_the_spec_writer(client, auth, fake_llm):
+    r = client.post("/projects", json={"idea_text": IDEA, "expertise": "non_technical",
+                                       "location": " Lahore, Pakistan "}, headers=auth)
+    assert r.status_code == 201 and r.json()["location"] == "Lahore, Pakistan"
+    client.post(f"/projects/{r.json()['id']}/understand", headers=auth)
+    assert fake_llm.autocomplete_context[-1]["location"] == "Lahore, Pakistan"
+    r = client.patch(f"/projects/{r.json()['id']}", json={"location": "Karachi, Pakistan"}, headers=auth)
+    assert r.status_code == 200 and r.json()["location"] == "Karachi, Pakistan"

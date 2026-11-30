@@ -20,6 +20,7 @@ from app.models.project import Project, ProjectVersion
 from app.models.user import User
 from app.schemas.blueprint import (
     BLUEPRINT_TYPES,
+    applicable_types,
     ArtifactEdit,
     ArtifactOut,
     BlueprintOut,
@@ -43,7 +44,7 @@ def generate_blueprint(
     """Generate every blueprint section for the current version (understands it first if needed)."""
     version = _version_or_409(db, project)
     ensure_within_quota(db, current_user)
-    return _dispatch(db, project, version, "blueprint", "generate_blueprint", {"types": list(BLUEPRINT_TYPES)})
+    return _dispatch(db, project, version, "blueprint", "generate_blueprint", {"types": None})  # every section that applies
 
 
 @router.get("/artifacts", response_model=BlueprintOut)
@@ -59,7 +60,7 @@ def list_artifacts(
         project_id=project.id,
         version_no=target.version_no,
         artifacts=[artifact_out(latest[t], latest) for t in BLUEPRINT_TYPES if t in latest],
-        missing=[t for t in BLUEPRINT_TYPES if t not in latest],
+        missing=[t for t in applicable_types(project.category) if t not in latest],
         has_evaluation=latest_evaluation(db, target.id) is not None,
     )
 
@@ -91,6 +92,11 @@ def regenerate_artifact(
     current_user: User = Depends(get_current_user),
 ) -> dict[str, str]:
     """Regenerate one section alone, optionally following the user's instructions."""
+    if artifact_type not in applicable_types(project.category):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"The {artifact_type.replace('_', ' ')} is only made for business projects.",
+        )
     version = _version_or_409(db, project)
     ensure_within_quota(db, current_user)
     return _dispatch(

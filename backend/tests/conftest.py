@@ -39,6 +39,8 @@ from app.db.session import get_db  # noqa: E402
 import app.models  # noqa: E402,F401
 from app.main import app  # noqa: E402
 from app.schemas.nlp import (  # noqa: E402
+    AnsweredQuestion,
+    AutoSpec,
     IdeaClassification,
     RequirementItem,
     StructuredIdea,
@@ -154,6 +156,9 @@ class FakeLLM:
             RequirementItem(req_type="non_functional", description="Search returns results within 2 seconds", priority="should"),
         ]
         self.fail_with: Exception | None = None
+        self.spec_rows = 9
+        self.autocomplete_inputs: list[str] = []
+        self.autocomplete_context: list[dict] = []
 
     def classify(self, idea_text: str):
         if self.fail_with:
@@ -176,6 +181,35 @@ class FakeLLM:
             raise self.fail_with
         return list(self.requirements), _result()
 
+    def autocomplete(self, idea_text: str, category: str, *, evidence: str = "", current_spec: str = "",
+                     location: str = ""):
+        if self.fail_with:
+            raise self.fail_with
+        self.autocomplete_inputs.append(idea_text)
+        self.autocomplete_context.append({"evidence": evidence, "current_spec": current_spec, "location": location})
+        rows = [
+            RequirementItem(req_type="functional", description=f"Core journey {i}", priority="must")
+            for i in range(self.spec_rows)
+        ] + [
+            RequirementItem(
+                req_type="non_functional",
+                description="Passwords are hashed and every request is authorised by role",
+                priority="must",
+                source="ai_suggestion",
+            )
+        ]
+        return (
+            AutoSpec(
+                title="Campus Tutor Match",
+                brief=f"{idea_text} It launches as a mobile-first web app at one university, "
+                "takes a 10% commission per booked session and protects student data.",
+                answers=[AnsweredQuestion(question="Who is it for?", answer="University students")],
+                decisions=["Launch at one university first"],
+                requirements=rows,
+            ),
+            _result(),
+        )
+
 
 @pytest.fixture
 def fake_llm(monkeypatch):
@@ -185,4 +219,5 @@ def fake_llm(monkeypatch):
     monkeypatch.setattr(pipeline, "classify_idea", fake.classify)
     monkeypatch.setattr(pipeline, "extract_idea", fake.extract)
     monkeypatch.setattr(pipeline, "extract_requirements", fake.requirements_)
+    monkeypatch.setattr(pipeline, "autocomplete_spec", fake.autocomplete)
     return fake

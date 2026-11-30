@@ -17,10 +17,11 @@ const PIPELINE: { step: StepName; label: string; detail: string; href: string }[
   { step: "research", label: "Research Agent", detail: "Sources found, fetched and indexed", href: "research" },
   { step: "evaluation", label: "Evaluation Agent", detail: "Six scored dimensions with evidence", href: "evaluation" },
   { step: "evidence_validation", label: "Evidence validation", detail: "Every citation and claim label checked", href: "evaluation" },
+  { step: "improvement", label: "Improvement loop", detail: "IdeaForm applies its own plan and evaluates again", href: "compare" },
   { step: "business", label: "Business Agent", detail: "Customers, pricing and revenue", href: "documents" },
   { step: "product_design", label: "Product Design Agent", detail: "Requirements, flows and screens", href: "blueprint?section=ui_ux" },
   { step: "technical_architect", label: "Technical Architect Agent", detail: "Stack, architecture, schema and API", href: "blueprint?section=architecture" },
-  { step: "documentation", label: "Documentation Agent", detail: "PRD, roadmap and reports", href: "documents" },
+  { step: "documentation", label: "Documentation Agent", detail: "PRD, roadmap, launch plan and reports", href: "documents" },
 ];
 
 function StepIcon({ status }: { status?: AnalysisStep["status"] }) {
@@ -105,6 +106,18 @@ export function AnalysisProgress({ runId, projectId }: { runId: string; projectI
                             ? s.error ?? "Failed"
                             : p.detail}
                       </span>
+                      {(s?.rounds ?? []).length > 0 && (
+                        <ul className="mt-1 flex flex-wrap gap-1.5">
+                          {s!.rounds!.map((r) => (
+                            <li
+                              key={r.round}
+                              className="rounded-md bg-surface-soft px-2 py-0.5 font-mono text-[11px] tabular text-ink"
+                            >
+                              v{r.version_no}: {r.from ?? "—"} → {r.to ?? "—"}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                     <span className="flex items-center gap-2 font-mono text-[11px] text-muted">
                       {s?.seconds != null && `${s.seconds}s`}

@@ -3,6 +3,8 @@ export type HelpLevel = "evaluate" | "research" | "blueprint" | "everything";
 export type ProjectStatus = "draft" | "analysing" | "ready" | "failed" | "archived";
 export type RequirementType = "functional" | "non_functional" | "constraint" | "assumption";
 export type Priority = "must" | "should" | "could";
+/** non_technical: IdeaForm decides every detail; technical: the user reviews and edits. */
+export type Expertise = "non_technical" | "technical";
 export type Confidence = "low" | "medium" | "high";
 export type ClaimLabel = "verified_fact" | "assumption" | "ai_suggestion";
 export type DimensionKey =
@@ -21,12 +23,21 @@ export interface StructuredIdea {
   technologies_mentioned?: string[];
   missing_information?: string[];
   clarity?: IdeaClarity;
+  /** non-technical projects: the founder's own words (idea_text holds IdeaForm's brief) */
+  user_text?: string;
+  auto_completed?: AutoCompleted;
+}
+
+export interface AutoCompleted {
+  answers: { question: string; answer: string }[];
+  decisions: string[];
 }
 
 export interface IdeaClarity {
   vague: boolean;
   reasons: string[];
   questions: string[];
+  auto_completed?: boolean;
 }
 
 export interface Requirement {
@@ -44,6 +55,9 @@ export interface Project {
   category: Category;
   help_level: HelpLevel;
   status: ProjectStatus;
+  expertise: Expertise;
+  /** where the founder is based ("Lahore, Pakistan"); drives the launch plan's local search */
+  location: string | null;
   current_version_id: string | null;
   created_at: string;
   updated_at: string;
@@ -259,6 +273,8 @@ export interface ImprovementSuggestion {
   dimension_affected: DimensionKey | null;
   dimension_label: string;
   evidence_ids: string[];
+  /** requirement rows this change adds to the next version */
+  requirements?: { req_type: RequirementType; description: string; priority: Priority }[];
   decision: Decision | null;
   edited_text?: string;
 }
@@ -345,7 +361,15 @@ export interface Comparison {
 
 // ---------------------------------------------------------------- Phase 4: blueprint
 
-export type ArtifactType = "ui_ux" | "architecture" | "database_schema" | "api_spec" | "prd" | "roadmap";
+export type ArtifactType =
+  | "ui_ux"
+  | "architecture"
+  | "database_schema"
+  | "api_spec"
+  | "prd"
+  | "roadmap"
+  /** business projects only: the real-world startup launch plan */
+  | "launch_plan";
 
 export type ReportType = "feasibility_report" | "business_model";
 
@@ -387,6 +411,7 @@ export type StepName =
   | "research"
   | "evaluation"
   | "evidence_validation"
+  | "improvement"
   | "business"
   | "product_design"
   | "technical_architect"
@@ -401,6 +426,18 @@ export interface AnalysisStep {
   seconds?: number;
   reason?: string;
   error?: string;
+  /** improvement step (non-technical projects): the automatic apply-and-re-evaluate rounds */
+  rounds?: ImprovementRound[];
+  stop_reason?: string;
+  best_overall_score?: number | null;
+}
+
+export interface ImprovementRound {
+  round: number;
+  version_no: number;
+  from: number | null;
+  to: number | null;
+  changes: number;
 }
 
 export interface AnalysisOutput {

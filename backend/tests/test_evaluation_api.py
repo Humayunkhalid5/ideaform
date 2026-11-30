@@ -82,7 +82,7 @@ def test_evaluate_builds_validated_six_dimension_evaluation(client, auth, projec
     links = db_session.scalar(select(func.count()).select_from(EvaluationEvidence))
     assert links > 0
     run = db_session.scalar(select(AgentRun).where(AgentRun.agent_name == "evaluation"))
-    assert run.status == "succeeded" and run.prompt_version == "evaluation/v1" and run.tokens_in > 0
+    assert run.status == "succeeded" and run.prompt_version == "evaluation/v2" and run.tokens_in > 0
     # the project had no structure yet, so understanding ran first on its own run
     assert db_session.scalar(select(AgentRun).where(AgentRun.agent_name == "understanding"))
 
@@ -128,6 +128,31 @@ def test_improvement_loop_creates_version_and_explained_comparison(
     assert sorted(decisions) == ["accepted", "edited"]
     stored = client.get(f"/projects/{project['id']}/evaluations?version=1", headers=auth).json()[0]
     assert {i["decision"] for i in stored["improvements"][:2]} == {"accepted", "edited"}
+
+
+def test_apply_all_applies_the_whole_plan_with_its_requirements(
+    client, auth, project, fake_eval, db_session
+):
+    _with_evidence(client, auth, project)
+    ev = _evaluate(client, auth, project)
+    plan = ev["improvements"][0]
+    assert [r["description"] for r in plan["requirements"]] == [
+        "Tutors are charged a 10% commission per booked session",
+        "Payouts to tutors are sent weekly",
+    ]
+    assert plan["requirements"][1]["req_type"] == "functional"  # a bare string is a functional row
+
+    r = client.post(f"/projects/{project['id']}/improve", json={"apply_all": True}, headers=auth)
+    assert r.status_code == 202, r.text
+    decisions = db_session.scalars(select(ProjectFeedback.decision)).all()
+    assert decisions == ["accepted"] * len(ev["improvements"])
+
+    detail = client.get(f"/projects/{project['id']}", headers=auth).json()
+    assert detail["version"]["version_no"] == 2
+    added = {r["description"]: r for r in detail["requirements"]}
+    row = added["Tutors are charged a 10% commission per booked session"]
+    assert row["confirmed"] and row["source"] == "ai_suggestion" and row["priority"] == "must"
+    assert added["Payouts to tutors are sent weekly"]["confirmed"]
 
 
 def test_improve_validation(client, auth, project, fake_eval, db_session):

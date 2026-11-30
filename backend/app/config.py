@@ -80,6 +80,13 @@ class Settings(BaseSettings):
     llm_cache_ttl_hours: int = 720
     analysis_token_budget: int = 150_000  # per full-analysis run; later agents are skipped past it
     analysis_max_seconds: int = 1_500  # per full-analysis run (wall clock)
+    # non-technical projects: IdeaForm applies its own improvement plan and re-evaluates
+    # (NLP + RAG) up to this many rounds, with its own extra budget on top of the above
+    auto_improve_rounds: int = 2
+    auto_improve_target_score: int = 80  # stop once the overall score reaches this
+    auto_improve_min_gain: int = 2  # stop when a round gains less than this
+    auto_improve_token_budget: int = 120_000
+    auto_improve_max_seconds: int = 900
 
     # limits
     daily_token_limit_per_user: int = 200_000

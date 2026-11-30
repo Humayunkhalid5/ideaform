@@ -30,6 +30,7 @@ ARTIFACT_TYPES = (
     "ui_ux",
     "business_model",
     "roadmap",
+    "launch_plan",
     "feasibility_report",
     "diagram",
 )

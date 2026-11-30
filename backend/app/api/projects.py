@@ -25,6 +25,7 @@ from app.schemas.project import (
     VersionOut,
 )
 from app.services.llm.base import LLMError
+from app.services.nlp.autocomplete import derive_title
 from app.services.quota import ensure_within_quota
 
 logger = logging.getLogger(__name__)
@@ -96,11 +97,19 @@ def create_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ProjectDetail:
+    title = (payload.title or "").strip()
+    if len(title) < 3:
+        if payload.expertise != "non_technical":
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A project title is required.")
+        title = derive_title(payload.idea_text)  # renamed by IdeaForm after understanding
     project = Project(
         user_id=current_user.id,
-        title=payload.title,
+        title=title,
         category=payload.category or "software",
-        help_level=payload.help_level,
+        # a non-technical user is not asked how deep to go: IdeaForm does everything
+        help_level="everything" if payload.expertise == "non_technical" else payload.help_level,
+        expertise=payload.expertise,
+        location=(payload.location or "").strip() or None,
     )
     db.add(project)
     db.flush()

@@ -17,7 +17,12 @@ from app.db.session import get_db
 from app.models.evaluation import Evaluation
 from app.models.project import Project, ProjectFeedback, ProjectVersion
 from app.models.user import User
-from app.schemas.evaluation import CompareOut, EvaluationOut, ImproveRequest
+from app.schemas.evaluation import (
+    CompareOut,
+    EvaluationOut,
+    ImprovementDecision,
+    ImproveRequest,
+)
 from app.services.evaluation.agent import evaluation_out, latest_evaluation
 from app.services.evaluation.compare import compare
 from app.services.quota import ensure_within_quota
@@ -100,6 +105,9 @@ def improve_project(
     updated = []
     for key, item in suggestions.items():
         d = decided.get(key)
+        if d is None and payload.apply_all:
+            # the whole end-state plan is applied in one round
+            d = ImprovementDecision(improvement_id=key, decision="accepted")
         item = dict(item)
         if d is not None:
             item["decision"] = d.decision
@@ -121,6 +129,8 @@ def improve_project(
                         "title": item.get("title"),
                         "change": item.get("edited_text") or item.get("change") or item.get("title"),
                         "dimension": item.get("dimension_affected"),
+                        "requirements": item.get("requirements") or [],
+                        "evidence_ids": item.get("evidence_ids") or [],
                     }
                 )
         updated.append(item)

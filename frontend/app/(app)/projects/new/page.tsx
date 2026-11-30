@@ -13,7 +13,10 @@ import {
   Loader2,
   Lock,
   Plus,
+  ShieldCheck,
   Sparkles,
+  UserRound,
+  Wrench,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -21,10 +24,63 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { CATEGORIES, HELP_LEVELS, HELP_LEVEL_LABEL } from "@/lib/idea";
-import type { Category, HelpLevel } from "@/lib/types";
+import type { Category, Expertise, HelpLevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const STEPS = ["Category", "Describe idea", "Help level", "Review & start"];
+type StepKey = "expertise" | "category" | "describe" | "depth" | "review";
+
+const STEP_LABEL: Record<StepKey, string> = {
+  expertise: "Your background",
+  category: "Category",
+  describe: "Describe idea",
+  depth: "Help level",
+  review: "Review & start",
+};
+
+// a non-technical user only describes the idea: IdeaForm decides category, depth and every requirement
+const FLOW: Record<Expertise, StepKey[]> = {
+  non_technical: ["expertise", "describe", "review"],
+  technical: ["expertise", "category", "describe", "depth", "review"],
+};
+
+const EXPERTISE_OPTIONS: {
+  id: Expertise;
+  title: string;
+  blurb: string;
+  bullets: string[];
+  icon: typeof Code;
+}[] = [
+  {
+    id: "non_technical",
+    title: "I'm not technical",
+    blurb: "Tell IdeaForm what you are building in your own words. It decides the rest.",
+    bullets: [
+      "No categories, forms or requirement lists to fill in",
+      "Security, privacy and launch scope set for you",
+      "Every decision listed so you can see what was chosen",
+    ],
+    icon: UserRound,
+  },
+  {
+    id: "technical",
+    title: "I'm technical",
+    blurb: "Choose the category and depth, then review and edit every requirement.",
+    bullets: [
+      "Confirm or edit each extracted requirement",
+      "Choose which parts of the improvement plan to apply",
+      "Full control over versions and re-evaluation",
+    ],
+    icon: Wrench,
+  },
+];
+
+const AUTO_DECIDES = [
+  "The category and how deep to analyse",
+  "Answers to the questions an analyst would ask",
+  "A full brief and 15–30 end-to-end requirements",
+  "Security, privacy and compliance requirements",
+  "Improves the idea itself and re-evaluates it with the evidence",
+];
 
 const CATEGORY_ICON: Record<Category, typeof Code> = {
   business: Briefcase,
@@ -69,8 +125,10 @@ const READINESS_CHECKS: Check_[] = [
 export default function NewProjectPage() {
   const router = useRouter();
   const [step, setStep] = useState(0);
+  const [expertise, setExpertise] = useState<Expertise | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
   const [title, setTitle] = useState("");
+  const [location, setLocation] = useState("");
   const [idea, setIdea] = useState("");
   const [helpLevel, setHelpLevel] = useState<HelpLevel>("everything");
   const [error, setError] = useState<string | null>(null);
@@ -88,12 +146,31 @@ export default function NewProjectPage() {
   const readinessLabel =
     density >= 75 ? "High potential" : density >= 45 ? "Getting there" : "Needs detail";
 
+  const flow = FLOW[expertise ?? "technical"];
+  const current = flow[Math.min(step, flow.length - 1)];
+  const guided = expertise === "non_technical";
+  const titleOk = guided
+    ? title.trim().length === 0 || title.trim().length >= 3
+    : title.trim().length >= 3;
+
   const canContinue =
-    step === 0
-      ? category !== null
-      : step === 1
-        ? title.trim().length >= 3 && idea.trim().length >= 20
-        : true;
+    current === "expertise"
+      ? expertise !== null
+      : current === "category"
+        ? category !== null
+        : current === "describe"
+          ? titleOk && idea.trim().length >= 20
+          : true;
+
+  function chooseExpertise(value: Expertise) {
+    setExpertise(value);
+    if (value === "non_technical") setHelpLevel("everything");
+  }
+
+  function goTo(key: StepKey) {
+    const index = flow.indexOf(key);
+    if (index >= 0) setStep(index);
+  }
 
   function appendHint(text: string) {
     setIdea((current) => {
@@ -104,24 +181,27 @@ export default function NewProjectPage() {
 
   function next() {
     if (!canContinue) return;
-    setStep((value) => Math.min(STEPS.length - 1, value + 1));
+    setStep((value) => Math.min(flow.length - 1, value + 1));
   }
 
   async function submit(mode: "analyse" | "understand") {
-    if (!category) return;
+    if (!expertise || (!guided && !category)) return;
     setBusy(true);
     setError(null);
     try {
       const project = await api.createProject({
-        title: title.trim(),
+        // a non-technical user may leave the name empty: IdeaForm names the project
+        title: title.trim() || undefined,
+        location: location.trim() || undefined,
         idea_text: idea.trim(),
-        category,
-        help_level: helpLevel,
+        category: guided ? undefined : (category ?? undefined),
+        help_level: guided ? "everything" : helpLevel,
+        expertise,
       });
       try {
         if (mode === "analyse") {
           // one submission: the orchestrator runs every stage of this help level in the background
-          const analysis = await api.analyse(project.id, helpLevel);
+          const analysis = await api.analyse(project.id, guided ? "everything" : helpLevel);
           router.push(`/projects/${project.id}/run?run=${analysis.run_id}`);
           return;
         }
@@ -146,7 +226,8 @@ export default function NewProjectPage() {
       <section className="rounded-xl border border-line bg-surface px-4 py-3 shadow-sm">
         <div className="flex items-center justify-between gap-4">
           <nav aria-label="Wizard steps" className="no-scrollbar flex items-center gap-2 overflow-x-auto">
-            {STEPS.map((label, index) => {
+            {flow.map((key, index) => {
+              const label = STEP_LABEL[key];
               const done = index < step;
               const active = index === step;
               return (
@@ -173,7 +254,7 @@ export default function NewProjectPage() {
                     {label}
                     {active && <span className="ml-0.5 size-1.5 animate-pulse rounded-full bg-primary" />}
                   </div>
-                  {index < STEPS.length - 1 && (
+                  {index < flow.length - 1 && (
                     <span className="hidden h-0.5 w-8 rounded-full bg-line sm:block" />
                   )}
                 </div>
@@ -193,44 +274,108 @@ export default function NewProjectPage() {
           <div>
             <div className="mb-1 flex items-center gap-2">
               <span className="t-label font-semibold text-primary">
-                Step {String(step + 1).padStart(2, "0")} / 04
+                Step {String(step + 1).padStart(2, "0")} / {String(flow.length).padStart(2, "0")}
               </span>
               <span className="text-muted">•</span>
               <span className="text-[12px] font-medium text-accent">
-                {step === 0
-                  ? "Category guides the extraction"
-                  : step === 1
-                    ? "Semantic parser ready"
-                    : step === 2
-                      ? "Depth is stored with the project"
-                      : "Review before extraction runs"}
+                {current === "expertise"
+                  ? "Decides how much IdeaForm does for you"
+                  : current === "category"
+                    ? "Category guides the extraction"
+                    : current === "describe"
+                      ? guided
+                        ? "IdeaForm fills in the details"
+                        : "Semantic parser ready"
+                      : current === "depth"
+                        ? "Depth is stored with the project"
+                        : guided
+                          ? "IdeaForm takes it from here"
+                          : "Review before extraction runs"}
               </span>
             </div>
             <h1 className="text-[clamp(1.75rem,3vw,2.4rem)] font-semibold leading-[1.08] tracking-[-0.035em]">
-              <span key={step} className="if-heading">
-              {step === 0
-                ? "What do you want to build?"
-                : step === 1
-                  ? "Describe your idea"
-                  : step === 2
-                    ? "What should IdeaForm help with?"
-                    : "Review and start"}
+              <span key={current} className="if-heading">
+              {current === "expertise"
+                ? "How technical are you?"
+                : current === "category"
+                  ? "What do you want to build?"
+                  : current === "describe"
+                    ? guided
+                      ? "Tell us what you are building"
+                      : "Describe your idea"
+                    : current === "depth"
+                      ? "What should IdeaForm help with?"
+                      : "Review and start"}
               </span>
             </h1>
             <p className="t-body mt-1 max-w-2xl text-muted">
-              {step === 0
-                ? "The category decides which questions matter. You can change it later."
-                : step === 1
-                  ? "Write it the way you would say it out loud. IdeaForm only records what you state and lists the rest as missing information."
-                  : step === 2
-                    ? "Depth is saved with the project so the analysis knows how far to take it."
-                    : "Nothing is invented. Extraction reads this version of the idea text."}
+              {current === "expertise"
+                ? "Choose how you want to work. You can switch later on the project's understanding page."
+                : current === "category"
+                  ? "The category decides which questions matter. You can change it later."
+                  : current === "describe"
+                    ? guided
+                      ? "A few sentences are enough: what it is, who it is for and what problem it solves. IdeaForm decides everything else and lists every choice it makes."
+                      : "Write it the way you would say it out loud. IdeaForm only records what you state and lists the rest as missing information."
+                    : current === "depth"
+                      ? "Depth is saved with the project so the analysis knows how far to take it."
+                      : guided
+                        ? "IdeaForm writes the full specification from your words and the evidence it finds, researches and evaluates it, improves it itself over several rounds, and builds the blueprint from the best version. Your own words are kept unchanged."
+                        : "Nothing is invented. Extraction reads this version of the idea text."}
             </p>
           </div>
 
           <div className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-            {/* ---- Step 1: category ---- */}
-            {step === 0 && (
+            {/* ---- Background: technical or not ---- */}
+            {current === "expertise" && (
+              <div role="radiogroup" aria-label="Your background" className="grid gap-3 sm:grid-cols-2">
+                {EXPERTISE_OPTIONS.map((item) => {
+                  const Icon = item.icon;
+                  const selected = expertise === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => chooseExpertise(item.id)}
+                      className={cn(
+                        "flex flex-col gap-3 rounded-xl border p-4 text-left transition-colors",
+                        selected
+                          ? "border-primary bg-primary-soft/60 ring-1 ring-primary/20"
+                          : "border-line hover:border-primary/30 hover:bg-surface-soft",
+                      )}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={cn(
+                            "grid size-9 place-items-center rounded-lg",
+                            selected ? "bg-primary text-white" : "bg-surface-soft text-primary",
+                          )}
+                        >
+                          <Icon className="size-4.5" />
+                        </span>
+                        {selected && <CheckCircle2 className="size-4 text-primary" />}
+                      </div>
+                      <div>
+                        <p className="text-[14.5px] font-semibold text-ink">{item.title}</p>
+                        <p className="mt-0.5 text-[12.5px] leading-snug text-muted">{item.blurb}</p>
+                      </div>
+                      <ul className="mt-1 flex flex-col gap-1 border-t border-line/70 pt-2">
+                        {item.bullets.map((bullet) => (
+                          <li key={bullet} className="flex items-start gap-1.5 text-[11.5px] text-muted">
+                            <Check className="mt-0.5 size-3 shrink-0 text-success" /> {bullet}
+                          </li>
+                        ))}
+                      </ul>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* ---- Category (technical) ---- */}
+            {current === "category" && (
               <div
                 role="radiogroup"
                 aria-label="Idea category"
@@ -282,19 +427,25 @@ export default function NewProjectPage() {
               </div>
             )}
 
-            {/* ---- Step 2: describe ---- */}
-            {step === 1 && (
+            {/* ---- Describe ---- */}
+            {current === "describe" && (
               <div className="flex flex-col gap-5">
                 <div className="flex flex-col gap-1.5">
                   <label
                     htmlFor="project-title"
                     className="flex items-center justify-between text-[14px] font-medium text-ink"
                   >
-                    <span>
-                      Project title <span className="text-danger">*</span>
-                    </span>
+                    {guided ? (
+                      <span>
+                        Project name <span className="font-normal text-muted">(optional)</span>
+                      </span>
+                    ) : (
+                      <span>
+                        Project title <span className="text-danger">*</span>
+                      </span>
+                    )}
                     <span className="text-[12px] font-normal text-muted">
-                      Public identifier in your workspace
+                      {guided ? "Leave it empty and IdeaForm names it" : "Public identifier in your workspace"}
                     </span>
                   </label>
                   <div className="relative flex items-center">
@@ -313,9 +464,35 @@ export default function NewProjectPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="project-location"
+                    className="flex items-center justify-between text-[14px] font-medium text-ink"
+                  >
+                    <span>
+                      Where are you based? <span className="font-normal text-muted">(optional)</span>
+                    </span>
+                    <span className="text-[12px] font-normal text-muted">
+                      {category === "business" || guided
+                        ? "Finds incubators, grants and local rules for your launch plan"
+                        : "Used for local market and compliance research"}
+                    </span>
+                  </label>
+                  <input
+                    id="project-location"
+                    value={location}
+                    maxLength={200}
+                    autoComplete="address-level2"
+                    onChange={(event) => setLocation(event.target.value)}
+                    placeholder="City and country, e.g. Lahore, Pakistan"
+                    className="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-[14px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
                     <label htmlFor="idea" className="text-[14px] font-medium text-ink">
-                      Detailed concept statement <span className="text-danger">*</span>
+                      {guided ? "What are you building?" : "Detailed concept statement"}{" "}
+                      <span className="text-danger">*</span>
                     </label>
                     <div className="flex items-center gap-1.5 font-mono text-[11.5px]">
                       <Check
@@ -337,7 +514,11 @@ export default function NewProjectPage() {
                     maxLength={MAX_IDEA}
                     value={idea}
                     onChange={(event) => setIdea(event.target.value)}
-                    placeholder="Describe your customer's current alternative, pain point, and core mechanism…"
+                    placeholder={
+                      guided
+                        ? "e.g. An app where university students can find and book affordable tutors near campus."
+                        : "Describe your customer's current alternative, pain point, and core mechanism…"
+                    }
                     className="w-full resize-none rounded-lg border border-line bg-surface p-3.5 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
                   />
                   {idea.trim().length > 0 && idea.trim().length < 20 && (
@@ -362,7 +543,7 @@ export default function NewProjectPage() {
                   </div>
                 </div>
 
-                <div className="rounded-lg bg-surface-soft p-3.5">
+                <div className={cn("rounded-lg bg-surface-soft p-3.5", guided && "hidden")}>
                   <p className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
                     <Sparkles className="size-3.5 text-primary" />
                     {passed} of {checks.length} description signals detected
@@ -383,8 +564,8 @@ export default function NewProjectPage() {
               </div>
             )}
 
-            {/* ---- Step 3: help level ---- */}
-            {step === 2 && (
+            {/* ---- Help level (technical) ---- */}
+            {current === "depth" && (
               <div role="radiogroup" aria-label="Depth" className="grid gap-3 sm:grid-cols-2">
                 {HELP_LEVELS.map((level) => {
                   const selected = helpLevel === level.id;
@@ -426,25 +607,39 @@ export default function NewProjectPage() {
               </div>
             )}
 
-            {/* ---- Step 4: review ---- */}
-            {step === 3 && (
+            {/* ---- Review ---- */}
+            {current === "review" && (
               <div className="flex flex-col gap-4">
                 <dl className="flex flex-col divide-y divide-line overflow-hidden rounded-xl border border-line">
-                  {[
-                    { label: "Title", value: title.trim(), step: 1 },
-                    { label: "Category", value: category ?? "—", step: 0 },
-                    { label: "Depth", value: HELP_LEVEL_LABEL[helpLevel], step: 2 },
-                  ].map((row) => (
+                  {(
+                    (guided
+                      ? [
+                          { label: "Name", value: title.trim() || "Named by IdeaForm", step: "describe" },
+                          { label: "Location", value: location.trim() || "Not given", step: "describe" },
+                          { label: "Mode", value: "IdeaForm decides the details", step: "expertise" },
+                        ]
+                      : [
+                          { label: "Title", value: title.trim(), step: "describe" },
+                          { label: "Location", value: location.trim() || "Not given", step: "describe" },
+                          { label: "Category", value: category ?? "—", step: "category" },
+                          { label: "Depth", value: HELP_LEVEL_LABEL[helpLevel], step: "depth" },
+                        ]) as { label: string; value: string; step: StepKey }[]
+                  ).map((row) => (
                     <div
                       key={row.label}
                       className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                     >
                       <dt className="t-label text-muted">{row.label}</dt>
-                      <dd className="flex items-center gap-2 text-[13px] font-medium capitalize text-ink">
+                      <dd
+                        className={cn(
+                          "flex items-center gap-2 text-[13px] font-medium text-ink",
+                          row.label === "Category" && "capitalize",
+                        )}
+                      >
                         {row.value}
                         <button
                           type="button"
-                          onClick={() => setStep(row.step)}
+                          onClick={() => goTo(row.step)}
                           className="text-[11.5px] font-normal text-primary hover:underline"
                         >
                           Edit
@@ -461,14 +656,19 @@ export default function NewProjectPage() {
                 </dl>
 
                 <div className="rounded-xl border border-primary/20 bg-primary-soft/50 p-4">
-                  <p className="t-label text-primary">Extraction will produce</p>
+                  <p className="t-label text-primary">
+                    {guided ? "IdeaForm will decide and produce" : "Extraction will produce"}
+                  </p>
                   <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-                    {[
-                      "Category and problem statement",
-                      "Target users and key features",
-                      "Typed, prioritised requirements",
-                      "A list of what is still missing",
-                    ].map((item) => (
+                    {(guided
+                      ? AUTO_DECIDES
+                      : [
+                          "Category and problem statement",
+                          "Target users and key features",
+                          "Typed, prioritised requirements",
+                          "A list of what is still missing",
+                        ]
+                    ).map((item) => (
                       <li key={item} className="flex items-center gap-2 text-[12.5px] text-ink">
                         <Check className="size-3.5 shrink-0 text-success" />
                         {item}
@@ -498,15 +698,17 @@ export default function NewProjectPage() {
                 <ArrowLeft className="size-4" /> Back
               </Button>
 
-              {step < STEPS.length - 1 ? (
+              {step < flow.length - 1 ? (
                 <Button onClick={next} disabled={!canContinue}>
-                  {step === 0 ? "Continue to description" : "Continue"} <ArrowRight className="size-4" />
+                  Continue <ArrowRight className="size-4" />
                 </Button>
               ) : (
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Button variant="ghost" onClick={() => submit("understand")} disabled={busy}>
-                    Understand only, confirm first
-                  </Button>
+                  {!guided && (
+                    <Button variant="ghost" onClick={() => submit("understand")} disabled={busy}>
+                      Understand only, confirm first
+                    </Button>
+                  )}
                   <Button onClick={() => submit("analyse")} disabled={busy} size="md">
                     {busy ? (
                       <>
@@ -521,10 +723,11 @@ export default function NewProjectPage() {
                 </div>
               )}
             </div>
-            {step === STEPS.length - 1 && (
+            {current === "review" && (
               <p className="-mt-2 text-right text-[11.5px] text-muted">
-                Full analysis runs every stage of the chosen help level in the background (about 3–8 minutes) and shows its
-                progress. Or understand the idea first and confirm the requirements before going on.
+                {guided
+                  ? "Full analysis runs every stage in the background (about 3–8 minutes) and shows its progress. Nothing needs your confirmation."
+                  : "Full analysis runs every stage of the chosen help level in the background (about 3–8 minutes) and shows its progress. Or understand the idea first and confirm the requirements before going on."}
               </p>
             )}
           </div>
@@ -532,7 +735,39 @@ export default function NewProjectPage() {
 
         {/* ---------------- Right rail ---------------- */}
         <aside className="flex flex-col gap-4 lg:col-span-4">
-          <div className="rounded-xl border border-line bg-surface p-5 shadow-sm">
+          {guided && (
+            <div className="rounded-xl border border-line bg-surface p-5 shadow-sm">
+              <div className="mb-3 flex items-center gap-2">
+                <ShieldCheck className="size-4 text-accent" />
+                <h2 className="t-title text-ink">What IdeaForm decides for you</h2>
+              </div>
+              <p className="mb-3 text-[12px] leading-snug text-muted">
+                You only describe the idea. Everything below is decided and kept up to date by
+                IdeaForm, and each choice is listed on the understanding page.
+              </p>
+              <ul className="flex flex-col gap-2">
+                {AUTO_DECIDES.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5 rounded-lg bg-surface-soft p-2">
+                    <Check className="mt-0.5 size-4 shrink-0 text-success" />
+                    <p className="text-[13px] text-ink">{item}</p>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-4 flex items-start gap-2 border-t border-line pt-3 text-muted">
+                <Lock className="mt-0.5 size-3.5 shrink-0" />
+                <p className="text-[11.5px] leading-tight">
+                  Your idea is private to your workspace and is never shared publicly.
+                </p>
+              </div>
+            </div>
+          )}
+          <div
+            className={cn(
+              "rounded-xl border border-line bg-surface p-5 shadow-sm",
+              // writing tips only help someone who writes the full description themselves
+              (guided || current === "expertise") && "hidden",
+            )}
+          >
             <div className="mb-3 flex items-center justify-between">
               <span className="t-label text-muted">Description readiness</span>
               <span
@@ -605,7 +840,9 @@ export default function NewProjectPage() {
               <span className="font-mono text-[11px] text-muted">Full analysis</span>
             </div>
             <p className="mt-1.5 text-[12px] leading-snug text-muted">
-              Creating the project stores version 1 of your text. Full analysis then runs understanding, research, evaluation and the blueprint for your help level, and you can follow every step live.
+              {guided
+                ? "Creating the project stores your words. IdeaForm then writes the full specification and runs research, evaluation and the blueprint, and you can follow every step live."
+                : "Creating the project stores version 1 of your text. Full analysis then runs understanding, research, evaluation and the blueprint for your help level, and you can follow every step live."}
             </p>
           </div>
         </aside>

@@ -168,6 +168,26 @@ class Risk(BaseModel):
     _lvl = field_validator("severity", "likelihood", mode="before")(_level)
 
 
+class ImprovementRequirement(BaseModel):
+    """A requirement row an improvement adds to the next version when it is applied."""
+
+    req_type: Literal["functional", "non_functional", "constraint", "assumption"] = "functional"
+    description: str = Field(min_length=3, max_length=1_000)
+    priority: Literal["must", "should", "could"] = "should"
+
+    @field_validator("req_type", mode="before")
+    @classmethod
+    def _req_type(cls, value: object) -> object:
+        text = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+        return text if text in ("functional", "non_functional", "constraint", "assumption") else "functional"
+
+    @field_validator("priority", mode="before")
+    @classmethod
+    def _priority(cls, value: object) -> object:
+        text = str(value or "").strip().lower()
+        return text if text in ("must", "should", "could") else "should"
+
+
 class Improvement(BaseModel):
     title: str
     rationale: str = ""
@@ -175,6 +195,21 @@ class Improvement(BaseModel):
     expected_effect: str = ""
     dimension_affected: Dimension | None = None  # unknown -> filled with the weakest dimension
     evidence_ids: list[str] = Field(default_factory=list)
+    # the end-state requirement rows this change adds (so one round covers everything)
+    requirements: list[ImprovementRequirement] = Field(default_factory=list, max_length=6)
+
+    @field_validator("requirements", mode="before")
+    @classmethod
+    def _requirements(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return []
+        rows = []
+        for item in value:
+            if isinstance(item, str) and len(item.strip()) >= 3:
+                rows.append({"description": item.strip()})
+            elif isinstance(item, dict) and len(str(item.get("description") or "").strip()) >= 3:
+                rows.append(item)
+        return rows[:6]
 
     _dim = field_validator("dimension_affected", mode="before")(optional_dimension)
     _ids = field_validator("evidence_ids", mode="before")(normalise_ids)
@@ -324,6 +359,8 @@ class ImprovementDecision(BaseModel):
 
 class ImproveRequest(BaseModel):
     evaluation_id: uuid.UUID | None = None  # default: latest evaluation of the current version
+    # apply the whole plan: every suggestion without an explicit decision counts as accepted
+    apply_all: bool = False
     decisions: list[ImprovementDecision] = Field(default_factory=list, max_length=40)
     note: str | None = Field(default=None, max_length=4_000)  # the user's own extra change
 

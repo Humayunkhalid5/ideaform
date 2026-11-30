@@ -14,12 +14,13 @@ from sqlalchemy.orm import Session
 from app.models.evaluation import Competitor
 from app.models.project import Project, ProjectRequirement, ProjectVersion
 from app.schemas.blueprint import ARTIFACT_TITLES
+from app.schemas.blueprint import applicable_types
 from app.services.blueprint.agent import latest_artifacts
 from app.services.blueprint.render import _bullets, _cell
 from app.services.export.reports import business_markdown, feasibility_markdown, latest_evaluation_for
 
 # reading order of the blueprint in documents (generation order differs)
-BLUEPRINT_ORDER = ("prd", "ui_ux", "architecture", "database_schema", "api_spec", "roadmap")
+BLUEPRINT_ORDER = ("prd", "ui_ux", "architecture", "database_schema", "api_spec", "roadmap", "launch_plan")
 MISSING_TITLES = {**ARTIFACT_TITLES, "feasibility_report": "Feasibility report", "business_model": "Business model"}
 DISCLAIMER = (
     "Scores are evidence-based estimates from the retrieved sources, not predictions of business "
@@ -105,14 +106,15 @@ def collect(db: Session, project: Project, version: ProjectVersion) -> ExportBun
     for key in BLUEPRINT_ORDER:
         row = latest.get(key)
         if row is None:
-            bundle.missing.append(key)
+            if key in applicable_types(project.category):  # a launch plan is business-only
+                bundle.missing.append(key)
             continue
         note = f"v{row.artifact_version}" + (", edited by the user" if row.edited_by_user else "")
         bundle.sections.append(Section(key, ARTIFACT_TITLES[key], row.content, note))
 
     bundle.data = {
         "project": {"id": str(project.id), "title": project.title, "category": project.category,
-                    "help_level": project.help_level},
+                    "help_level": project.help_level, "location": project.location},
         "version": {"id": str(version.id), "number": version.version_no, "idea_text": version.idea_text,
                     "structured_idea": version.structured_idea, "created_at": version.created_at},
         "requirements": [

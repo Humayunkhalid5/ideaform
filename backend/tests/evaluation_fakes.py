@@ -89,7 +89,11 @@ class FakeEvalProvider(LLMProvider):
                 {"title": "Add a commission model", "rationale": "Clarifies revenue",
                  "change": "Charge tutors a 10% commission per booked session.",
                  "expected_effect": "Business model score rises", "dimension_affected": "business model",
-                 "evidence_ids": ["E1"]},
+                 "evidence_ids": ["E1"],
+                 "requirements": [
+                     {"req_type": "functional", "description": "Tutors are charged a 10% commission per booked session", "priority": "must"},
+                     "Payouts to tutors are sent weekly",
+                 ]},
                 {"title": "Focus on exam prep", "rationale": "Sharper niche",
                  "change": "Start with exam preparation for first-year engineering students.",
                  "expected_effect": "Competition score rises", "dimension_affected": "unknown-dim"},
