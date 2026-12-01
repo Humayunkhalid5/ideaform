@@ -98,6 +98,9 @@ export interface ProjectDetail extends Project {
   analysis: AnalysisState;
 }
 
+/** full: everything again; resume: only what is missing; refresh: follow changed requirements */
+export type AnalysisMode = "full" | "resume" | "refresh";
+
 export interface AnalysisState {
   evaluated: boolean;
   blueprint_missing: string[];
@@ -108,6 +111,9 @@ export interface AnalysisState {
   /** why the last run stopped early (e.g. the AI provider's daily limit), if it did */
   last_run_stopped: string | null;
   last_run_finished_at: string | null;
+  /** the requirements changed after the last evaluation: the analysis updates itself */
+  stale: boolean;
+  spec_changed_at: string | null;
 }
 
 export interface User {

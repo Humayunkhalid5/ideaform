@@ -673,7 +673,7 @@ function EvaluationView() {
               !ctx.guided && !ctx.working && isCurrent ? (
                 <Button
                   onClick={async () => {
-                    const run = await ctx.runAnalysis(true);
+                    const run = await ctx.runAnalysis("resume");
                     if (run) router.push(`/projects/${id}/run?run=${run}`);
                   }}
                 >

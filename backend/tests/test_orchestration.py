@@ -377,3 +377,68 @@ def test_resume_finishes_only_what_is_missing(client, auth, project, fakes, db_s
     assert steps["technical_architect"]["status"] == "succeeded"
     assert fakes["blueprint"].calls[calls:] == ["ApiResult"]  # only the missing section
     assert client.get(f"/projects/{pid}", headers=auth).json()["analysis"]["complete"] is True
+
+
+# ---------------------------------------------------------------- refresh: changes flow through
+
+
+def test_requirement_changes_mark_the_analysis_stale_and_refresh_follows_them(
+    client, auth, project, fakes, db_session
+):
+    pid = project["id"]
+    assert _analyse(client, auth, project)["status"] == "succeeded"
+    state = client.get(f"/projects/{pid}", headers=auth).json()["analysis"]
+    assert state["complete"] and not state["stale"]
+
+    # confirming a row as it is does not change the spec
+    reqs = client.get(f"/projects/{pid}/requirements", headers=auth).json()
+    client.patch(f"/projects/{pid}/requirements",
+                 json={"requirements": [{"id": reqs[0]["id"], "confirmed": True}]}, headers=auth)
+    assert client.get(f"/projects/{pid}", headers=auth).json()["analysis"]["stale"] is False
+
+    # the user hand-edits the PRD, then changes a requirement: the analysis is out of date
+    prd = next(a for a in client.get(f"/projects/{pid}/artifacts", headers=auth).json()["artifacts"]
+               if a["artifact_type"] == "prd")
+    r = client.patch(f"/artifacts/{prd['id']}", json={"content": "# PRD\n\nMy own product requirements, edited by hand."},
+                   headers=auth)
+    assert r.status_code in (200, 201), r.text
+    client.patch(f"/projects/{pid}/requirements",
+                 json={"requirements": [{"id": reqs[1]["id"], "description": "Students can book and pay for a session"}]},
+                 headers=auth)
+    state = client.get(f"/projects/{pid}", headers=auth).json()["analysis"]
+    assert state["stale"] and not state["complete"] and state["spec_changed_at"]
+
+    evaluations_before = len(client.get(f"/projects/{pid}/evaluations?limit=10", headers=auth).json())
+    run = _analyse(client, auth, project, refresh=True)
+    steps = _steps(run)
+    assert run["status"] == "succeeded"
+    assert steps["research"]["status"] == "skipped"  # research is reused
+    assert steps["evaluation"]["status"] == "succeeded"  # scores follow the new requirements
+    assert steps["technical_architect"]["status"] == "succeeded"  # schema/API/architecture regenerated
+    assert len(client.get(f"/projects/{pid}/evaluations?limit=10", headers=auth).json()) == evaluations_before + 1
+    latest = {a["artifact_type"]: a for a in client.get(f"/projects/{pid}/artifacts", headers=auth).json()["artifacts"]}
+    assert latest["prd"]["edited_by_user"] and "edited by hand" in latest["prd"]["content"]  # kept
+    assert latest["database_schema"]["artifact_version"] == 2  # regenerated for the new spec
+    state = client.get(f"/projects/{pid}", headers=auth).json()["analysis"]
+    assert not state["stale"] and state["complete"]
+
+
+def test_non_technical_update_rebuilds_the_spec_and_skips_self_improvement(client, auth, fakes, monkeypatch, fake_llm):
+    from app.services.evaluation import improve
+
+    monkeypatch.setattr(improve, "get_llm", lambda: fakes["evaluation"])
+    r = client.post("/projects", json={"idea_text": IDEA_TEXT, "expertise": "non_technical",
+                                       "location": "Lahore, Pakistan"}, headers=auth)
+    project = r.json()
+    assert _analyse(client, auth, project)["status"] == "succeeded"
+    calls = len(fake_llm.autocomplete_inputs)
+    client.patch(f"/projects/{project['id']}", json={"location": "Karachi, Pakistan"}, headers=auth)
+    assert client.get(f"/projects/{project['id']}", headers=auth).json()["analysis"]["stale"]
+
+    run = _analyse(client, auth, project, refresh=True)
+    steps = _steps(run)
+    assert steps["understanding"]["status"] == "succeeded"  # IdeaForm's own spec is rebuilt
+    assert fake_llm.autocomplete_context[-1]["location"] == "Karachi, Pakistan"
+    assert len(fake_llm.autocomplete_inputs) == calls + 1
+    assert steps["improvement"]["status"] == "skipped" and "update" in steps["improvement"]["reason"]
+    assert steps["research"]["status"] == "skipped"

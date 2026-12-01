@@ -270,6 +270,7 @@ def run_requirements(
             )
             added += 1
 
+        version.spec_changed_at = _utcnow()  # regenerated requirements: the analysis must follow
         project.status = "ready"
         if run is not None:
             run.status = "succeeded"
@@ -344,6 +345,7 @@ def run_understanding(
                 )
             )
 
+        version.spec_changed_at = _utcnow()
         project.status = "ready"
         if run is not None:
             run.status = "succeeded"

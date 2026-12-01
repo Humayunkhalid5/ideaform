@@ -98,6 +98,9 @@ class AnalysisState(BaseModel):
     last_run_status: str | None = None
     last_run_stopped: str | None = None  # why the last run stopped early, if it did
     last_run_finished_at: datetime | None = None
+    # the requirements changed after the last evaluation: the analysis updates itself
+    stale: bool = False
+    spec_changed_at: datetime | None = None
 
 
 class ProjectDetail(ProjectOut):

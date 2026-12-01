@@ -134,3 +134,20 @@ Nobody presses a button per phase (research, evaluate, generate schema, …).
   generated. `GET /projects/{id}` returns `analysis` (evaluated, blueprint_missing, complete,
   active and last run) for the UI.
 * Pages refresh by themselves when a running analysis ends (`useWhenAnalysisFinishes`).
+
+## 11. Changes flow through by themselves
+
+Editing the specification updates everything built on it, with no button to press.
+
+* A spec change (editing a requirement's text or priority, adding a research suggestion,
+  removing an active requirement, regenerating or re-reading requirements, a new location or
+  category) sets `project_versions.spec_changed_at` (migration `0009`). Confirming a row as it
+  is, or dismissing a pending suggestion, is not a change.
+* When it is newer than the latest evaluation, `analysis.stale` is true. Once the user has
+  stopped editing for 20 seconds the project layout starts an update (`POST /analyse
+  {refresh: true}`); the header counts down, and technical users also get "Update now".
+* **Refresh mode:** research is reused; the evaluation and every blueprint section are made
+  again for the new requirements, except sections the user edited by hand. For a
+  non-technical project IdeaForm's own specification (brief and requirements) is rebuilt too,
+  and the new location overrides any place in the old brief. No self-improvement rounds run
+  in an update. Live: a location change was applied in 5.5 minutes / 53k tokens.
