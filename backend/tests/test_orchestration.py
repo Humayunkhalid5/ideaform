@@ -376,7 +376,9 @@ def test_resume_finishes_only_what_is_missing(client, auth, project, fakes, db_s
     assert steps["product_design"]["status"] == "skipped"  # ui_ux already exists
     assert steps["technical_architect"]["status"] == "succeeded"
     assert fakes["blueprint"].calls[calls:] == ["ApiResult"]  # only the missing section
-    assert client.get(f"/projects/{pid}", headers=auth).json()["analysis"]["complete"] is True
+    state = client.get(f"/projects/{pid}", headers=auth).json()["analysis"]
+    assert state["complete"] is True
+    assert state["progress_at"]  # the newest step result, which open pages watch to refresh
 
 
 # ---------------------------------------------------------------- refresh: changes flow through

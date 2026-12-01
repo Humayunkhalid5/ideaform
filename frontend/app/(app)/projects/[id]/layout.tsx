@@ -21,7 +21,9 @@ const RETRY_AFTER_STOP_MS = 3 * 60 * 60 * 1000;
 /** never start the automatic resume twice within this window from the same browser tab */
 const RESUME_GUARD_MS = 10 * 60 * 1000;
 /** after a change to the requirements, wait this long without further changes, then apply them */
-const APPLY_CHANGES_AFTER_MS = 20 * 1000;
+const APPLY_CHANGES_AFTER_MS = 8 * 1000;
+/** while a run works, check this often for steps that landed (one cheap request) */
+const POLL_WHILE_WORKING_MS = 5 * 1000;
 
 export default function ProjectLayout({ children }: { children: React.ReactNode }) {
   const params = useParams<{ id: string }>();
@@ -54,7 +56,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
   // while IdeaForm works, keep the header (and the pages reading the context) current
   useEffect(() => {
     if (!working) return;
-    const timer = setInterval(load, 10_000);
+    const timer = setInterval(load, POLL_WHILE_WORKING_MS);
     return () => clearInterval(timer);
   }, [working, load]);
 

@@ -115,6 +115,8 @@ export interface AnalysisState {
   /** the requirements changed after the last evaluation: the analysis updates itself */
   stale: boolean;
   spec_changed_at: string | null;
+  /** newest result written for this version; moves as each step of a run lands */
+  progress_at?: string | null;
 }
 
 export interface User {
