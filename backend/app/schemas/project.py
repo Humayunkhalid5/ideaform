@@ -87,9 +87,23 @@ class ProjectOut(BaseModel):
     updated_at: datetime
 
 
+class AnalysisState(BaseModel):
+    """Where the automatic pipeline stands for the current version (drives auto-resume)."""
+
+    evaluated: bool = False
+    blueprint_missing: list[str] = Field(default_factory=list)
+    complete: bool = False
+    active_run_id: uuid.UUID | None = None
+    last_run_id: uuid.UUID | None = None
+    last_run_status: str | None = None
+    last_run_stopped: str | None = None  # why the last run stopped early, if it did
+    last_run_finished_at: datetime | None = None
+
+
 class ProjectDetail(ProjectOut):
     version: VersionOut | None = None
     requirements: list[RequirementOut] = Field(default_factory=list)
+    analysis: AnalysisState = Field(default_factory=AnalysisState)
 
 
 class VersionCreate(BaseModel):

@@ -135,6 +135,9 @@ cursor; it never sits as a strong gradient directly behind tables or paragraphs 
 - **No empty half-columns.** In a two-column section where one side is much shorter, make the
   short side sticky (`lg:sticky lg:top-28 lg:self-start`) or put both sides in one header row.
   Landing `Reveal` observes the whole section, so both columns appear together.
+- **The system runs the phases.** No per-phase buttons (research, evaluate, generate): non-technical
+  projects resume automatically; technical users get one analysis action in the header plus their
+  editing tools. See `docs/phase6_guided_rag.md` §10.
 - **Both users.** Every screen reads for a non-technical founder (plain words, IdeaForm's
   decisions explained, no action needed) and a technical user (the controls to change things).
   Branch copy and controls on `project.expertise`; never show a technical-only control to a

@@ -4,6 +4,7 @@ import { ArrowRight, Hammer, Rocket, Sparkles, TrendingDown, TrendingUp } from "
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { useProject } from "@/components/project/ProjectContext";
 import { RadialGauge, scoreTone } from "@/components/scores/RadialGauge";
 import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,6 +17,7 @@ import type { Blueprint, Evaluation, ProjectDetail } from "@/lib/types";
  * Everything a non-technical founder needs is here, without opening a tab.
  */
 export function AtAGlance({ project }: { project: ProjectDetail }) {
+  const { guided } = useProject();
   const [evaluation, setEvaluation] = useState<Evaluation | null | undefined>(undefined);
   const [blueprint, setBlueprint] = useState<Blueprint | null>(null);
 
@@ -39,7 +41,17 @@ export function AtAGlance({ project }: { project: ProjectDetail }) {
   const missing = blueprint?.missing.length ?? 0;
   const hasLaunchPlan = blueprint?.artifacts.some((a) => a.artifact_type === "launch_plan") ?? false;
 
-  const next = !evaluation
+  const live = project.analysis?.active_run_id;
+  const unfinished = !project.analysis?.complete;
+  const next = live
+    ? { href: `${base}/run?run=${live}`, label: "Watch the progress", icon: ArrowRight,
+        why: "IdeaForm is working on your project right now. Every page fills in by itself." }
+    : guided && unfinished
+      ? { href: `${base}/understand`, label: "See your specification", icon: ArrowRight,
+          why: project.analysis?.last_run_stopped
+            ? "Paused because the AI service's daily limit was reached. IdeaForm finishes the rest by itself later."
+            : "IdeaForm is finishing the analysis by itself. Meanwhile, read what it decided for you." }
+      : !evaluation
     ? { href: `${base}/evaluation`, label: "Evaluate this idea", icon: Sparkles,
         why: "Score it on six dimensions with evidence before building anything." }
     : made === 0 || missing > 0

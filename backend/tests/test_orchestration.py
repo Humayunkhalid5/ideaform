@@ -343,3 +343,37 @@ def test_auto_improvement_stops_at_the_target_score(client, auth, fakes, monkeyp
     loop = _steps(run)["improvement"]
     assert loop["status"] == "skipped" and "reached the target" in loop["reason"]
     assert _steps(run)["documentation"]["status"] == "succeeded"
+
+
+# ---------------------------------------------------------------- resume: finish without redoing
+
+
+def test_resume_finishes_only_what_is_missing(client, auth, project, fakes, db_session):
+    pid = project["id"]
+    before = client.get(f"/projects/{pid}", headers=auth).json()["analysis"]
+    assert before["evaluated"] is False and before["complete"] is False and before["active_run_id"] is None
+
+    first = _analyse(client, auth, project)
+    assert first["status"] == "succeeded"
+    done = client.get(f"/projects/{pid}", headers=auth).json()["analysis"]
+    assert done["evaluated"] and done["blueprint_missing"] == [] and done["complete"]
+    assert done["last_run_status"] == "succeeded" and done["active_run_id"] is None
+
+    # lose one section (as after a run stopped by the daily limit), then resume
+    from app.models.agent import ProjectArtifact as PA
+
+    for row in db_session.scalars(select(PA).where(PA.artifact_type == "api_spec")).all():
+        db_session.delete(row)
+    db_session.commit()
+    assert client.get(f"/projects/{pid}", headers=auth).json()["analysis"]["blueprint_missing"] == ["api_spec"]
+    calls = len(fakes["blueprint"].calls)
+
+    run = _analyse(client, auth, project, resume=True)
+    steps = _steps(run)
+    assert run["status"] == "succeeded"
+    assert steps["research"]["status"] == "skipped" and "reused" in steps["research"]["reason"]
+    assert steps["evaluation"]["status"] == "skipped" and "reused" in steps["evaluation"]["reason"]
+    assert steps["product_design"]["status"] == "skipped"  # ui_ux already exists
+    assert steps["technical_architect"]["status"] == "succeeded"
+    assert fakes["blueprint"].calls[calls:] == ["ApiResult"]  # only the missing section
+    assert client.get(f"/projects/{pid}", headers=auth).json()["analysis"]["complete"] is True

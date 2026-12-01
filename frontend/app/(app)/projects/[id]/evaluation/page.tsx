@@ -20,6 +20,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { DimensionRadar } from "@/components/evaluation/charts";
+import { useProject, useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import {
   CitedText,
   ClaimChip,
@@ -493,6 +494,15 @@ function ImproveSection({
         </Card>
       )}
 
+      {guided ? (
+        <Card className="flex items-start gap-3">
+          <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
+          <p className="text-[13px] leading-relaxed text-ink/90">
+            IdeaForm applies its improvement plans by itself during the analysis and keeps the
+            best-scoring version. Nothing here needs your action.
+          </p>
+        </Card>
+      ) : (
       <Card className="flex flex-col gap-3">
         <label htmlFor="own-change" className="t-sub text-ink">
           Your own change (optional)
@@ -517,6 +527,7 @@ function ImproveSection({
           </Button>
         </div>
       </Card>
+      )}
     </div>
   );
 }
@@ -524,6 +535,7 @@ function ImproveSection({
 // ------------------------------------------------------------------ page
 
 function EvaluationView() {
+  const ctx = useProject();
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
   const router = useRouter();
@@ -565,6 +577,7 @@ function EvaluationView() {
   useEffect(() => {
     void load();
   }, [load]);
+  useWhenAnalysisFinishes(load);  // the page fills in by itself when the analysis ends
 
   const evidence = useMemo(
     () => new Map((evaluation?.evidence ?? []).map((e) => [e.id, e])),
@@ -626,12 +639,7 @@ function EvaluationView() {
             <GitCompare className="size-4" /> Compare versions
           </Link>
         )}
-        {isCurrent && (
-          <Button onClick={runEvaluation} disabled={running}>
-            {running ? <Loader2 className="size-4 animate-spin" /> : evaluation ? <RotateCw className="size-4" /> : <Sparkles className="size-4" />}
-            {running ? "Evaluating…" : evaluation ? "Evaluate again" : "Run evaluation"}
-          </Button>
-        )}
+        {/* no per-phase button: the header's single analysis action re-evaluates when needed */}
       </div>
     </div>
   );
@@ -655,19 +663,23 @@ function EvaluationView() {
           </Card>
         ) : (
           <EmptyState
-            title={`No evaluation for v${shownVersion ?? 1} yet`}
-            body="The Evaluation Agent scores six dimensions with cited evidence, lists risks and competitors, and suggests improvements. Run Research first for stronger evidence."
+            title={ctx.working ? "IdeaForm is evaluating this idea" : `No evaluation for v${shownVersion ?? 1} yet`}
+            body={
+              ctx.guided || ctx.working
+                ? "Six dimensions are scored with cited evidence, with risks, competitors and an improvement plan. This page fills in by itself when the analysis reaches it."
+                : "The analysis researches the idea, scores six dimensions with cited evidence, lists risks and competitors, and suggests one improvement plan."
+            }
             action={
-              <div className="flex flex-wrap justify-center gap-2">
-                <Link href={`/projects/${id}/research`} className={buttonStyles("secondary", "md")}>
-                  Research first <ArrowRight className="size-4" />
-                </Link>
-                {isCurrent && (
-                  <Button onClick={runEvaluation}>
-                    <Sparkles className="size-4" /> Run evaluation
-                  </Button>
-                )}
-              </div>
+              !ctx.guided && !ctx.working && isCurrent ? (
+                <Button
+                  onClick={async () => {
+                    const run = await ctx.runAnalysis(true);
+                    if (run) router.push(`/projects/${id}/run?run=${run}`);
+                  }}
+                >
+                  <Sparkles className="size-4" /> Run the analysis
+                </Button>
+              ) : undefined
             }
           />
         )}

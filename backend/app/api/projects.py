@@ -16,6 +16,7 @@ from app.models.agent import AgentRun
 from app.models.project import Project, ProjectRequirement, ProjectVersion
 from app.models.user import User
 from app.schemas.project import (
+    AnalysisState,
     ProjectCreate,
     ProjectDetail,
     ProjectOut,
@@ -70,11 +71,43 @@ def _requirements(db: Session, version: ProjectVersion | None) -> list[ProjectRe
     )
 
 
+def analysis_state(db: Session, project: Project, version: ProjectVersion | None) -> AnalysisState:
+    """What the automatic pipeline has finished for this version, and what it is doing now."""
+    from app.schemas.blueprint import applicable_types
+    from app.services.blueprint.agent import latest_artifacts
+    from app.services.evaluation.agent import latest_evaluation
+
+    state = AnalysisState()
+    if version is None:
+        return state
+    state.evaluated = latest_evaluation(db, version.id) is not None
+    if project.help_level in ("blueprint", "everything"):
+        have = latest_artifacts(db, version.id)
+        wanted = list(applicable_types(project.category))
+        if project.help_level == "blueprint":
+            wanted = [t for t in wanted if t not in ("roadmap", "launch_plan")]
+        state.blueprint_missing = [t for t in wanted if t not in have]
+    state.complete = state.evaluated and not state.blueprint_missing
+    runs = db.scalars(
+        select(AgentRun).where(AgentRun.project_id == project.id, AgentRun.agent_name == "analysis")
+        .order_by(AgentRun.started_at.desc().nulls_first()).limit(1)
+    ).all()
+    if runs:
+        last = runs[0]
+        state.last_run_id, state.last_run_status = last.id, last.status
+        state.last_run_finished_at = last.finished_at
+        state.last_run_stopped = (last.output_ref or {}).get("stopped") if isinstance(last.output_ref, dict) else None
+        if last.status in ("queued", "running"):
+            state.active_run_id = last.id
+    return state
+
+
 def _detail(db: Session, project: Project) -> ProjectDetail:
     version = current_version(db, project)
     detail = ProjectDetail.model_validate(project)
     detail.version = VersionOut.model_validate(version) if version else None
     detail.requirements = [RequirementOut.model_validate(r) for r in _requirements(db, version)]
+    detail.analysis = analysis_state(db, project, version)
     return detail
 
 

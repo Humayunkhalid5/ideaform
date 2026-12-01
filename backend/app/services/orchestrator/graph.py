@@ -89,9 +89,11 @@ class ProjectState(TypedDict, total=False):
     errors: list[str]
     evaluation_retries: int
     evidence_issues: list[str]
+    evaluation_reused: bool
     stopped: str | None
     status: str
     improvement_rounds: list[dict]
+    resume: bool  # finish an earlier analysis: skip work that already exists for this version
 
 
 def ordered_steps(steps: dict[str, dict]) -> list[dict]:
@@ -273,9 +275,18 @@ class Orchestrator:
         }
 
     def research(self, state: ProjectState) -> ProjectState:
+        from app.models.research import ResearchSource
         from app.services.research.agent import run_research
 
         project, _ = self.project_version()
+        if state.get("resume"):
+            existing = self.db.scalar(
+                select(func.count()).select_from(ResearchSource)
+                .where(ResearchSource.project_id == project.id, ResearchSource.kb == "C")
+            ) or 0
+            if existing:
+                return {**self.skip(state, "research", f"already researched ({existing} sources reused)"),
+                        "sources": int(existing)}
 
         def call(rid):
             return run_research(self.db, project.id, rid, provider=self.search_provider,
@@ -306,6 +317,15 @@ class Orchestrator:
             issues += [f"{k} score {v} outside 0-100" for k, v in got.items() if not 0 <= v <= 100]
             return issues
 
+        if state.get("resume"):
+            from app.services.evaluation.agent import latest_evaluation
+
+            _, version = self.project_version()
+            done = latest_evaluation(self.db, version.id)
+            if done is not None:
+                return {**self.skip(state, "evaluation", "already evaluated (reused)"),
+                        "evaluation_id": str(done.id), "overall_score": done.overall_score,
+                        "evidence": len(done.evidence or []), "evaluation_reused": True}
         kwargs = {"provider": self.provider} if self.provider else {}
         out, state = self.run_step(state, "evaluation", lambda rid: run_evaluation(self.db, project.id, rid, **kwargs), check)
         if out is None:
@@ -396,6 +416,11 @@ class Orchestrator:
 
         project, version = self.project_version()
         kwargs = {"provider": self.provider} if self.provider else {}
+        if state.get("resume"):
+            have = latest_artifacts(self.db, version.id)
+            types = [t for t in types if t not in have]
+            if not types:
+                return self.skip(state, step, "already generated (reused)")
 
         def check(out) -> list[str]:
             latest = latest_artifacts(self.db, version.id)
@@ -427,6 +452,11 @@ class Orchestrator:
             if depth == "everything" and "launch_plan" in applicable_types(project.category):
                 types.append("launch_plan")  # business: the real-world startup launch plan
         kwargs = {"provider": self.provider} if self.provider else {}
+        if state.get("resume") and types:
+            from app.services.blueprint.agent import latest_artifacts
+
+            have = latest_artifacts(self.db, version.id)
+            types = [t for t in types if t not in have]
 
         def call(rid):
             made: dict[str, int] = {}
@@ -463,6 +493,8 @@ class Orchestrator:
         from app.services.evaluation.improve import run_improvement
 
         project, _ = self.project_version()
+        if state.get("evaluation_reused"):
+            return self.skip(state, "improvement", "already improved in an earlier run")
         if project.expertise != "non_technical":
             return self.skip(state, "improvement", "technical project: you choose which changes to apply")
         if not state.get("evaluation_id"):
@@ -630,11 +662,17 @@ def run_analysis(
     run_id: uuid.UUID,
     *,
     depth: str | None = None,
+    resume: bool = False,
     provider=None,
     search_provider=None,
     crawler_factory=None,
 ) -> dict:
-    """Run the whole pipeline for the project's current version under the analysis run ``run_id``."""
+    """Run the whole pipeline for the project's current version under the analysis run ``run_id``.
+
+    ``resume``: finish an earlier analysis instead of redoing it. Research, the evaluation and
+    blueprint sections that already exist for this version are reused; only what is missing
+    runs. This is what lets IdeaForm complete a project on its own (e.g. after a stopped run).
+    """
     parent = db.get(AgentRun, run_id)
     project = db.get(Project, project_id)
     if parent is None or project is None:
@@ -652,7 +690,7 @@ def run_analysis(
         "version_id": str(parent.version_id),
         "depth": depth or project.help_level or "everything",
         "steps": {}, "low_confidence": [], "notices": [], "errors": [], "artifacts": {},
-        "evaluation_retries": 0, "stopped": None,
+        "evaluation_retries": 0, "stopped": None, "resume": resume,
     }
     try:
         final: ProjectState = orchestrator.build().invoke(state, {"recursion_limit": 40})
