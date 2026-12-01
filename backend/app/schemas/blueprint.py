@@ -331,12 +331,24 @@ class CaseStudy(BaseModel):
     reference_ids: RefList = Field(default_factory=list)
 
 
+class Workspace(BaseModel):
+    """A real place near the founder, mapped in OpenStreetMap (never written by the model)."""
+
+    kind: Literal["workspace", "incubator"] = "workspace"
+    name: str
+    address: str = ""
+    website: str = ""
+    osm_url: str = ""
+
+
 class LaunchPlanResult(BaseModel):
     summary: str = ""
     location: str = ""
     stages: list[LaunchStage] = Field(default_factory=list)
     support_programs: list[SupportProgram] = Field(default_factory=list)
     case_studies: list[CaseStudy] = Field(default_factory=list)
+    premises: TextList = Field(default_factory=list)  # low-cost ways to get a place to work or sell
+    workspaces: list[Workspace] = Field(default_factory=list)  # filled from OpenStreetMap, not the model
     legal_and_registration: TextList = Field(default_factory=list)
     licences_and_compliance: TextList = Field(default_factory=list)
     funding_path: TextList = Field(default_factory=list)

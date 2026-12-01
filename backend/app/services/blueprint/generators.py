@@ -22,6 +22,7 @@ from app.schemas.blueprint import (
     ProductDesignResult,
     RoadmapResult,
     SchemaResult,
+    Workspace,
 )
 from app.services.blueprint import prompts, render
 from app.services.llm import ChatMessage, generate_json
@@ -97,6 +98,7 @@ class Context:
     location: str = ""  # where the founder is based (launch plan)
     local_support: list[dict] = field(default_factory=list)  # web-search passages for that place
     local_search: str = "ok"  # ok | empty (searched, nothing found) | off (no search key)
+    local_places: list[dict] = field(default_factory=list)  # OpenStreetMap places near the founder
 
 
 @dataclass
@@ -281,6 +283,11 @@ def generate_section(
 
     valid = {r["id"] for r in refs}
     result = schema.model_validate(strip_unknown_refs(result.model_dump(), valid))
+    if artifact_type == "launch_plan":
+        result.location = ctx.location  # the project's place, never one the model chose
+        # real mapped places only: the model never writes this list
+        result.workspaces = [Workspace(**{k: p.get(k, "") for k in ("kind", "name", "address", "website", "osm_url")})
+                             for p in ctx.local_places if p.get("name")]
 
     if artifact_type == "prd":
         design = upstream.get("ui_ux")

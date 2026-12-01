@@ -1,4 +1,7 @@
-"""URL discovery behind a ``SearchProvider`` interface, implemented with Tavily.
+"""URL discovery behind a ``SearchProvider`` interface: Tavily, or keyless open web.
+
+* Without ``TAVILY_API_KEY`` (or with ``SEARCH_PROVIDER=openweb``) discovery uses open,
+  official APIs (Wikipedia, Hacker News; OpenStreetMap for places): ``research.openweb``.
 
 * Tavily is used only to *discover* URLs; content is fetched by our scraper.
 * Results are cached per (query, options) for ``TAVILY_CACHE_TTL_HOURS`` (7 days).
@@ -38,7 +41,7 @@ class SearchHit:
     snippet: str = ""
     score: float = 0.0
     published_date: str | None = None
-    origin: str = "tavily"  # tavily | cache | stale-cache | seed
+    origin: str = "tavily"  # tavily | wikipedia | hackernews | cache | stale-cache | seed
 
 
 class DiscoveryError(RuntimeError):
@@ -147,13 +150,13 @@ class TavilyProvider(SearchProvider):
 
         if credits_used_today(db, self.name) + self.credits_per_call > self.settings.tavily_daily_credit_cap:
             logger.warning("tavily daily credit cap reached; using fallbacks")
-            return self._fallback(cached, category, max_results)
+            return self._fallback(db, query, cached, category, max_results)
 
         try:
             hits = self._call(query, max_results)
         except DiscoveryError as exc:
             logger.warning("discovery failed for %r: %s; using fallbacks", query[:80], exc)
-            return self._fallback(cached, category, max_results)
+            return self._fallback(db, query, cached, category, max_results)
 
         _record_usage(db, self.name, self.credits_per_call)
         payload = [asdict(h) for h in hits]
@@ -165,14 +168,23 @@ class TavilyProvider(SearchProvider):
         db.flush()
         return hits
 
-    def _fallback(self, cached: SearchCache | None, category: str | None, limit: int) -> list[SearchHit]:
+    def _fallback(self, db: Session, query: str, cached: SearchCache | None, category: str | None,
+                  limit: int) -> list[SearchHit]:
         if cached is not None:
             return [SearchHit(**{**h, "origin": "stale-cache"}) for h in cached.results]
-        return seed_hits(category, limit)
+        from app.services.research.openweb import OpenWebProvider
+
+        return OpenWebProvider().search(db, query, max_results=limit, category=category)
 
 
 def get_search_provider() -> SearchProvider:
-    return TavilyProvider()
+    """Tavily when a key is configured; otherwise the keyless open-web provider."""
+    settings = get_settings()
+    if settings.search_provider == "tavily" and settings.tavily_api_key:
+        return TavilyProvider()
+    from app.services.research.openweb import OpenWebProvider
+
+    return OpenWebProvider()
 
 
 def cached_queries(db: Session, limit: int = 20) -> list[SearchCache]:

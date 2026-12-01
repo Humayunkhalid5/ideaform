@@ -220,3 +220,34 @@ def test_launch_plan_without_a_location_stays_general(client, auth, fake_bluepri
     plan = client.get(f"/projects/{r.json()['id']}/artifacts", headers=auth).json()
     content = next(a for a in plan["artifacts"] if a["artifact_type"] == "launch_plan")["content"]
     assert "No location is known" in content or "not set up on this server" in content
+
+
+def test_launch_plan_lists_real_places_near_the_founder(client, auth, fake_blueprint, monkeypatch):
+    """Coworking spaces and incubators come from OpenStreetMap, never from the model, and the
+    plan may name an incubator only because the mapped place is one of its sources."""
+    from app.services.blueprint import agent
+
+    places = [
+        {"kind": "incubator", "name": "Arfa Software Technology Park", "address": "Ferozepur Road, Lahore",
+         "website": "", "osm_url": "https://www.openstreetmap.org/way/1"},
+        {"kind": "workspace", "name": "Desk Hub", "address": "", "website": "https://deskhub.test",
+         "osm_url": "https://www.openstreetmap.org/node/2"},
+    ]
+    asked: list[str] = []
+    monkeypatch.setattr(agent.openweb, "local_places", lambda db, place, **kw: asked.append(place) or places)
+    r = client.post("/projects", json={
+        "title": "Tutor finder", "category": "business", "location": "Lahore, Pakistan",
+        "idea_text": "An app that helps university students find affordable tutors near campus.",
+    }, headers=auth)
+    _generate(client, auth, r.json())
+    assert asked == ["Lahore, Pakistan"]
+    prompt = fake_blueprint.prompts["LaunchPlanResult"]
+    assert "Arfa Software Technology Park is an incubator, accelerator or technology park in Lahore" in prompt
+    plan = client.get(f"/projects/{r.json()['id']}/artifacts", headers=auth).json()
+    launch = next(a for a in plan["artifacts"] if a["artifact_type"] == "launch_plan")
+    content = launch["content"]
+    table = content.split("## Places to work from in")[1].split("\n## ")[0]
+    assert "| Arfa Software Technology Park | Incubator / tech park | Ferozepur Road, Lahore |" in table
+    assert "[website](https://deskhub.test) · [map](https://www.openstreetmap.org/node/2)" in table
+    assert [w["name"] for w in launch["data"]["result"]["workspaces"]] == ["Arfa Software Technology Park", "Desk Hub"]
+    assert "## Start cheaply: where to work or sell from" in content
