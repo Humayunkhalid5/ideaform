@@ -46,12 +46,12 @@ HN_API = "https://hn.algolia.com/api/v1/search"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 PHOTON = "https://photon.komoot.io/api/"
 # the main server and the public mirrors listed on wiki.openstreetmap.org (busy servers answer 429/502)
-OVERPASS_ENDPOINTS = (
-    "https://overpass-api.de/api/interpreter",
+OVERPASS_ENDPOINTS = (  # the mirror that answered fastest in testing first
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 )
-OVERPASS_BUDGET_SECONDS = 80
+OVERPASS_BUDGET_SECONDS = 100
 TIMEOUT = 15
 _TAG = re.compile(r"<[^>]+>")
 # Nominatim allows at most one request per second per application
@@ -217,11 +217,13 @@ class OpenWebProvider(SearchProvider):
             return [SearchHit(**{**h, "origin": "cache"}) for h in row.results]
         words = keywords(query)
         hits: list[SearchHit] = []
+        answered = False
         try:
             with self._client() as client:
                 half = max(2, (max_results + 1) // 2)
-                wiki = _safe(wikipedia, client, words, half)
-                news = _safe(hackernews, client, words, half)
+                wiki, ok_wiki = _safe(wikipedia, client, words, half)
+                news, ok_news = _safe(hackernews, client, words, half)
+                answered = ok_wiki or ok_news
             # alternate the two sources so neither crowds out the other
             for pair in zip(wiki + [None] * len(news), news + [None] * len(wiki)):
                 hits += [h for h in pair if h is not None]
@@ -234,22 +236,26 @@ class OpenWebProvider(SearchProvider):
             return hits
         if row is not None:
             return [SearchHit(**{**h, "origin": "stale-cache"}) for h in row.results]
+        if answered:
+            return []  # the services answered, nothing was about the project: add nothing
         return seed_hits(category, max_results)
 
 
-def _safe(fn, client, words, limit) -> list[SearchHit]:
+def _safe(fn, client, words, limit) -> tuple[list[SearchHit], bool]:
+    """(hits, answered): a source failing leaves the other."""
     try:
-        return fn(client, words, limit)
-    except Exception as exc:  # noqa: BLE001 - one source failing leaves the other
+        return fn(client, words, limit), True
+    except Exception as exc:  # noqa: BLE001
         logger.info("%s search failed: %s", fn.__name__, exc)
-        return []
+        return [], False
 
 
 # ------------------------------------------------------------------ OpenStreetMap: places near the founder
 
 # what the launch plan looks for, as OpenStreetMap tags
-INCUBATOR_NAMES = ("incubat|accelerat|startup|start-up|innovation|technology park|tech park|software park|"
-                   "science park|hatch|launchpad")
+# "innovation" alone also names ordinary firms ("NexTech Innovations"), so only its centre/hub forms
+INCUBATOR_NAMES = ("incubat|accelerat|startup|start-up|innovation (centre|center|hub|lab|park)|"
+                   "technology park|tech park|software park|science park|launchpad")
 # a regex over every object of a city times out, so each name pattern is limited to a tag key
 PLACE_SELECTORS = [
     '["amenity"="coworking_space"]',

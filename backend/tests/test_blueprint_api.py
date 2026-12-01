@@ -251,3 +251,16 @@ def test_launch_plan_lists_real_places_near_the_founder(client, auth, fake_bluep
     assert "[website](https://deskhub.test) · [map](https://www.openstreetmap.org/node/2)" in table
     assert [w["name"] for w in launch["data"]["result"]["workspaces"]] == ["Arfa Software Technology Park", "Desk Hub"]
     assert "## Start cheaply: where to work or sell from" in content
+
+
+def test_places_known_only_from_the_map_get_no_invented_application_steps():
+    from app.schemas.blueprint import LaunchPlanResult, SupportProgram
+    from app.services.blueprint.render import review_launch_plan
+
+    refs = [{"id": "R1", "title": "ICMA Incubator (OpenStreetMap)", "url": "https://osm.test/1",
+             "content": "ICMA Incubator is an incubator in Karachi, mapped in OpenStreetMap."}]
+    plan = LaunchPlanResult(support_programs=[SupportProgram(
+        name="ICMA Incubator", kind="incubator", how_to_apply="Fill out the online form by June", reference_ids=["R1"])])
+    review_launch_plan(plan, refs)
+    assert plan.support_programs[0].how_to_apply.startswith("Visit or contact them")
+

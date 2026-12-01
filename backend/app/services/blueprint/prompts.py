@@ -101,7 +101,7 @@ Fill also:
 - legal_and_registration: 3-6 steps to register the business in that country (company type,
   tax registration, trademark), naming the authority only if you are sure it exists.
 - licences_and_compliance: 2-6 permits, data-protection, consumer or sector rules for this idea.
-- premises: 3-6 low-cost ways to get a place to work, produce or sell from that fit THIS kind of
+- premises (never empty): 3-6 low-cost ways to get a place to work, produce or sell from that fit THIS kind of
   business (e.g. start from home, a coworking day pass or hot desk, a shared or commercial
   kitchen, a kiosk or market stall, renting a chair or booth inside an existing shop, a pop-up,
   a shared office), cheapest first, each with a rough monthly cost range for LOCATION when you
