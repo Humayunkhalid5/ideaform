@@ -15,6 +15,8 @@ Steps:
 
 from __future__ import annotations
 
+import re
+
 import logging
 import time
 import uuid
@@ -197,6 +199,20 @@ def local_support_queries(project: Project, structured: dict | None) -> list[str
     ]
 
 
+# a local-support source must talk about help for founders, not merely name the place
+# ("Crows of Karachi" mentions Karachi and nothing a founder can use)
+SUPPORT_TERMS = re.compile(
+    r"incubat|accelerat|start-?up|grant|fund|invest|loan|microfinanc|cowork|co-work|competition|"
+    r"entrepreneur|venture|seed|angel|licen[cs]|permit|regist|rent|lease|\bsmes?\b|small business|"
+    r"case study|founded|founder|grew|scaled",
+    re.IGNORECASE,
+)
+
+
+def is_support_source(title: str, text: str) -> bool:
+    return bool(SUPPORT_TERMS.search(f"{title} {text}"))
+
+
 def gather_local_support(db: Session, project: Project, structured: dict | None) -> list[dict]:
     """Live web-search results for the launch plan (RAG over the founder's place).
 
@@ -217,6 +233,8 @@ def gather_local_support(db: Session, project: Project, structured: dict | None)
             continue
         for hit in hits:
             if hit.url in seen or len(out) >= MAX_LOCAL_SOURCES:
+                continue
+            if not is_support_source(hit.title, hit.snippet or ""):
                 continue
             seen.add(hit.url)
             out.append({"id": f"R{len(out) + 1}", "title": hit.title, "url": hit.url,

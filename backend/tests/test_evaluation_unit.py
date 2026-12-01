@@ -339,3 +339,14 @@ def test_kb_a_passages_are_interleaved_near_the_top():
     general = [SimpleNamespace(chunk_id=i) for i in ("c1", "c2", "c3")]
     business = [SimpleNamespace(chunk_id=i) for i in ("a1", "c2")]
     assert [p.chunk_id for p in interleave(general, business)] == ["c1", "a1", "c2", "c3"]
+
+
+def test_groq_retries_when_json_mode_output_did_not_parse(monkeypatch):
+    import httpx
+
+    from app.services.llm.base import ChatMessage
+
+    bad = httpx.Response(400, json={"error": {"message": "Failed to generate JSON. Please adjust your prompt.",
+                                              "code": "json_validate_failed"}})
+    p, sent = _groq_with(monkeypatch, lambda n, model: bad if n == 1 else _ok())
+    assert p.complete([ChatMessage.user("hi")], json_mode=True).text == "{}" and len(sent) == 2

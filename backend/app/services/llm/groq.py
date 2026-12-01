@@ -33,6 +33,14 @@ MAX_RATE_LIMIT_ATTEMPTS = 6
 MAX_RETRY_AFTER_SECONDS = 65.0
 
 
+def _json_generation_failed(response: httpx.Response) -> bool:
+    """Groq's 400 for JSON mode output that did not parse ("json_validate_failed")."""
+    if response.status_code != 400:
+        return False
+    body = response.text or ""
+    return "json_validate_failed" in body or "Failed to generate JSON" in body
+
+
 def _retry_after(response: httpx.Response) -> float | None:
     """Seconds to wait from ``Retry-After`` or Groq's reset header, if present."""
     for header in ("retry-after", "x-ratelimit-reset-tokens"):
@@ -175,6 +183,12 @@ class GroqProvider(LLMProvider):
                     logger.warning("groq 413 over the TPM cap: max_tokens %s -> %s",
                                    payload["max_tokens"], shrunk)
                     payload = {**payload, "max_tokens": shrunk}
+                    continue
+                if _json_generation_failed(response) and attempt < MAX_ATTEMPTS:
+                    # JSON mode: the model sampled invalid JSON. Another sample (slightly
+                    # warmer, so it differs) almost always works; failing would lose the step
+                    logger.warning("groq could not generate valid JSON (attempt %s); retrying", attempt)
+                    payload = {**payload, "temperature": min(1.0, float(payload.get("temperature") or 0) + 0.15)}
                     continue
                 if response.status_code not in RETRYABLE_STATUS:
                     raise LLMError(f"Groq request failed ({last_error})")

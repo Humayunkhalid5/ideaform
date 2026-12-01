@@ -50,6 +50,13 @@ def test_open_web_mixes_wikipedia_and_hacker_news_and_caches(db_session):
     assert len(calls) == n and {h.origin for h in again} == {"cache"}
 
 
+def test_nothing_on_topic_adds_no_generic_pages(db_session):
+    calls: list[str] = []
+    off_topic = {"query": {"search": [{"title": "NFU Mutual", "snippet": "insurance"}]}}
+    provider = OpenWebProvider(transport=_router(calls, wiki=off_topic, hn={"hits": []}))
+    assert provider.search(db_session, "barber shop booking", max_results=4, category="business") == []
+
+
 def test_open_web_outage_falls_back_to_seed_urls(db_session):
     provider = OpenWebProvider(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
     hits = provider.search(db_session, "anything at all here", max_results=3, category="business")

@@ -444,6 +444,11 @@ def review_launch_plan(p: LaunchPlanResult, refs: list[dict], status: str = "ok"
     kept, dropped = [], []
     for prog in p.support_programs:
         (kept if prog.reference_ids and _mentioned(prog.name, refs, prog.reference_ids) else dropped).append(prog)
+    # a place known only from OpenStreetMap: the map says where it is, not how to apply
+    osm = {r["id"] for r in refs if str(r.get("title") or "").endswith("(OpenStreetMap)")}
+    for prog in kept:
+        if prog.reference_ids and set(prog.reference_ids) <= osm:
+            prog.how_to_apply = "Visit or contact them to ask about programmes, desks and prices (see map or website)."
     p.support_programs = kept
     cases = [c for c in p.case_studies if c.reference_ids and _mentioned(c.name, refs, c.reference_ids)]
     dropped += [c for c in p.case_studies if c not in cases]

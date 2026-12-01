@@ -775,82 +775,6 @@ export default function UnderstandPage() {
             />
           )}
 
-          <Card className={cn("flex flex-col gap-3", guided && "hidden")}>
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="flex items-center gap-1.5 t-sub text-ink">
-                  <Lightbulb className="size-4 text-warning" /> Suggested next requirements
-                </h3>
-                <p className="mt-0.5 text-[11.5px] leading-snug text-muted">
-                  What your idea does not answer yet, turned into requirements you can add.
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={suggestMore}
-                disabled={suggesting || !structured}
-                className="h-8 shrink-0 px-2 text-[12px]"
-              >
-                {suggesting ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-                {suggestions.length ? "Refresh" : "Suggest"}
-              </Button>
-            </div>
-
-            {suggestions.length > 0 ? (
-              <ul className="flex flex-col gap-2">
-                {suggestions.map((item) => (
-                  <SuggestionCard
-                    key={item.id}
-                    item={item}
-                    busy={suggestionBusy === item.id}
-                    onAdd={() => addSuggestion(item)}
-                    onEdit={() =>
-                      openAdd(
-                        {
-                          req_type: item.req_type,
-                          priority: item.priority,
-                          description: item.description,
-                          suggestion_id: item.id,
-                        },
-                        item.addresses || null,
-                      )
-                    }
-                    onDismiss={() => dismissSuggestion(item)}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[12px] text-muted">
-                {structured
-                  ? "No open suggestions. Use Suggest to ask for more."
-                  : "Run extraction first; suggestions come from what the idea leaves open."}
-              </p>
-            )}
-
-            {openGaps.length > 0 && (
-              <div className="flex flex-col gap-1.5 border-t border-line pt-3">
-                <p className="t-label text-muted">Still missing</p>
-                <ul className="flex flex-col gap-1.5">
-                  {openGaps.map((item) => (
-                    <li
-                      key={item}
-                      className="flex items-start justify-between gap-2 rounded-lg border border-warning/20 bg-warning-soft/60 px-2.5 py-2 text-[11.5px] leading-snug text-ink/85"
-                    >
-                      <span>{item}</span>
-                      <button
-                        type="button"
-                        onClick={() => openAdd(EMPTY_DRAFT, item)}
-                        className="shrink-0 font-medium text-primary hover:underline"
-                      >
-                        Answer
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </Card>
 
           {structured && (
             <Card className="flex flex-col gap-3">
@@ -898,6 +822,85 @@ export default function UnderstandPage() {
             onDismiss={(r) => dismiss(r)}
           />
         )}
+
+          {!guided && (
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-1.5 t-sub text-ink">
+                  <Lightbulb className="size-4 text-warning" /> Suggested next requirements
+                </h3>
+                <p className="mt-0.5 text-[11.5px] leading-snug text-muted">
+                  What your idea does not answer yet, turned into requirements you can add.
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={suggestMore}
+                disabled={suggesting || !structured}
+                className="h-8 shrink-0 px-2 text-[12px]"
+              >
+                {suggesting ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+                {suggestions.length ? "Refresh" : "Suggest"}
+              </Button>
+            </div>
+
+            {suggestions.length > 0 ? (
+              <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                {suggestions.map((item) => (
+                  <SuggestionCard
+                    key={item.id}
+                    item={item}
+                    busy={suggestionBusy === item.id}
+                    onAdd={() => addSuggestion(item)}
+                    onEdit={() =>
+                      openAdd(
+                        {
+                          req_type: item.req_type,
+                          priority: item.priority,
+                          description: item.description,
+                          suggestion_id: item.id,
+                        },
+                        item.addresses || null,
+                      )
+                    }
+                    onDismiss={() => dismissSuggestion(item)}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[12px] text-muted">
+                {structured
+                  ? "No open suggestions. Use Suggest to ask for more."
+                  : "Run extraction first; suggestions come from what the idea leaves open."}
+              </p>
+            )}
+
+            {openGaps.length > 0 && (
+              <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+                <p className="t-label text-muted">Still missing</p>
+                <ul className="flex flex-wrap gap-1.5">
+                  {openGaps.map((item) => (
+                    <li
+                      key={item}
+                      className="flex items-start justify-between gap-2.5 rounded-lg border border-warning/20 bg-warning-soft/60 px-2.5 py-2 text-[11.5px] leading-snug text-ink/85"
+                    >
+                      <span>{item}</span>
+                      <button
+                        type="button"
+                        onClick={() => openAdd(EMPTY_DRAFT, item)}
+                        className="shrink-0 font-medium text-primary hover:underline"
+                      >
+                        Answer
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Card>
+          )}
 
         {adding && !guided && (
           <Card id="add-requirement" className="flex flex-col gap-3 border-primary/30">
