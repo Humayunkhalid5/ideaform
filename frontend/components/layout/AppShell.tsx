@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  FolderClosed,
   LayoutDashboard,
   LogOut,
   Plus,
@@ -13,7 +14,8 @@ import { BrandMark, Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { api, ApiError, clearToken, getToken } from "@/lib/api";
-import type { User } from "@/lib/types";
+import { STATUS_LABEL } from "@/lib/idea";
+import type { Project, User } from "@/lib/types";
 import { cn, initials } from "@/lib/utils";
 
 const NAV = [
@@ -40,6 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [checking, setChecking] = useState(true);
   const [unreachable, setUnreachable] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [projects, setProjects] = useState<Project[] | null>(null);
 
   useEffect(() => {
     if (!getToken()) {
@@ -69,6 +72,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       cancelled = true;
     };
   }, [router, attempt]);
+
+  // the user's own projects for the sidebar; refetched on navigation so new,
+  // renamed and deleted projects show up without a reload
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    api
+      .projects()
+      .then((list) => {
+        if (!cancelled) setProjects(list);
+      })
+      .catch(() => {
+        if (!cancelled) setProjects((prev) => prev ?? []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, pathname]);
 
   function signOut() {
     clearToken();
@@ -140,10 +161,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
-
         </nav>
 
-        <div className="mt-auto flex flex-col gap-3 px-3 pb-4">
+        <nav className="flex min-h-0 flex-1 flex-col gap-1 px-3 pb-4" aria-label="Your projects">
+          <p className="t-label px-2 pb-1 text-muted">Projects</p>
+          {projects === null ? (
+            <div className="flex flex-col gap-1.5 px-2.5" aria-hidden="true">
+              <span className="h-3.5 w-4/5 animate-shimmer rounded bg-surface-soft" />
+              <span className="h-3.5 w-3/5 animate-shimmer rounded bg-surface-soft" />
+            </div>
+          ) : projects.length === 0 ? (
+            <p className="px-2.5 text-[12.5px] text-muted">No projects yet.</p>
+          ) : (
+            <ul className="-mx-1 flex flex-col gap-0.5 overflow-y-auto px-1">
+              {projects.map((project) => {
+                const href = `/projects/${project.id}`;
+                const active = pathname === href || pathname.startsWith(`${href}/`);
+                return (
+                  <li key={project.id}>
+                    <Link
+                      href={href}
+                      title={`${project.title} (${STATUS_LABEL[project.status]})`}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
+                        active
+                          ? "bg-primary-soft font-medium text-primary"
+                          : "text-muted hover:bg-surface-soft hover:text-ink",
+                      )}
+                    >
+                      <FolderClosed className="size-4 shrink-0" />
+                      <span className="truncate">{project.title}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </nav>
+
+        <div className="flex flex-col gap-3 px-3 pb-4">
           <div className="flex items-center gap-2.5 rounded-xl border border-line p-2">
             <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-[11.5px] font-semibold text-primary">
               {initials(user.full_name || user.email)}

@@ -74,7 +74,7 @@ class EvaluationDraft:
 
 
 # bookkeeping keys of structured_idea that are not part of the idea itself
-_NOT_IDEA = {"classification", "user_text", "auto_completed", "clarity"}
+_NOT_IDEA = {"classification", "user_text", "auto_completed", "clarity", "requirement_suggestions"}
 
 
 def idea_block(

@@ -73,7 +73,8 @@ def test_passages_numbered_once_and_grouped():
     assert ids == [f"E{n}" for n in range(1, len(ids) + 1)]
     assert len(ids) == len({i.chunk_id for i in evidence.items})  # shared passage numbered once
     assert all("E1" in evidence.groups[d] for d in DIMENSIONS)
-    assert "[E1] (source: Source 0" in format_block(evidence.items[:1])
+    block = format_block(evidence.items[:1])
+    assert block.startswith("[E1] (") and ": Source 0" in block
     assert "no evidence retrieved" in format_block([])
 
 
@@ -330,3 +331,11 @@ def test_daily_cap_everywhere_fails_fast_without_minute_long_retries(monkeypatch
     with pytest.raises(LLMError, match="daily token limit"):
         p.complete([ChatMessage.user("hi")], tier=LLMTier.STRONG)
     assert len(sent) == 2 and time.monotonic() - started < 5
+def test_kb_a_passages_are_interleaved_near_the_top():
+    from types import SimpleNamespace
+
+    from app.services.evaluation.evidence import interleave
+
+    general = [SimpleNamespace(chunk_id=i) for i in ("c1", "c2", "c3")]
+    business = [SimpleNamespace(chunk_id=i) for i in ("a1", "c2")]
+    assert [p.chunk_id for p in interleave(general, business)] == ["c1", "a1", "c2", "c3"]

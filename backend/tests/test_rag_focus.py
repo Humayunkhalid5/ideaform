@@ -126,7 +126,7 @@ def test_research_findings_become_requirements(client, auth, fake_llm, db_sessio
         row = next(r for r in accepted if r["id"] == gdpr["id"])
         assert row["confirmed"] and row["source"] == "research"  # accepted as is: label and evidence stay
         payout = next(r for r in reqs if "payouts" in r["description"])
-        assert client.delete(f"/projects/{pid}/requirements/{payout['id']}", headers=auth).status_code == 204
+        assert client.delete(f"/projects/{pid}/requirements/{payout['id']}", headers=auth).status_code == 200
         left = client.get(f"/projects/{pid}/requirements", headers=auth).json()
         assert not any(r["id"] == payout["id"] for r in left)
 

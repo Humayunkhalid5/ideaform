@@ -38,7 +38,7 @@ class FakeEvalProvider(LLMProvider):
         schema = messages[-1].content
         name = next(
             (n for n in ("DimensionBatch", "CritiqueResult", "CompetitorList",
-                         "BusinessModelResult", "RewrittenIdea") if f'"title":"{n}"' in schema),
+                         "BusinessModelResult", "RewrittenIdea", "AdviceResult") if f'"title":"{n}"' in schema),
             "unknown",
         )
         self.calls.append(name)
@@ -117,3 +117,19 @@ class FakeEvalProvider(LLMProvider):
         return {"idea_text": "An app that helps university students book affordable vetted tutors. "
                              "Tutors pay a 10% commission per booked session.",
                 "change_summary": "Added a commission model."}
+
+    def _AdviceResult(self, messages):
+        return {
+            "summary": "The plan needs a revenue model and a sharper first segment.",
+            "recommendations": [
+                {"kind": "Add requirement", "title": "Add tutor payouts", "req_type": "functional",
+                 "priority": "must", "text": "A tutor receives the session fee minus a 10% commission within 7 days.",
+                 "rationale": "Marketplaces charge a commission [E1].", "dimension_affected": "business model",
+                 "evidence_ids": ["E1", "E99"]},
+                {"kind": "update_requirement", "target": "R1", "title": "Make search precise",
+                 "text": "Students can filter tutors by subject, hourly rate and rating."},
+                {"kind": "remove_requirement", "target": "R99", "title": "Drop something missing"},
+                {"kind": "update_idea", "title": "Start with exam prep",
+                 "text": "Start with exam preparation for first-year engineering students."},
+            ],
+        }
