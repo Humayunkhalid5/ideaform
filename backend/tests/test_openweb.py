@@ -96,3 +96,43 @@ def test_local_places_from_openstreetmap(db_session, monkeypatch):
 def test_local_places_without_a_place_or_service_is_empty(db_session):
     assert local_places(db_session, "") == []
     assert local_places(db_session, "Nowhere", transport=httpx.MockTransport(lambda r: httpx.Response(503))) == []
+
+
+# ---------------------------------------------------------------- SSRF guard and security headers
+
+
+def test_crawler_never_fetches_internal_addresses():
+    from app.services.scrapers.fetcher import fetch
+    from app.services.scrapers.netguard import blocked_reason
+
+    for url in ("http://localhost:8000/projects", "http://127.0.0.1:5434/", "http://169.254.169.254/latest/meta-data",
+                "http://10.0.0.5/admin", "http://[::1]/", "file:///etc/passwd", "http://user:pw@example.com/",
+                "http://example.com:5432/", "http://192.168.1.1/", "http://metadata.google.internal/",
+                "http://[::ffff:127.0.0.1]/"):
+        assert blocked_reason(url), url
+    assert blocked_reason("https://en.wikipedia.org/wiki/Coffee") is None
+    assert blocked_reason("https://unresolvable-host.invalid/page") is None  # fails on its own
+    result = fetch("http://127.0.0.1:8000/auth/me")
+    assert not result.ok and result.error.startswith("blocked:")
+
+
+def test_a_redirect_to_an_internal_address_is_refused():
+    from app.services.scrapers.fetcher import fetch
+    from app.services.scrapers.netguard import check_request
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "public.test":
+            return httpx.Response(302, headers={"Location": "http://127.0.0.1:5434/"})
+        return httpx.Response(200, text="internal secrets")
+
+    client = httpx.Client(transport=httpx.MockTransport(handle), follow_redirects=True,
+                          event_hooks={"request": [check_request]})
+    result = fetch("http://public.test/start", client=client, attempts=1)
+    assert not result.ok and "blocked" in (result.error or "") and b"secrets" not in result.body
+
+
+def test_api_responses_carry_security_headers(client):
+    r = client.get("/health")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["x-frame-options"] == "DENY"
+    assert "default-src 'none'" in r.headers["content-security-policy"]

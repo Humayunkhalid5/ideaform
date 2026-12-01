@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import httpx
 
 from app.config import get_settings
+from app.services.scrapers.netguard import blocked_reason, check_request
 
 RETRYABLE = {408, 425, 429, 500, 502, 503, 504}
 TEXT_TYPES = ("text/html", "application/xhtml+xml", "text/plain", "text/markdown")
@@ -36,10 +37,14 @@ class FetchResult:
 
 def fetch(url: str, *, client: httpx.Client | None = None, attempts: int = 3) -> FetchResult:
     settings = get_settings()
+    reason = blocked_reason(url)  # SSRF: never fetch internal or private addresses
+    if reason:
+        return FetchResult(url=url, error=f"blocked: {reason}")
     own = client is None
     client = client or httpx.Client(
         timeout=settings.scraper_timeout_seconds,
         follow_redirects=True,
+        event_hooks={"request": [check_request]},  # every redirect hop is checked too
         headers={
             "User-Agent": settings.crawler_user_agent,
             "Accept": "text/html,application/xhtml+xml,text/plain,application/pdf;q=0.8",
