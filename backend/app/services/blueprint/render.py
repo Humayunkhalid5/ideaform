@@ -506,6 +506,19 @@ def render_launch_plan(p: LaunchPlanResult, refs: list[dict], notes: list[str], 
         cites = " ".join(f"[{r}]" for r in case.reference_ids)
         cases.append(f"- **{case.name}** {cites}: {case.what_they_did}"
                      + (f"\n  - _Lesson:_ {case.lesson}" if case.lesson else "") + link)
+    place_rows = []
+    for w in p.workspaces:
+        link = f"[website]({w.website})" if w.website else ""
+        link += (" · " if link else "") + f"[map]({w.osm_url})" if w.osm_url else ""
+        place_rows.append(f"| {_cell(w.name)} | {'Incubator / tech park' if w.kind == 'incubator' else 'Coworking / shared office'} "
+                          f"| {_cell(w.address) or '—'} | {link or '—'} |")
+    places_block = (
+        "| Place | Type | Address | Links |\n| --- | --- | --- | --- |\n" + "\n".join(place_rows)
+        + "\n\n_From OpenStreetMap. Ask each place for current prices, day passes and availability._"
+        if place_rows else
+        ("_No coworking spaces or incubators are mapped in OpenStreetMap for this place yet._"
+         if p.location else "_Add your city and country to the project to list places near you._")
+    )
     case_block = "\n".join(cases) if cases else (
         "_No successful startups with a similar idea were found in the sources yet. Research the "
         "project or upload case studies to the Documents tab, then regenerate this section._")
@@ -518,6 +531,8 @@ def render_launch_plan(p: LaunchPlanResult, refs: list[dict], notes: list[str], 
         "## Stages\n\n" + ("\n\n".join(stages) if stages else "_No stages described._"),
         f"## Incubators, accelerators and funding in {where}\n\n{programmes}",
         f"## Startups that succeeded with a similar idea\n\n{case_block}",
+        "## Start cheaply: where to work or sell from\n\n" + _bullets(p.premises),
+        f"## Places to work from in {where}\n\n{places_block}",
         "## Register the business\n\n" + _bullets(p.legal_and_registration),
         "## Licences and compliance\n\n" + _bullets(p.licences_and_compliance),
         "## Funding path\n\n" + _bullets(p.funding_path),

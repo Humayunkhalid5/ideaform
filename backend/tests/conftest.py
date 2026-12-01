@@ -234,3 +234,17 @@ def fake_llm(monkeypatch):
     monkeypatch.setattr(pipeline, "autocomplete_spec", fake.autocomplete)
     monkeypatch.setattr(pipeline, "suggest_requirements", fake.suggest)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def _no_open_web(monkeypatch):
+    """Tests never reach Wikipedia, Hacker News or OpenStreetMap: the keyless discovery
+    client answers 503, so callers fall back exactly as they do during an outage."""
+    import httpx
+
+    from app.services.research import openweb
+
+    def offline_client() -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(503)))
+
+    monkeypatch.setattr(openweb, "_client", offline_client)

@@ -23,7 +23,6 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.models.agent import AgentRun, ProjectArtifact
 from app.models.project import Project, ProjectRequirement, ProjectVersion
 from app.schemas.blueprint import ARTIFACT_TITLES, BLUEPRINT_TYPES, ArtifactOut, applicable_types
@@ -35,7 +34,7 @@ from app.services.knowledge.focus import build_profile, focused_text
 from app.services.knowledge.retrieval import Filters, Scope, search
 from app.services.llm import get_llm
 from app.services.nlp.pipeline import _fail_run, _load, _start_run
-from app.services.research import discovery
+from app.services.research import discovery, openweb
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +189,9 @@ def local_support_queries(project: Project, structured: dict | None) -> list[str
         f"how to register a company step by step {where}".strip(),
         f"business licence and permits for {project.title} {where}".strip(),
         f"startup competitions angel investor networks {where} {field}".strip(),
+        f"pre-seed seed funding investors for startups {where}".strip(),
+        f"small business loan microfinance {where}".strip(),
+        f"affordable commercial space coworking rent small business {where}".strip(),
         # proof that the model works: real companies that grew from a similar idea
         f"successful startup case study {project.title} {field} {where}".strip(),
     ]
@@ -219,7 +221,26 @@ def gather_local_support(db: Session, project: Project, structured: dict | None)
             seen.add(hit.url)
             out.append({"id": f"R{len(out) + 1}", "title": hit.title, "url": hit.url,
                         "content": (hit.snippet or "")[:900]})
-    return out + knowledge_support(db, project, structured, start=len(out) + 1, seen=seen)
+    out += knowledge_support(db, project, structured, start=len(out) + 1, seen=seen)
+    return out
+
+
+MAX_PLACE_SOURCES = 6
+
+
+def place_sources(places: list[dict], location: str, start: int) -> list[dict]:
+    """OpenStreetMap places as LOCAL SUPPORT passages, so the plan can name and cite them."""
+    out = []
+    for p in places[:MAX_PLACE_SOURCES]:
+        kind = "an incubator, accelerator or technology park" if p["kind"] == "incubator" \
+            else "a coworking space or shared office"
+        details = "; ".join(x for x in (f"address: {p['address']}" if p.get("address") else "",
+                                         f"website: {p['website']}" if p.get("website") else "") if x)
+        out.append({"id": f"R{start + len(out)}", "title": f"{p['name']} (OpenStreetMap)",
+                    "url": p.get("website") or p["osm_url"],
+                    "content": f"{p['name']} is {kind} in {location}, mapped in OpenStreetMap"
+                               + (f" ({details})." if details else ".")})
+    return out
 
 
 KB_SUPPORT = 4
@@ -305,13 +326,15 @@ def run_blueprint(
             if set(wanted) & generators.USES_LOCAL_SUPPORT
             else []
         )
+        places = (
+            openweb.local_places(db, project.location)
+            if set(wanted) & generators.USES_LOCAL_SUPPORT and project.location
+            else []
+        )
+        local += place_sources(places, project.location or "", start=len(local) + 1)
         if set(wanted) & generators.USES_LOCAL_SUPPORT and not project.location:
             notices.append("No location is known, so the launch plan is general. Add the city and "
                            "country to the project for local incubators, grants and rules.")
-        search_off = not get_settings().tavily_api_key
-        if set(wanted) & generators.USES_LOCAL_SUPPORT and search_off and not local:
-            notices.append("Web search is not configured (TAVILY_API_KEY is empty), so the launch plan "
-                           "names no local programmes.")
 
         def section_notices(artifact_type: str) -> list[str]:
             """Only the notices that are true for this section's own inputs."""
@@ -333,7 +356,8 @@ def run_blueprint(
             ],
             location=project.location or "",
             local_support=local,
-            local_search="ok" if local else ("off" if search_off else "empty"),
+            local_search="ok" if local else "empty",
+            local_places=places,
         )
 
         usage = Usage()
