@@ -128,3 +128,27 @@ class KnowledgeStats(BaseModel):
     embedding_column: str
     tavily_credits_today: int
     tavily_daily_cap: int
+
+
+class InsightItem(BaseModel):
+    """One excerpt from the knowledge that supports a requirement of the project."""
+
+    text: str
+    title: str | None = None
+    url: str | None = None
+    kb: str
+    source_type: str | None = None
+
+
+class InsightGroup(BaseModel):
+    need: str  # the requirement (or feature) the excerpts are about
+    items: list[InsightItem] = Field(default_factory=list)
+
+
+class InsightsOut(BaseModel):
+    """What the whole knowledge (shared KB-A/KB-B + the project's own KB-C) says about the
+    project's requirements: only authentic, project-related excerpts, grouped by requirement."""
+
+    groups: list[InsightGroup] = Field(default_factory=list)
+    by_kb: dict[str, int] = Field(default_factory=dict)
+    knowledge_size: dict[str, int] = Field(default_factory=dict)  # chunks available per KB

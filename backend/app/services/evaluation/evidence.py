@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from sqlalchemy.orm import Session
 
 from app.schemas.evaluation import DIMENSION_LABELS, Claim, DimensionResult, normalise_ids
-from app.services.knowledge.focus import NeedProfile, build_profile, focused_text, is_relevant, is_specific
+from app.services.knowledge.focus import NeedProfile, build_profile, focused_text, is_authentic
 from app.services.knowledge.retrieval import Filters, Passage, Scope, search
 
 PER_QUERY = 4
@@ -180,7 +180,7 @@ def gather_evidence(
         # a page crawled for the project (KB-C) must also be about the project itself
         results[key] = [
             p for p in found
-            if is_relevant(p.content, profile) and (p.kb != "C" or is_specific(p.content, profile))
+            if is_authentic(p.content, profile, p.kb, p.source_type)  # about THIS project, not just similar words
         ][:per_query]
     return number_passages(results, profile=profile)
 

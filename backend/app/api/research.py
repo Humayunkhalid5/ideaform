@@ -23,6 +23,9 @@ from app.models.user import User
 from app.schemas.research import (
     CrawlPageOut,
     DocumentUploadOut,
+    InsightGroup,
+    InsightItem,
+    InsightsOut,
     KnowledgeStats,
     PassageOut,
     ResearchRequest,
@@ -33,7 +36,7 @@ from app.schemas.research import (
     SourceOut,
 )
 from app.services.knowledge import retrieval
-from app.services.knowledge.focus import STRONG_HITS, NeedProfile, build_profile, focus, terms_of
+from app.services.knowledge.focus import NeedProfile, build_profile, focus, is_authentic
 from app.services.nlp.pipeline import requirement_dicts
 from app.services.knowledge.ingest import DocumentIn, ingest_document
 from app.services.knowledge.loaders import UnsupportedDocument, load_file
@@ -76,10 +79,8 @@ def _source_out(db: Session, source: ResearchSource, profile: NeedProfile | None
         out.highlights = [{"text": e.text, "need": e.need} for e in found[:MAX_HIGHLIGHTS]]
         out.needs = list(dict.fromkeys(e.need for e in found[:MAX_HIGHLIGHTS] if e.need))
         out.relevance = round(sum(e.score for e in found[:MAX_HIGHLIGHTS]), 1)
-        # related = about this project's subject, or a passage covers one requirement closely
-        mentions_topic = bool(set(profile.topic) & set(terms_of(" ".join(chunks))))
-        strong = any(e.hits >= STRONG_HITS for e in found)
-        out.relevant = bool(found) and (mentions_topic or strong)
+        # related = authentic for THIS project (focus.is_authentic), judged on the whole document
+        out.relevant = bool(found) and is_authentic(" ".join(chunks), profile, source.kb, source.source_type)
     return out
 
 
@@ -303,3 +304,58 @@ def knowledge_stats(
         tavily_credits_today=credits_used_today(db),
         tavily_daily_cap=get_settings().tavily_daily_credit_cap,
     )
+
+
+# ------------------------------------------------------------------ insights for the requirements
+
+INSIGHT_NEEDS = 8
+INSIGHTS_PER_NEED = 3
+
+
+@router.get("/projects/{project_id}/insights", response_model=InsightsOut)
+def project_insights(
+    project: Project = Depends(get_owned_project),
+    db: Session = Depends(get_db),
+) -> InsightsOut:
+    """What the WHOLE knowledge (shared KB-A/KB-B and this project's KB-C) says about the
+    project's requirements. Only authentic, project-related excerpts are returned
+    (``focus.is_authentic``), cut down to the sentences that serve a requirement, grouped by it.
+    No model call: retrieval and focusing only."""
+    out = InsightsOut()
+    out.knowledge_size = {
+        kb: int(n) for kb, n in db.execute(
+            select(ResearchChunk.kb, func.count()).group_by(ResearchChunk.kb)
+        ).all()
+    }
+    version = current_version(db, project)
+    if version is None:
+        return out
+    profile = build_profile(project.title, version.structured_idea, requirement_dicts(version), version.idea_text)
+    scope = retrieval.Scope(user_id=project.user_id, project_id=project.id)
+    seen: set[str] = set()
+    groups: dict[str, list[InsightItem]] = {}
+    for need in profile.top_needs(INSIGHT_NEEDS):
+        query = " ".join(profile.words(profile.topic[:2] + need.terms[:6]))
+        try:
+            # no cross-encoder here: ~4 s per search on CPU; is_authentic + focus give the precision
+            passages = retrieval.search(db, query, scope=scope, k=8, rerank=False)
+        except Exception:  # noqa: BLE001 - an empty or unavailable index shows nothing
+            db.rollback()
+            break
+        for p in passages:
+            if not is_authentic(p.content, profile, p.kb, p.source_type):
+                continue
+            for e in focus(p.content, profile, max_sentences=2, max_chars=600):
+                key = " ".join(e.text.lower().split())
+                label = e.need or need.label
+                if key in seen or len(groups.get(label, [])) >= INSIGHTS_PER_NEED:
+                    continue
+                seen.add(key)
+                groups.setdefault(label, []).append(
+                    InsightItem(text=e.text, title=p.title, url=p.url, kb=p.kb, source_type=p.source_type)
+                )
+    out.groups = [InsightGroup(need=label, items=items) for label, items in groups.items()]
+    for items in groups.values():
+        for item in items:
+            out.by_kb[item.kb] = out.by_kb.get(item.kb, 0) + 1
+    return out

@@ -9,6 +9,7 @@ import type {
   TrackedRun,
   Decision,
   Expertise,
+  Insights,
   AnalysisMode,
   Evaluation,
   Project,
@@ -171,6 +172,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   sources: (id: string) => request<Source[]>(`/projects/${id}/sources`),
+  insights: (id: string) => request<Insights>(`/projects/${id}/insights`),
   source: (id: string, sourceId: string) =>
     request<SourceDetail>(`/projects/${id}/sources/${sourceId}`),
   deleteSource: (id: string, sourceId: string) =>

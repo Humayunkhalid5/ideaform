@@ -151,3 +151,23 @@ Editing the specification updates everything built on it, with no button to pres
   non-technical project IdeaForm's own specification (brief and requirements) is rebuilt too,
   and the new location overrides any place in the old brief. No self-improvement rounds run
   in an update. Live: a location change was applied in 5.5 minutes / 53k tokens.
+
+## 12. Only authentic, project-related evidence reaches the user
+
+* **One rule** (`focus.is_authentic`) decides what may be shown or used as evidence:
+  - a page crawled for the project (KB-C web) must be about the project's subject; sharing
+    vocabulary with a long requirement is not enough;
+  - a document the user uploaded counts when it is about the subject or covers one requirement
+    closely (the user chose it);
+  - shared guides (KB-A/KB-B notes) count when they are about the subject or cover a
+    requirement closely; dataset profiles (mostly column names) only when about the subject.
+  It is used by evaluation evidence, research findings, the sources list and the panel below.
+* **Evidence for your requirements** (Research tab, both users; `GET /projects/{id}/insights`):
+  the whole knowledge (shared KB-A/KB-B plus the project's KB-C) is searched once per
+  requirement, and only authentic excerpts are shown, cut to the sentences that serve the
+  requirement, with their origin (shared business / technical knowledge, your research, your
+  upload) and a link. No model call; no cross-encoder (about 1 s instead of 80 s).
+* **Seeding the shared knowledge bases:** `scripts/seed_kb/add_documents.py` then
+  `ingest.py` load the team's `rag/` guides and profiles of the 10 sample datasets (local,
+  no network). `collect.py` adds the large web corpus (Wikipedia, World Bank, arXiv, …) and
+  needs `SCRAPER_CONTACT`; the more is loaded, the more the panel and the agents can cite.
