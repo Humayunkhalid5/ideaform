@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -78,6 +78,20 @@ def mark_spec_changed(version: ProjectVersion) -> None:
     version.spec_changed_at = datetime.now(timezone.utc)
 
 
+def _progress_at(db: Session, project: Project, version: ProjectVersion, evaluation) -> datetime | None:
+    """The newest result of any step for this version (one cheap query per kind)."""
+    from app.models.agent import ProjectArtifact
+    from app.models.research import ResearchSource
+
+    times = [
+        evaluation.created_at if evaluation is not None else None,
+        db.scalar(select(func.max(ProjectArtifact.created_at)).where(ProjectArtifact.version_id == version.id)),
+        db.scalar(select(func.max(ResearchSource.created_at)).where(ResearchSource.project_id == project.id)),
+    ]
+    known = [t for t in times if t is not None]
+    return max(known) if known else None
+
+
 def analysis_state(db: Session, project: Project, version: ProjectVersion | None) -> AnalysisState:
     """What the automatic pipeline has finished for this version, and what it is doing now."""
     from app.schemas.blueprint import applicable_types
@@ -100,6 +114,7 @@ def analysis_state(db: Session, project: Project, version: ProjectVersion | None
             wanted = [t for t in wanted if t not in ("roadmap", "launch_plan")]
         state.blueprint_missing = [t for t in wanted if t not in have]
     state.complete = state.evaluated and not state.blueprint_missing and not state.stale
+    state.progress_at = _progress_at(db, project, version, evaluation)
     runs = db.scalars(
         select(AgentRun).where(AgentRun.project_id == project.id, AgentRun.agent_name == "analysis")
         .order_by(AgentRun.started_at.desc().nulls_first()).limit(1)

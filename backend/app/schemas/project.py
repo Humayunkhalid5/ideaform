@@ -111,6 +111,9 @@ class AnalysisState(BaseModel):
     # the requirements changed after the last evaluation: the analysis updates itself
     stale: bool = False
     spec_changed_at: datetime | None = None
+    # newest result written for this version (evaluation, blueprint section, research source):
+    # moves forward as each step of a running analysis lands, so open pages refresh step by step
+    progress_at: datetime | None = None
 
 
 class ProjectDetail(ProjectOut):

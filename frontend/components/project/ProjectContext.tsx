@@ -15,6 +15,9 @@ export interface ProjectContextValue {
   runAnalysis: (mode: AnalysisMode) => Promise<string | null>;
 }
 
+/** while a run works, an open page reloads at most this often as steps land */
+const STEP_RELOAD_MS = 15 * 1000;
+
 export const ProjectContext = createContext<ProjectContextValue>({
   project: null,
   guided: false,
@@ -28,12 +31,38 @@ export function useProject(): ProjectContextValue {
   return useContext(ProjectContext);
 }
 
-/** Run ``reload`` when a running analysis finishes, so an open page fills in by itself. */
+/**
+ * Run ``reload`` when a running analysis finishes, and each time one of its steps lands
+ * (a research source, the evaluation, a blueprint section), so an open page fills in step by
+ * step, side by side with the work, instead of only at the end.
+ */
 export function useWhenAnalysisFinishes(reload: () => void): void {
-  const { working } = useProject();
-  const was = useRef(working);
+  const { working, project } = useProject();
+  const progress = project?.analysis?.progress_at ?? null;
+  const was = useRef({ working, progress });
+  const lastReload = useRef(0);
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (was.current && !working) reload();
-    was.current = working;
-  }, [working, reload]);
+    const before = was.current;
+    was.current = { working, progress };
+    if (before.working && !working) {
+      // the run ended: show the final state now
+      if (pending.current) clearTimeout(pending.current);
+      pending.current = null;
+      lastReload.current = Date.now();
+      reload();
+      return;
+    }
+    if (!working || progress === null || progress === before.progress || pending.current) return;
+    // a step landed: refresh, at most once per STEP_RELOAD_MS (research adds sources in bursts)
+    const wait = Math.max(0, STEP_RELOAD_MS - (Date.now() - lastReload.current));
+    pending.current = setTimeout(() => {
+      pending.current = null;
+      lastReload.current = Date.now();
+      reload();
+    }, wait);
+  }, [working, progress, reload]);
+  useEffect(() => () => {
+    if (pending.current) clearTimeout(pending.current);
+  }, []);
 }
