@@ -298,6 +298,13 @@ apply it automatically for up to `auto_improve_rounds` rounds and keep the best 
 4. Re-run extraction, retrieval (reusing cached research where possible), and evaluation.
 5. **Comparison output:** per-dimension score change, new/removed risks, changed requirements, and a short explanation of *why* scores moved. A score change without a stated reason is not allowed.
 
+### 5.7 Requirement suggestions and the plan advisor
+1. **Requirements** are written as specific, testable statements (a named actor or a measurable target, no filler such as "user-friendly"); inferred ones are labelled `ai_suggestion` and capped at *should*. Requirements the user confirmed, wrote or edited survive both regeneration and a full re-run of extraction.
+2. **Suggested next requirements:** after extraction a fast-tier call turns `missing_information` into 3-6 proposed requirements (each names the gap it closes and why it matters). They are stored in `structured_idea.requirement_suggestions` with a status (`open`, `added`, `dismissed`); the user adds one as is, edits it first, dismisses it, or writes their own.
+3. **Plan advisor** (`POST /projects/{id}/advise`, agent `advisor`): reads the evidence (KB-C research plus guaranteed KB-A business benchmarks and KB-B), the latest evaluation and the numbered requirements, and recommends `add_requirement`, `update_requirement` (R#), `remove_requirement` (R#) or `update_idea` changes, each with a rationale citing [E#]. Unknown targets are dropped and unknown evidence ids removed; the result and the cited passages are stored on the run's `output_ref`.
+4. **Applying advice** (`POST /projects/{id}/advice/{run_id}/apply`): requirement changes apply to the current version at once; accepted idea changes are rewritten into a new version (requirements carried over) that is understood again. The user then re-runs research, evaluation or the blueprint.
+5. **KB-A in evidence:** for market, business model, competition and risks, retrieval always adds up to two KB-A passages and interleaves them near the top, so curated business data reaches the model; the evidence block labels each passage by knowledge base.
+
 ---
 
 ## 6. Agent Specifications

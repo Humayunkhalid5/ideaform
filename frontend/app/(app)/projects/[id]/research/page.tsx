@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { useProject, useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import { EvidenceForRequirements } from "@/components/research/EvidenceForRequirements";
+import { PlanAdvisor } from "@/components/plan/PlanAdvisor";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
@@ -730,6 +731,8 @@ export default function ResearchPage() {
           </Card>
         </div>
       </div>
+
+      {sources.length > 0 && !busy && !ctx.guided && <PlanAdvisor projectId={id} />}
     </div>
   );
 }

@@ -6,6 +6,8 @@ import re
 import uuid
 from datetime import datetime, timezone
 
+import logging
+
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -14,8 +16,15 @@ from app.models.project import Project, ProjectRequirement, ProjectVersion
 from app.schemas.nlp import RequirementItem
 from app.services.nlp import clarity
 from app.services.nlp.autocomplete import autocomplete_spec, derive_title, merge_requirements
-from app.services.nlp.extraction import classify_idea, extract_idea, extract_requirements
+from app.services.nlp.extraction import (
+    classify_idea,
+    extract_idea,
+    extract_requirements,
+    suggest_requirements,
+)
 from app.services.llm.base import LLMResult
+
+logger = logging.getLogger(__name__)
 
 MIN_SPEC_REQUIREMENTS = 8
 
@@ -215,6 +224,79 @@ def _complete_for_non_technical(
     return extra, requirements, results
 
 
+def _keep_user_rows(db: Session, version: ProjectVersion, *, replace_confirmed: bool = False) -> set[str]:
+    """Delete the rows a fresh extraction replaces; return the descriptions of the rows kept.
+
+    Rows the user wrote or edited (``source='user'``) and research findings always stay. A
+    technical user's confirmed rows are theirs and stay too; a non-technical user's rows were
+    all confirmed by IdeaForm, so ``replace_confirmed`` swaps them for the fresh specification.
+    """
+    stale = (
+        delete(ProjectRequirement)
+        .where(ProjectRequirement.version_id == version.id)
+        .where(func.coalesce(ProjectRequirement.source, "extracted").not_in(("user", "research")))
+    )
+    if not replace_confirmed:
+        stale = stale.where(ProjectRequirement.confirmed.is_(False))
+    db.execute(stale)
+    return {
+        r.description.strip().lower()
+        for r in db.scalars(
+            select(ProjectRequirement).where(ProjectRequirement.version_id == version.id)
+        )
+    }
+
+
+def build_suggestions(db: Session, version: ProjectVersion) -> tuple[list[dict], object | None]:
+    """Suggested next requirements for the gaps in ``missing_information``.
+
+    Returns plain dicts (stored inside ``structured_idea``) and the LLM result, or an empty
+    list when the call fails: suggestions are helpful, never required.
+    """
+    existing = [
+        r.description
+        for r in db.scalars(
+            select(ProjectRequirement).where(ProjectRequirement.version_id == version.id)
+        )
+    ]
+    try:
+        items, result = suggest_requirements(version.idea_text, version.structured_idea, existing)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("requirement suggestions failed for version %s: %s", version.id, exc)
+        return [], None
+    return [
+        {
+            "id": str(uuid.uuid4()),
+            "req_type": s.req_type,
+            "description": s.description.strip(),
+            "priority": clarity.calibrate_priority(s.priority, "ai_suggestion"),
+            "addresses": s.addresses.strip(),
+            "rationale": s.rationale.strip(),
+            "status": "open",
+        }
+        for s in items
+    ], result
+
+
+def _suggest_if_technical(db: Session, project: Project, version: ProjectVersion):
+    """Suggested next requirements are for a technical user to choose from; a non-technical
+    user's specification is already complete (IdeaForm decided every detail)."""
+    if is_non_technical(project) or version.structured_idea is None:
+        return [], None
+    db.flush()
+    suggestions, result = build_suggestions(db, version)
+    store_suggestions(version, suggestions)
+    return suggestions, result
+
+
+def store_suggestions(version: ProjectVersion, suggestions: list[dict]) -> None:
+    """Replace the open suggestions; added or dismissed ones stay as history."""
+    structured = dict(version.structured_idea or {})
+    decided = [s for s in structured.get("requirement_suggestions") or [] if s.get("status") != "open"]
+    structured["requirement_suggestions"] = decided + suggestions
+    version.structured_idea = structured  # reassign so the JSONB change is saved
+
+
 def run_requirements(
     db: Session, project_id: uuid.UUID, run_id: uuid.UUID | None = None
 ) -> dict:
@@ -236,24 +318,8 @@ def run_requirements(
             version.structured_idea = {**(version.structured_idea or {}), **extra}
             result = results[0]
         else:
-            requirements, result = extract_requirements(version.idea_text)
-
-        stale = (
-            delete(ProjectRequirement)
-            .where(ProjectRequirement.version_id == version.id)
-            .where(func.coalesce(ProjectRequirement.source, "extracted").not_in(("user", "research")))
-        )
-        if not is_non_technical(project):
-            # a technical user's confirmed rows are theirs; a non-technical user's rows
-            # were all confirmed by IdeaForm and are replaced by the fresh specification
-            stale = stale.where(ProjectRequirement.confirmed.is_(False))
-        db.execute(stale)
-        kept = {
-            r.description.strip().lower()
-            for r in db.scalars(
-                select(ProjectRequirement).where(ProjectRequirement.version_id == version.id)
-            )
-        }
+            requirements, result = extract_requirements(version.idea_text, version.structured_idea)
+        kept = _keep_user_rows(db, version, replace_confirmed=is_non_technical(project))
         added = 0
         for item in requirements:
             if item.description.strip().lower() in kept:
@@ -271,14 +337,19 @@ def run_requirements(
             added += 1
 
         version.spec_changed_at = _utcnow()  # regenerated requirements: the analysis must follow
+        suggestions, sug_result = _suggest_if_technical(db, project, version)
         project.status = "ready"
         if run is not None:
             run.status = "succeeded"
             run.finished_at = _utcnow()
             run.model_name = result.model
-            run.tokens_in = result.tokens_in
-            run.tokens_out = result.tokens_out
-            run.output_ref = {"requirements_added": added, "requirements_kept": len(kept)}
+            run.tokens_in = result.tokens_in + (sug_result.tokens_in if sug_result else 0)
+            run.tokens_out = result.tokens_out + (sug_result.tokens_out if sug_result else 0)
+            run.output_ref = {
+                "requirements_added": added,
+                "requirements_kept": len(kept),
+                "suggestions": len(suggestions),
+            }
         db.commit()
         return {"requirements_added": added, "requirements_kept": len(kept)}
 
@@ -306,7 +377,9 @@ def run_understanding(
             req_result = _sum_results(extra_results)
         structured, idea_result = extract_idea(version.idea_text, classification.category)
         if not non_technical:
-            requirements, req_result = extract_requirements(version.idea_text)
+            requirements, req_result = extract_requirements(
+                version.idea_text, {**structured.model_dump(), "category": classification.category}
+            )
 
         if non_technical:
             assessed = {
@@ -329,10 +402,12 @@ def run_understanding(
         project.category = classification.category
         adopt_location(project, structured.location, _user_text(version))
 
-        db.execute(
-            delete(ProjectRequirement).where(ProjectRequirement.version_id == version.id)
-        )
+        # requirements the user confirmed, wrote or edited survive a re-run (technical user);
+        # a non-technical user's rows are IdeaForm's own and are replaced by the fresh spec
+        kept = _keep_user_rows(db, version, replace_confirmed=non_technical)
         for item in requirements:
+            if item.description.strip().lower() in kept:
+                continue
             db.add(
                 ProjectRequirement(
                     version_id=version.id,
@@ -346,16 +421,21 @@ def run_understanding(
             )
 
         version.spec_changed_at = _utcnow()
+        suggestions, sug_result = _suggest_if_technical(db, project, version)
         project.status = "ready"
         if run is not None:
             run.status = "succeeded"
             run.finished_at = _utcnow()
             run.model_name = idea_result.model
-            run.tokens_in = cls_result.tokens_in + idea_result.tokens_in + req_result.tokens_in
-            run.tokens_out = cls_result.tokens_out + idea_result.tokens_out + req_result.tokens_out
+            extra_in = sug_result.tokens_in if sug_result else 0
+            extra_out = sug_result.tokens_out if sug_result else 0
+            run.tokens_in = cls_result.tokens_in + idea_result.tokens_in + req_result.tokens_in + extra_in
+            run.tokens_out = cls_result.tokens_out + idea_result.tokens_out + req_result.tokens_out + extra_out
             run.output_ref = {
                 "category": classification.category,
                 "requirements": len(requirements),
+                "requirements_kept": len(kept),
+                "suggestions": len(suggestions),
             }
         db.commit()
         return {"category": classification.category, "requirements": len(requirements)}

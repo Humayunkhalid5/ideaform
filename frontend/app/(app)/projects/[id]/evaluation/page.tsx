@@ -29,6 +29,7 @@ import {
   EvidenceItem,
   ScoreCard,
 } from "@/components/evaluation/parts";
+import { PlanAdvisor } from "@/components/plan/PlanAdvisor";
 import { RadialGauge } from "@/components/scores/RadialGauge";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
@@ -378,6 +379,8 @@ function ImproveSection({
 
   return (
     <div className="flex flex-col gap-4">
+      {/* the advisor is a technical user's tool; IdeaForm applies plans itself for a non-technical user */}
+      {isCurrent && !guided && <PlanAdvisor projectId={projectId} compact />}
       <Card className="flex flex-col gap-1">
         <h3 className="t-title text-ink">Improvement plan</h3>
         <p className="max-w-3xl text-[13px] leading-relaxed text-muted">

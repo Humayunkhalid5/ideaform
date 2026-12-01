@@ -23,6 +23,7 @@ export interface StructuredIdea {
   technologies_mentioned?: string[];
   missing_information?: string[];
   clarity?: IdeaClarity;
+  requirement_suggestions?: RequirementSuggestion[];
   /** non-technical projects: the founder's own words (idea_text holds IdeaForm's brief) */
   user_text?: string;
   auto_completed?: AutoCompleted;
@@ -536,4 +537,65 @@ export interface Insights {
   }[];
   by_kb: Record<string, number>;
   knowledge_size: Record<string, number>;
+}
+
+export type SuggestionStatus = "open" | "added" | "dismissed";
+
+/** A suggested next requirement that closes a gap the idea text leaves open. */
+export interface RequirementSuggestion {
+  id: string;
+  req_type: RequirementType;
+  description: string;
+  priority: Priority;
+  addresses: string;
+  rationale: string;
+  status: SuggestionStatus;
+}
+
+export type AdviceKind = "add_requirement" | "update_requirement" | "remove_requirement" | "update_idea";
+export type AdviceStatus = "open" | "accepted" | "edited" | "dismissed" | "skipped";
+export type AdviceDecision = "accepted" | "edited" | "dismissed";
+
+export interface AdviceRecommendation {
+  id: string;
+  kind: AdviceKind;
+  title: string;
+  rationale: string;
+  text: string;
+  req_type: RequirementType;
+  priority: Priority;
+  target_requirement_id: string | null;
+  target_text: string | null;
+  expected_effect: string;
+  dimension_affected: DimensionKey | null;
+  dimension_label: string;
+  evidence_ids: string[];
+  status: AdviceStatus;
+  edited_text?: string;
+}
+
+export interface Advice {
+  run_id: string | null;
+  created_at?: string;
+  is_current?: boolean;
+  current_version_no?: number;
+  version_no?: number;
+  evaluation_id?: string | null;
+  summary?: string;
+  recommendations: AdviceRecommendation[];
+  evidence?: EvidenceRef[];
+  evidence_total?: number;
+  business_evidence?: number;
+  notes?: string[];
+  applied_version_no?: number;
+}
+
+export interface AdviceApplyResult {
+  added: number;
+  updated: number;
+  removed: number;
+  idea_changes: number;
+  new_version_no: number | null;
+  skipped: string[];
+  advice: Advice;
 }

@@ -1,4 +1,7 @@
 import type {
+  Advice,
+  AdviceApplyResult,
+  AdviceDecision,
   Artifact,
   ArtifactType,
   Blueprint,
@@ -15,6 +18,8 @@ import type {
   Project,
   ProjectDetail,
   Requirement,
+  RequirementType,
+  Priority,
   Run,
   User,
   KnowledgeStats,
@@ -134,15 +139,47 @@ export const api = {
     request<{ run_id: string; status: string }>(`/projects/${id}/understand`, {
       method: "POST",
     }),
-  deleteRequirement: (id: string, requirementId: string) =>
-    request<void>(`/projects/${id}/requirements/${requirementId}`, { method: "DELETE" }),
   updateRequirements: (
     id: string,
-    requirements: { id: string; description?: string; priority?: string; confirmed?: boolean }[],
+    requirements: {
+      id: string;
+      description?: string;
+      priority?: string;
+      req_type?: RequirementType;
+      confirmed?: boolean;
+    }[],
   ) =>
     request<Requirement[]>(`/projects/${id}/requirements`, {
       method: "PATCH",
       body: JSON.stringify({ requirements }),
+    }),
+  addRequirement: (
+    id: string,
+    payload: { req_type: RequirementType; description: string; priority: Priority; suggestion_id?: string },
+  ) =>
+    request<Requirement[]>(`/projects/${id}/requirements`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteRequirement: (id: string, requirementId: string) =>
+    request<Requirement[]>(`/projects/${id}/requirements/${requirementId}`, { method: "DELETE" }),
+  refreshSuggestions: (id: string) =>
+    request<ProjectDetail>(`/projects/${id}/requirements/suggestions`, { method: "POST" }),
+  dismissSuggestion: (id: string, suggestionId: string) =>
+    request<ProjectDetail>(`/projects/${id}/requirements/suggestions/${suggestionId}/dismiss`, {
+      method: "POST",
+    }),
+  advise: (id: string) =>
+    request<{ run_id: string; status: string }>(`/projects/${id}/advise`, { method: "POST" }),
+  advice: (id: string) => request<Advice>(`/projects/${id}/advice`),
+  applyAdvice: (
+    id: string,
+    runId: string,
+    decisions: { id: string; decision: AdviceDecision; edited_text?: string }[],
+  ) =>
+    request<AdviceApplyResult>(`/projects/${id}/advice/${runId}/apply`, {
+      method: "POST",
+      body: JSON.stringify({ decisions }),
     }),
   regenerateRequirements: (id: string) =>
     request<{ run_id: string; status: string }>(`/projects/${id}/requirements/regenerate`, {
