@@ -527,3 +527,13 @@ export interface ProjectHistory {
 }
 
 export type ExportFormat = "pdf" | "docx" | "md" | "zip";
+
+/** What the whole knowledge says about the project's requirements (authentic excerpts only) */
+export interface Insights {
+  groups: {
+    need: string;
+    items: { text: string; title: string | null; url: string | null; kb: string; source_type: string | null }[];
+  }[];
+  by_kb: Record<string, number>;
+  knowledge_size: Record<string, number>;
+}

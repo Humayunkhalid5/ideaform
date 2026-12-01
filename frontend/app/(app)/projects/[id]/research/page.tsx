@@ -19,6 +19,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useProject, useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
+import { EvidenceForRequirements } from "@/components/research/EvidenceForRequirements";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
@@ -471,6 +472,9 @@ export default function ResearchPage() {
           )}
         </div>
       </div>
+
+      {/* the first thing on the tab: what the knowledge says about each requirement */}
+      <EvidenceForRequirements projectId={id} />
 
       {showAdd && (
         <Card className="flex flex-col gap-3 p-4">

@@ -265,3 +265,26 @@ def focused_text(text: str, profile: NeedProfile, max_chars: int = 450) -> str:
 def match_text(text: str, profile: NeedProfile) -> _Match:
     """Public view of the cohesive match: the best requirement, its hits, and the subject."""
     return _match(set(terms_of(text)), profile)
+
+
+def is_authentic(text: str, profile: NeedProfile, kb: str | None, source_type: str | None = None) -> bool:
+    """May this text be shown or used as evidence FOR THIS PROJECT?
+
+    * A page crawled for the project (KB-C web) must be about the project's subject: sharing
+      vocabulary with one long requirement is not enough (a general article on "subscriptions
+      in publishing" is not evidence for a coffee-ordering site).
+    * A document the user uploaded was chosen by them: it counts when it is about the subject
+      or covers one requirement closely.
+    * The shared knowledge bases (KB-A business, KB-B technical) hold curated material on many
+      topics: a passage counts when it is about the subject or covers one requirement closely.
+    """
+    m = match_text(text, profile)
+    if not _passes(m, profile, 2):
+        return False
+    if kb == "C" and source_type != "upload":
+        return m.topic
+    if source_type == "dataset":
+        # a dataset profile is mostly column names ("customer, address, category, size"), which
+        # match many requirements word for word: it counts only when it is about the subject
+        return m.topic
+    return m.topic or m.hits >= STRONG_HITS

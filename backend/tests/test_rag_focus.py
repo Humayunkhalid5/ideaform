@@ -228,3 +228,37 @@ def test_repeated_text_does_not_crowd_out_other_facts(client, auth, fake_llm, db
     findings, _ = gather_findings(db_session, project, version, [])
     texts = [f["excerpt"] for f in findings]
     assert len(texts) == len(set(texts)) == 4  # every fact once, none crowded out by copies
+
+
+def test_authentic_evidence_rules_per_kind_of_source():
+    from app.services.knowledge.focus import is_authentic
+
+    profile = build_profile("Coffee Order Hub", {}, [
+        {"description": "Customers browse the menu by category, size and milk type", "priority": "must"},
+        {"description": "Passwords are hashed and every request is authorised by role", "priority": "must"},
+        {"description": "Card payments use a PCI DSS compliant payment gateway", "priority": "must"},
+    ])
+    generic_web = "In credit card networks, card payments need a payment gateway, a card and a monthly bill."
+    on_topic_web = "Coffee shops that take card payments online use a PCI DSS compliant payment gateway."
+    columns = "Columns: customer_id, category, size, weight_class, price, milk_type, menu_code"
+    guide = "Hash passwords with bcrypt and authorise every request by the caller's role."
+    assert not is_authentic(generic_web, profile, "C", "web")  # crawled page not about the project
+    assert is_authentic(on_topic_web, profile, "C", "web")
+    assert is_authentic(generic_web, profile, "C", "upload")  # the user chose this document
+    assert not is_authentic(columns, profile, "B", "dataset")  # column names are not evidence
+    assert is_authentic(guide, profile, "B", "note")  # curated guidance covering a requirement
+
+
+def test_insights_show_only_authentic_excerpts_grouped_by_requirement(client, auth, fake_llm):
+    pid = _project(client, auth, "technical")  # tutoring idea + an interviews upload (KB-C)
+    off_topic = " ".join(f"Line {i}: ancient Rome had public baths and long roads." for i in range(30))
+    client.post(f"/projects/{pid}/documents",
+                files={"file": ("history.txt", io.BytesIO(off_topic.encode()), "text/plain")}, headers=auth)
+    r = client.get(f"/projects/{pid}/insights", headers=auth)
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["knowledge_size"].get("C", 0) > 0
+    texts = [i["text"] for g in data["groups"] for i in g["items"]]
+    assert texts and all("Rome" not in t for t in texts)  # unrelated upload never shown
+    assert all(g["need"] for g in data["groups"]) and len(texts) == len(set(texts))
+    assert all(i["kb"] == "C" and i["source_type"] == "upload" for g in data["groups"] for i in g["items"])

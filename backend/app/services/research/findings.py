@@ -23,7 +23,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project, ProjectRequirement, ProjectVersion
-from app.services.knowledge.focus import STRONG_HITS, NeedProfile, build_profile, match_text, sentences, terms_of
+from app.services.knowledge.focus import (
+    STRONG_HITS,
+    NeedProfile,
+    build_profile,
+    is_authentic,
+    match_text,
+    sentences,
+    terms_of,
+)
 from app.services.knowledge.retrieval import Scope, search
 from app.services.llm import ChatMessage, generate_json, get_llm
 from app.services.llm.base import LLMError, LLMResult, LLMTier
@@ -102,7 +110,7 @@ def gather_findings(db: Session, project: Project, version: ProjectVersion, requ
             return findings, profile
         for p in passages:
             # the document must be about the project's subject (a general article is not)
-            if not match_text(p.content, profile).topic:
+            if not is_authentic(p.content, profile, p.kb, p.source_type):
                 continue
             # every sentence is its own finding (one chunk often holds several facts). A sentence
             # counts when it names the subject even if no requirement covers it yet: that is
