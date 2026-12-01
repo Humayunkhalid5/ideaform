@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.api.projects import _dispatch, _version_or_409, current_version, get_owned_project
 from app.config import get_settings
+from app.core.rate_limit import limit_heavy
 from app.db.session import get_db
 from app.models.project import Project
 from app.models.research import ResearchChunk, ResearchSource
@@ -181,6 +182,7 @@ def delete_source(
     "/projects/{project_id}/documents",
     response_model=DocumentUploadOut,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_heavy)],
 )
 async def upload_document(
     file: UploadFile = File(...),
@@ -229,7 +231,7 @@ async def upload_document(
     return DocumentUploadOut(status=result.status, source=_source_out(db, source))
 
 
-@router.post("/projects/{project_id}/search", response_model=SearchResponse)
+@router.post("/projects/{project_id}/search", response_model=SearchResponse, dependencies=[Depends(limit_heavy)])
 def search_knowledge(
     payload: SearchRequest,
     project: Project = Depends(get_owned_project),
@@ -312,7 +314,7 @@ INSIGHT_NEEDS = 8
 INSIGHTS_PER_NEED = 3
 
 
-@router.get("/projects/{project_id}/insights", response_model=InsightsOut)
+@router.get("/projects/{project_id}/insights", response_model=InsightsOut, dependencies=[Depends(limit_heavy)])
 def project_insights(
     project: Project = Depends(get_owned_project),
     db: Session = Depends(get_db),

@@ -2,8 +2,9 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api import advisor, auth, blueprint, evaluation, health, orchestration, projects, research, runs, versions
 from app.config import check_jwt_secret, get_settings
@@ -51,8 +52,35 @@ app = FastAPI(
     lifespan=lifespan,
     title="Ideaform API",
     version="0.5.0",
-    description="AI idea analysis platform: provider-agnostic LLM, self-hosted scraper, Tavily discovery.",
+    description="AI idea analysis platform: provider-agnostic LLM, self-hosted scraper, keyless or Tavily discovery.",
 )
+
+# JSON API responses: never rendered as a page, never framed, never sniffed as another type
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")  # Swagger UI loads its own scripts
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if not request.url.path.startswith(DOCS_PATHS):
+        response.headers.setdefault("Content-Security-Policy", API_CSP)
+    if request.url.path.startswith(("/auth", "/projects", "/runs")):
+        response.headers.setdefault("Cache-Control", "no-store")  # private data: never cached
+    return response
+
+
+# blueprint sections, evaluations and project details are large JSON: compress them
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.add_middleware(
     CORSMiddleware,

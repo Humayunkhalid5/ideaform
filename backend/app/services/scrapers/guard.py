@@ -16,6 +16,7 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 from app.config import get_settings
+from app.services.scrapers.netguard import check_request
 
 # Hosts we never fetch: search-engine result pages (against their terms) and
 # auth-walled social networks.
@@ -57,6 +58,7 @@ class RobotsCache:
             timeout=settings.scraper_timeout_seconds,
             follow_redirects=True,
             headers={"User-Agent": self.user_agent},
+            event_hooks={"request": [check_request]},
         ) as client:
             resp = client.get(robots_url)
             return resp.status_code, resp.text

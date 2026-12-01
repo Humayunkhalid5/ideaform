@@ -18,7 +18,7 @@ from app.config import get_settings
 from app.models.scrape import CrawlPage, ScrapeJob
 from app.services.knowledge.ingest import DocumentIn, ingest_document
 from app.services.knowledge.text import clean_text, content_hash, jaccard, shingles
-from app.services.scrapers import adapters
+from app.services.scrapers import adapters, netguard
 from app.services.scrapers.fetcher import FetchResult, fetch
 from app.services.scrapers.guard import DomainRateLimiter, RobotsCache, domain_of
 from app.services.scrapers.quality import check_quality
@@ -146,6 +146,12 @@ class Crawler:
         adapter = adapters.select(target.url)
         fetch_url = adapter.fetch_url(target.url)
         domain = domain_of(fetch_url)
+
+        blocked = netguard.blocked_reason(fetch_url)  # SSRF: the public web only
+        if blocked:
+            stats.rejected += 1
+            self._log(target, robots_allowed=False, skip_reason=f"blocked: {blocked}")
+            return
 
         decision = self.robots.check(fetch_url)
         if not decision.allowed and (self.respect_robots or decision.reason != "disallowed by robots.txt"):

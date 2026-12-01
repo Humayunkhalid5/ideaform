@@ -33,7 +33,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 
-from app.core.rate_limit import auth_limiter  # noqa: E402
+from app.core.rate_limit import auth_limiter, heavy_limiter  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 import app.models  # noqa: E402,F401
@@ -97,10 +97,12 @@ def client(engine, db_session):
 
     app.dependency_overrides[get_db] = _get_db
     auth_limiter.reset()
+    heavy_limiter.reset()
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
     auth_limiter.reset()
+    heavy_limiter.reset()
 
 
 # ---------------------------------------------------------------- helpers

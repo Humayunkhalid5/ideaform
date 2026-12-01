@@ -46,6 +46,10 @@ auth_limiter = SlidingWindowLimiter(
 )
 
 
+# knowledge search, insights and uploads are CPU-heavy (embeddings, ranking): cap them per client
+heavy_limiter = SlidingWindowLimiter(60, 60)
+
+
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
@@ -58,5 +62,16 @@ def limit_auth(request: Request) -> None:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "Too many attempts. Please wait a minute and try again.",
+            headers={"Retry-After": str(int(retry_after) + 1)},
+        )
+
+
+def limit_heavy(request: Request) -> None:
+    """FastAPI dependency: at most 60 heavy requests per minute per client."""
+    retry_after = heavy_limiter.hit(f"heavy:{_client_ip(request)}")
+    if retry_after is not None:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Too many requests. Please wait a moment and try again.",
             headers={"Retry-After": str(int(retry_after) + 1)},
         )
