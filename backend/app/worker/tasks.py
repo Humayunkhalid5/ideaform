@@ -156,7 +156,8 @@ def generate_blueprint(
 
 
 @celery_app.task(name="ideaform.analyse_project", bind=True, max_retries=0)
-def analyse_project(self, project_id: str, run_id: str, depth: str | None = None, resume: bool = False) -> dict:
+def analyse_project(self, project_id: str, run_id: str, depth: str | None = None, resume: bool = False,
+                    refresh: bool = False) -> dict:
     """Full analysis through the LangGraph orchestrator.
 
     Not retried as a whole: each agent step already retries once inside the graph.
@@ -165,6 +166,7 @@ def analyse_project(self, project_id: str, run_id: str, depth: str | None = None
 
     db = SessionLocal()
     try:
-        return run_analysis(db, uuid.UUID(project_id), uuid.UUID(run_id), depth=depth, resume=resume)
+        return run_analysis(db, uuid.UUID(project_id), uuid.UUID(run_id), depth=depth, resume=resume,
+                            refresh=refresh)
     finally:
         db.close()

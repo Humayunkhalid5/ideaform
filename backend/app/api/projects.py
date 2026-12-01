@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -71,6 +72,11 @@ def _requirements(db: Session, version: ProjectVersion | None) -> list[ProjectRe
     )
 
 
+def mark_spec_changed(version: ProjectVersion) -> None:
+    """The specification of this version changed: the analysis updates itself to match."""
+    version.spec_changed_at = datetime.now(timezone.utc)
+
+
 def analysis_state(db: Session, project: Project, version: ProjectVersion | None) -> AnalysisState:
     """What the automatic pipeline has finished for this version, and what it is doing now."""
     from app.schemas.blueprint import applicable_types
@@ -80,14 +86,19 @@ def analysis_state(db: Session, project: Project, version: ProjectVersion | None
     state = AnalysisState()
     if version is None:
         return state
-    state.evaluated = latest_evaluation(db, version.id) is not None
+    evaluation = latest_evaluation(db, version.id)
+    state.evaluated = evaluation is not None
+    state.spec_changed_at = version.spec_changed_at
+    # changed after the last evaluation: scores and blueprint no longer match the requirements
+    state.stale = bool(evaluation is not None and version.spec_changed_at
+                       and version.spec_changed_at > evaluation.created_at)
     if project.help_level in ("blueprint", "everything"):
         have = latest_artifacts(db, version.id)
         wanted = list(applicable_types(project.category))
         if project.help_level == "blueprint":
             wanted = [t for t in wanted if t not in ("roadmap", "launch_plan")]
         state.blueprint_missing = [t for t in wanted if t not in have]
-    state.complete = state.evaluated and not state.blueprint_missing
+    state.complete = state.evaluated and not state.blueprint_missing and not state.stale
     runs = db.scalars(
         select(AgentRun).where(AgentRun.project_id == project.id, AgentRun.agent_name == "analysis")
         .order_by(AgentRun.started_at.desc().nulls_first()).limit(1)
@@ -170,8 +181,14 @@ def update_project(
     project: Project = Depends(get_owned_project),
     db: Session = Depends(get_db),
 ) -> Project:
-    for field, value in payload.model_dump(exclude_unset=True, exclude_none=True).items():
+    values = payload.model_dump(exclude_unset=True, exclude_none=True)
+    spec_fields = {k for k in ("location", "category") if k in values and values[k] != getattr(project, k)}
+    for field, value in values.items():
         setattr(project, field, value)
+    if spec_fields:  # the launch plan and the evaluation depend on these
+        version = current_version(db, project)
+        if version is not None:
+            mark_spec_changed(version)
     db.commit()
     db.refresh(project)
     return project
@@ -210,8 +227,14 @@ def update_requirements(
             f"Requirements not in this project: {', '.join(str(m) for m in missing)}",
         )
 
+    changed = False
     for patch in payload.requirements:
         row = rows[patch.id]
+        edited_text = patch.description is not None and patch.description.strip() != row.description
+        edited_prio = patch.priority is not None and patch.priority != row.priority
+        # a research suggestion that is added becomes part of the specification
+        added = patch.confirmed and row.source == "research" and not row.confirmed
+        changed = changed or edited_text or edited_prio or bool(added)
         if patch.description is not None:
             row.description = patch.description
         if patch.priority is not None:
@@ -223,6 +246,8 @@ def update_requirements(
         if edited or row.source != "research":
             row.source = "user"
 
+    if changed:
+        mark_spec_changed(version)
     db.commit()
     return _requirements(db, version)
 
@@ -242,6 +267,8 @@ def delete_requirement(
     row = db.get(ProjectRequirement, requirement_id)
     if row is None or row.version_id != version.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
+    if not (row.source == "research" and not row.confirmed):
+        mark_spec_changed(version)  # removing an active row changes the spec; a dismissed suggestion does not
     db.delete(row)
     db.commit()
 

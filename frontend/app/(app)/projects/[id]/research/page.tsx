@@ -580,7 +580,7 @@ export default function ResearchPage() {
                 !sources.length && !ctx.guided && !ctx.working ? (
                   <Button
                     onClick={async () => {
-                      const run = await ctx.runAnalysis(true);
+                      const run = await ctx.runAnalysis("resume");
                       if (run) router.push(`/projects/${id}/run?run=${run}`);
                     }}
                   >

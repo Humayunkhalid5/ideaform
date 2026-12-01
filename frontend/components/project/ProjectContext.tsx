@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef } from "react";
 
-import type { ProjectDetail } from "@/lib/types";
+import type { AnalysisMode, ProjectDetail } from "@/lib/types";
 
 export interface ProjectContextValue {
   project: ProjectDetail | null;
@@ -11,8 +11,8 @@ export interface ProjectContextValue {
   /** an analysis is running right now */
   working: boolean;
   refresh: () => void;
-  /** start (or finish, with resume) the whole analysis; returns the run id or null */
-  runAnalysis: (resume: boolean) => Promise<string | null>;
+  /** start the whole analysis (full, resume or refresh); returns the run id or null */
+  runAnalysis: (mode: AnalysisMode) => Promise<string | null>;
 }
 
 export const ProjectContext = createContext<ProjectContextValue>({

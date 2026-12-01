@@ -42,14 +42,17 @@ class AnalyseRequest(BaseModel):
     depth: HelpLevel | None = None
     # finish an earlier analysis: only what is missing for the current version runs
     resume: bool = False
+    # the user changed the spec: research is kept, evaluation and blueprint follow the change
+    refresh: bool = False
 
 
-def _run_in_background(project_id: str, run_id: str, depth: str | None, resume: bool = False) -> None:
+def _run_in_background(project_id: str, run_id: str, depth: str | None, resume: bool = False,
+                       refresh: bool = False) -> None:
     from app.services.orchestrator.graph import run_analysis
 
     db = SessionLocal()
     try:
-        run_analysis(db, uuid.UUID(project_id), uuid.UUID(run_id), depth=depth, resume=resume)
+        run_analysis(db, uuid.UUID(project_id), uuid.UUID(run_id), depth=depth, resume=resume, refresh=refresh)
     except Exception:  # noqa: BLE001 - the run row records the failure
         logger.exception("background analysis failed for %s", project_id)
     finally:
@@ -81,8 +84,9 @@ def analyse_project(
 
     depth = (payload.depth if payload else None) or project.help_level or "everything"
     resume = bool(payload and payload.resume)
+    refresh = bool(payload and payload.refresh) and not resume
     run = AgentRun(project_id=project.id, version_id=version.id, agent_name="analysis", status="queued",
-                   input_ref={"version_id": str(version.id), "depth": depth, "resume": resume})
+                   input_ref={"version_id": str(version.id), "depth": depth, "resume": resume, "refresh": refresh})
     db.add(run)
     project.status = "analysing"
     db.commit()
@@ -91,11 +95,11 @@ def analyse_project(
         try:
             from app.worker import tasks
 
-            tasks.analyse_project.delay(str(project.id), str(run.id), depth, resume)
+            tasks.analyse_project.delay(str(project.id), str(run.id), depth, resume, refresh)
             return {"run_id": str(run.id), "status": "queued", "depth": depth, "resume": resume}
         except Exception:  # broker unavailable: fall back to a background task here
             logger.warning("celery unavailable, running the analysis in-process for %s", project.id)
-    background.add_task(_run_in_background, str(project.id), str(run.id), depth, resume)
+    background.add_task(_run_in_background, str(project.id), str(run.id), depth, resume, refresh)
     return {"run_id": str(run.id), "status": "queued", "depth": depth, "resume": resume}
 
 

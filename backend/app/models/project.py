@@ -93,6 +93,9 @@ class ProjectVersion(UUIDPrimaryKey, Base):
     parent_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("project_versions.id", ondelete="SET NULL")
     )
+    # the user changed the specification (requirements, location...) at this time: when it is
+    # newer than the latest evaluation, the analysis is out of date and updates itself
+    spec_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

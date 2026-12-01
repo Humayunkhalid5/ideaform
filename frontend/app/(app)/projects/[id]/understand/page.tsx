@@ -211,6 +211,7 @@ export default function UnderstandPage() {
     } finally {
       setSavingId(null);
     }
+    ctx.refresh();  // the layout learns the spec changed and applies it
   }
 
   async function confirmAll() {
@@ -228,6 +229,7 @@ export default function UnderstandPage() {
     } finally {
       setBulkBusy(false);
     }
+    ctx.refresh();  // the layout learns the spec changed and applies it
   }
 
   async function rerun() {
@@ -240,6 +242,7 @@ export default function UnderstandPage() {
         return;
       }
       await load();
+      ctx.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start extraction.");
     } finally {
@@ -257,6 +260,7 @@ export default function UnderstandPage() {
         return;
       }
       await load();
+      ctx.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not regenerate requirements.");
     } finally {
@@ -275,6 +279,7 @@ export default function UnderstandPage() {
     } finally {
       setSwitching(false);
     }
+    ctx.refresh();  // the layout learns the spec changed and applies it
   }
 
   async function accept(requirement: Requirement, text?: string) {
@@ -290,6 +295,7 @@ export default function UnderstandPage() {
     } finally {
       setSavingId(null);
     }
+    ctx.refresh();  // the layout learns the spec changed and applies it
   }
 
   async function dismiss(requirement: Requirement) {
@@ -303,6 +309,7 @@ export default function UnderstandPage() {
     } finally {
       setSavingId(null);
     }
+    ctx.refresh();  // the layout learns the spec changed and applies it
   }
 
   async function saveLocation() {
@@ -318,6 +325,7 @@ export default function UnderstandPage() {
     } finally {
       setSavingPlace(false);
     }
+    ctx.refresh();  // the layout learns the spec changed and applies it
   }
 
   const busy = rerunning || regenerating || switching;
@@ -695,7 +703,8 @@ export default function UnderstandPage() {
               size="md"
               disabled={busy || ctx.working || requirements.length === 0}
               onClick={async () => {
-                const run = await ctx.runAnalysis(!project.analysis?.complete);
+                const a = project.analysis;
+                const run = await ctx.runAnalysis(a?.stale ? "refresh" : a?.complete ? "full" : "resume");
                 if (run) router.push(`/projects/${id}/run?run=${run}`);
               }}
             >

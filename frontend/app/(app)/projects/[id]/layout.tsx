@@ -13,13 +13,15 @@ import { buttonStyles } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { HELP_LEVEL_LABEL } from "@/lib/idea";
-import type { ProjectDetail } from "@/lib/types";
+import type { AnalysisMode, ProjectDetail } from "@/lib/types";
 import { formatRelative } from "@/lib/utils";
 
 /** after a run stopped early (e.g. the AI's daily limit), wait this long before trying again */
 const RETRY_AFTER_STOP_MS = 3 * 60 * 60 * 1000;
 /** never start the automatic resume twice within this window from the same browser tab */
 const RESUME_GUARD_MS = 10 * 60 * 1000;
+/** after a change to the requirements, wait this long without further changes, then apply them */
+const APPLY_CHANGES_AFTER_MS = 20 * 1000;
 
 export default function ProjectLayout({ children }: { children: React.ReactNode }) {
   const params = useParams<{ id: string }>();
@@ -57,10 +59,10 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
   }, [working, load]);
 
   const runAnalysis = useCallback(
-    async (resume: boolean): Promise<string | null> => {
+    async (mode: AnalysisMode): Promise<string | null> => {
       setStartError(null);
       try {
-        const { run_id } = await api.analyse(id, undefined, resume);
+        const { run_id } = await api.analyse(id, undefined, mode);
         setRunId(run_id);
         load();
         return run_id;
@@ -83,7 +85,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
   useEffect(() => {
     if (!project || !guided || working || autoTried.current) return;
     const a = project.analysis;
-    if (!a || a.complete) return;
+    if (!a || a.complete || a.stale) return;  // a changed spec is applied by the effect below
     if (a.last_run_stopped && a.last_run_finished_at) {
       const since = Date.now() - new Date(a.last_run_finished_at).getTime();
       if (since < RETRY_AFTER_STOP_MS) return; // e.g. the AI's daily limit: try again later
@@ -93,8 +95,30 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
     if (Date.now() - last < RESUME_GUARD_MS) return;
     autoTried.current = true;
     window.sessionStorage.setItem(key, String(Date.now()));
-    void runAnalysis(true);
+    void runAnalysis("resume");
   }, [project, guided, working, runAnalysis]);
+
+  // Technical and non-technical alike: when the requirements changed after the last evaluation,
+  // IdeaForm applies the change by itself (research kept; evaluation and blueprint follow) once
+  // the user has stopped editing for a moment, so ten quick edits cause one update, not ten.
+  const stale = Boolean(project?.analysis?.stale);
+  const changedAt = project?.analysis?.spec_changed_at ?? null;
+  const [applyAt, setApplyAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (!stale || working || !changedAt) {
+      setApplyAt(null);
+      return;
+    }
+    const due = new Date(changedAt).getTime() + APPLY_CHANGES_AFTER_MS;
+    setApplyAt(due);
+    const key = `ideaform:applied:${id}:${changedAt}`;
+    const timer = setTimeout(() => {
+      if (window.sessionStorage.getItem(key)) return;  // this change was already sent
+      window.sessionStorage.setItem(key, "1");
+      void runAnalysis("refresh");
+    }, Math.max(0, due - Date.now()));
+    return () => clearTimeout(timer);
+  }, [stale, working, changedAt, id, runAnalysis]);
 
   const context = useMemo(
     () => ({ project, guided, working, refresh: load, runAnalysis }),
@@ -145,8 +169,9 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
                   guided={guided}
                   working={working}
                   runId={runId}
-                  onRun={async (resume) => {
-                    const run = await runAnalysis(resume);
+                  applyAt={applyAt}
+                  onRun={async (mode) => {
+                    const run = await runAnalysis(mode);
                     if (run) router.push(`/projects/${id}/run?run=${run}`);
                   }}
                 />

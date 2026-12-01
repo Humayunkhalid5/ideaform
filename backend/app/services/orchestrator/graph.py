@@ -94,6 +94,7 @@ class ProjectState(TypedDict, total=False):
     status: str
     improvement_rounds: list[dict]
     resume: bool  # finish an earlier analysis: skip work that already exists for this version
+    refresh: bool  # the user changed the spec: keep research, redo evaluation and blueprint
 
 
 def ordered_steps(steps: dict[str, dict]) -> list[dict]:
@@ -245,7 +246,10 @@ class Orchestrator:
         from app.services.nlp.pipeline import run_understanding
 
         project, version = self.project_version()
-        if version.structured_idea:
+        # an update for a non-technical project rebuilds IdeaForm's own specification too, so a
+        # change (e.g. a new location) reaches the brief and requirements, not only the outputs
+        rebuild = bool(state.get("refresh")) and project.expertise == "non_technical"
+        if version.structured_idea and not rebuild:
             state = self.skip(state, "understanding", "already understood (reused, no tokens)")
         else:
             def check(out) -> list[str]:
@@ -279,7 +283,7 @@ class Orchestrator:
         from app.services.research.agent import run_research
 
         project, _ = self.project_version()
-        if state.get("resume"):
+        if state.get("resume") or state.get("refresh"):
             existing = self.db.scalar(
                 select(func.count()).select_from(ResearchSource)
                 .where(ResearchSource.project_id == project.id, ResearchSource.kb == "C")
@@ -421,6 +425,11 @@ class Orchestrator:
             types = [t for t in types if t not in have]
             if not types:
                 return self.skip(state, step, "already generated (reused)")
+        elif state.get("refresh"):
+            have = latest_artifacts(self.db, version.id)
+            types = [t for t in types if not (t in have and have[t].edited_by_user)]
+            if not types:
+                return self.skip(state, step, "edited by you, kept as it is")
 
         def check(out) -> list[str]:
             latest = latest_artifacts(self.db, version.id)
@@ -452,11 +461,14 @@ class Orchestrator:
             if depth == "everything" and "launch_plan" in applicable_types(project.category):
                 types.append("launch_plan")  # business: the real-world startup launch plan
         kwargs = {"provider": self.provider} if self.provider else {}
-        if state.get("resume") and types:
+        if (state.get("resume") or state.get("refresh")) and types:
             from app.services.blueprint.agent import latest_artifacts
 
             have = latest_artifacts(self.db, version.id)
-            types = [t for t in types if t not in have]
+            if state.get("resume"):
+                types = [t for t in types if t not in have]
+            else:  # refresh: keep only the sections the user edited by hand
+                types = [t for t in types if not (t in have and have[t].edited_by_user)]
 
         def call(rid):
             made: dict[str, int] = {}
@@ -495,6 +507,9 @@ class Orchestrator:
         project, _ = self.project_version()
         if state.get("evaluation_reused"):
             return self.skip(state, "improvement", "already improved in an earlier run")
+        if state.get("refresh"):
+            # an update follows the user's change; self-improvement already ran on this idea
+            return self.skip(state, "improvement", "update after your change (no new improvement rounds)")
         if project.expertise != "non_technical":
             return self.skip(state, "improvement", "technical project: you choose which changes to apply")
         if not state.get("evaluation_id"):
@@ -585,10 +600,12 @@ class Orchestrator:
         notices = list(state.get("notices", []))
         if rounds:
             first, last = rounds[0]["from"], best["overall_score"]
-            notices.append(
-                f"IdeaForm improved the idea itself in {len(rounds)} round(s): overall score {first} → {last} "
-                f"({stop_reason})."
-            )
+            if (last or 0) > (first or 0):
+                notices.append(f"IdeaForm improved the idea itself in {len(rounds)} round(s): overall score "
+                               f"{first} → {last} ({stop_reason}).")
+            else:
+                notices.append(f"IdeaForm tried {len(rounds)} improvement round(s) but none scored higher, "
+                               f"so it kept the version scoring {first}.")
         return {**state, "steps": steps, "notices": notices, "version_id": best["version_id"],
                 "evaluation_id": best["evaluation_id"], "overall_score": best["overall_score"],
                 "improvement_rounds": rounds}
@@ -663,6 +680,7 @@ def run_analysis(
     *,
     depth: str | None = None,
     resume: bool = False,
+    refresh: bool = False,
     provider=None,
     search_provider=None,
     crawler_factory=None,
@@ -672,6 +690,9 @@ def run_analysis(
     ``resume``: finish an earlier analysis instead of redoing it. Research, the evaluation and
     blueprint sections that already exist for this version are reused; only what is missing
     runs. This is what lets IdeaForm complete a project on its own (e.g. after a stopped run).
+
+    ``refresh``: the user changed the specification. Research is reused; the evaluation and the
+    blueprint are made again for the new requirements, except sections the user edited by hand.
     """
     parent = db.get(AgentRun, run_id)
     project = db.get(Project, project_id)
@@ -690,7 +711,7 @@ def run_analysis(
         "version_id": str(parent.version_id),
         "depth": depth or project.help_level or "everything",
         "steps": {}, "low_confidence": [], "notices": [], "errors": [], "artifacts": {},
-        "evaluation_retries": 0, "stopped": None, "resume": resume,
+        "evaluation_retries": 0, "stopped": None, "resume": resume, "refresh": refresh,
     }
     try:
         final: ProjectState = orchestrator.build().invoke(state, {"recursion_limit": 40})

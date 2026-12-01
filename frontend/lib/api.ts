@@ -9,6 +9,7 @@ import type {
   TrackedRun,
   Decision,
   Expertise,
+  AnalysisMode,
   Evaluation,
   Project,
   ProjectDetail,
@@ -227,11 +228,17 @@ export const api = {
     }),
   editArtifact: (artifactId: string, content: string) =>
     request<Artifact>(`/artifacts/${artifactId}`, { method: "PATCH", body: JSON.stringify({ content }) }),
-  /** the whole pipeline; ``resume`` finishes only what is missing for the current version */
-  analyse: (id: string, depth?: string, resume = false) =>
+  /**
+   * The whole pipeline. ``resume`` finishes only what is missing; ``refresh`` follows changed
+   * requirements (research kept, evaluation and blueprint redone, hand-edited sections kept).
+   */
+  analyse: (id: string, depth?: string, mode: AnalysisMode = "full") =>
     request<{ run_id: string; status: string; depth: string }>(`/projects/${id}/analyse`, {
       method: "POST",
-      body: JSON.stringify({ ...(depth ? { depth } : {}), ...(resume ? { resume: true } : {}) }),
+      body: JSON.stringify({
+        ...(depth ? { depth } : {}),
+        ...(mode === "resume" ? { resume: true } : mode === "refresh" ? { refresh: true } : {}),
+      }),
     }),
   trackedRun: (runId: string) => request<TrackedRun>(`/runs/${runId}`),
   reports: (id: string, versionNo?: number) =>
