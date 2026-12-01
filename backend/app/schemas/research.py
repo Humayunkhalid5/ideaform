@@ -36,6 +36,11 @@ class SourceOut(BaseModel):
     category: str | None = None
     chunk_count: int = 0
     preview: str | None = None
+    # requirement-focused view: only what in this document serves the project's needs
+    relevance: float = 0.0
+    relevant: bool = True
+    highlights: list[dict] = Field(default_factory=list)  # {text, need}
+    needs: list[str] = Field(default_factory=list)  # requirements this source supports
 
 
 class PassageOut(BaseModel):

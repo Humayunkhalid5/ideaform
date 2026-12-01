@@ -1,4 +1,4 @@
-import { ArrowRight, Briefcase, Code, Cpu } from "lucide-react";
+import { ArrowRight, Briefcase, Check, Code, Cpu, UserRound, Wrench } from "lucide-react";
 import Link from "next/link";
 
 import { Logo } from "@/components/brand/Logo";
@@ -22,7 +22,7 @@ const stages: Stage[] = [
   },
   {
     title: "Research",
-    body: "Market and competitor sources gathered, ranked and stored, so every later claim can point at a passage.",
+    body: "Sources searched for your requirements, not for one keyword. Only the passages that serve them are kept, and what the evidence says you are missing becomes a requirement.",
   },
   {
     title: "Evaluate",
@@ -50,14 +50,43 @@ const categories = [
   { title: "Technology", icon: Cpu, body: "Algorithms, hardware and infrastructure.", note: "Novelty, risk, resources" },
 ];
 
+const modes = [
+  {
+    title: "I'm not technical",
+    icon: UserRound,
+    lead: "Describe what you want to build. IdeaForm does the rest.",
+    points: [
+      "Writes the full specification, including security and privacy",
+      "Adds what the research shows you need",
+      "Improves the idea itself and keeps the best version",
+      "For a business: a launch plan with local incubators and funding",
+    ],
+  },
+  {
+    title: "I'm technical",
+    icon: Wrench,
+    lead: "Stay in control of every requirement and change.",
+    points: [
+      "Confirm or edit each extracted requirement",
+      "Accept research suggestions one by one, with their source",
+      "Apply the improvement plan whole, or leave parts out",
+      "Schema, API, architecture and roadmap you can regenerate",
+    ],
+  },
+];
+
 const principles = [
   {
     title: "Evidence or a label",
     body: "Every claim is a verified fact with a source, an assumption, or an AI suggestion. You always know which.",
   },
   {
-    title: "Gaps, not fiction",
-    body: "What your idea does not say is listed as missing information instead of being filled in with plausible prose.",
+    title: "Choices you can see",
+    body: "What your idea does not say is either listed as missing, or, if you let IdeaForm decide, filled in and shown as a decision you can change.",
+  },
+  {
+    title: "Evidence that fits your plan",
+    body: "Research reads documents for your requirements and keeps only the sentences that serve them, each linked to its source.",
   },
   {
     title: "Versions you can compare",
@@ -74,6 +103,7 @@ export default function LandingPage() {
           <Logo href="/" size="size-10" />
           <nav className="ml-2 hidden items-center gap-7 text-[13px] text-muted md:flex">
             <a className="transition-colors duration-150 hover:text-ink" href="#stages">Stages</a>
+            <a className="transition-colors duration-150 hover:text-ink" href="#modes">Who it is for</a>
             <a className="transition-colors duration-150 hover:text-ink" href="#evaluation">Evaluation</a>
             <a className="transition-colors duration-150 hover:text-ink" href="#principles">Principles</a>
           </nav>
@@ -89,6 +119,44 @@ export default function LandingPage() {
       <main>
         <HeroScene />
         <StagesScene stages={stages} />
+
+        {/* ---------------- Two ways to work ---------------- */}
+        <section id="modes" className="border-t border-line">
+          <div className="mx-auto w-full max-w-[1180px] px-5 py-24 sm:px-8">
+            <Reveal className="grid items-end gap-6 lg:grid-cols-[1fr_1fr]">
+              <div>
+                <p className="t-label text-primary">Two ways to work</p>
+                <h2 className="mt-1.5 max-w-[20ch] text-[clamp(1.75rem,3.4vw,2.6rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-ink">
+                  Built for founders and for engineers.
+                </h2>
+              </div>
+              <p className="max-w-[52ch] t-body text-muted lg:justify-self-end">
+                Choose when you start a project and switch at any time. Both get the same research,
+                scores and blueprint; only who makes the decisions changes.
+              </p>
+            </Reveal>
+            <Reveal delay={100} className="mt-10 grid gap-4 md:grid-cols-2">
+              {modes.map((mode) => (
+                <div key={mode.title} className="if-card flex flex-col gap-4 p-6" data-fx>
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-10 place-items-center rounded-lg bg-primary-soft text-primary">
+                      <mode.icon className="size-5" />
+                    </span>
+                    <h3 className="t-title text-ink">{mode.title}</h3>
+                  </div>
+                  <p className="text-[15px] leading-relaxed text-ink/85">{mode.lead}</p>
+                  <ul className="flex flex-col gap-2 border-t border-line pt-4">
+                    {mode.points.map((point) => (
+                      <li key={point} className="flex items-start gap-2 text-[13.5px] leading-snug text-ink/85">
+                        <Check className="mt-0.5 size-4 shrink-0 text-success" /> {point}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </Reveal>
+          </div>
+        </section>
 
         {/* ---------------- Evaluation preview ---------------- */}
         <section id="evaluation" className="border-t border-line">
@@ -179,7 +247,7 @@ export default function LandingPage() {
         {/* ---------------- Principles ---------------- */}
         <section id="principles" className="border-t border-line bg-surface">
           <div className="mx-auto grid w-full max-w-[1180px] gap-12 px-5 py-24 sm:px-8 lg:grid-cols-[0.8fr_1.2fr]">
-            <Reveal>
+            <Reveal className="lg:sticky lg:top-28 lg:self-start">
               <p className="t-label text-primary">Why it feels different</p>
               <h2 className="mt-1.5 max-w-[16ch] text-[clamp(1.75rem,3.4vw,2.6rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-ink">
                 Structure you can inspect, not prose you have to trust.

@@ -210,6 +210,11 @@ committed. The API refuses to start if `JWT_SECRET` is a placeholder or shorter 
 ## Design docs
 
 `docs/SRS.md`, `docs/architecture.md`, `docs/database_design.md`,
-`docs/implementation_plan.md`, `docs/AI_DESIGN.md`.
+`docs/implementation_plan.md`, `docs/AI_DESIGN.md`, and `docs/phase6_guided_rag.md`
+(technical and non-technical modes, the self-improving analysis, requirement-focused RAG,
+research findings as requirements, and the startup launch plan). UI rules: `DESIGN.md`.
+
+Set `TAVILY_API_KEY` for web research and for the local incubators, grants and case studies
+in a business project's launch plan; without it those sections stay general and say why.
 
 Contribution rules are in `CONTRIBUTING.md`.

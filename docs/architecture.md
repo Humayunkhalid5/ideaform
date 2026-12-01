@@ -215,6 +215,12 @@ sequenceDiagram
 
 ## 6. Agent Workflow (LangGraph)
 
+> Phase 6: the graph is understand → research (also turns findings into requirements) →
+> evaluate → validate evidence → **improvement** (non-technical only: apply the plan,
+> re-understand, re-evaluate, keep the best version) → business → product design →
+> technical architect → documentation (adds the startup launch plan for business projects).
+> See `phase6_guided_rag.md`.
+
 ```mermaid
 flowchart TD
     S([Start: confirmed idea]) --> R[Research Agent]

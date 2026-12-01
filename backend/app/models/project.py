@@ -27,7 +27,8 @@ HELP_LEVELS = ("evaluate", "research", "blueprint", "everything")
 PROJECT_STATUSES = ("draft", "analysing", "ready", "failed", "archived")
 REQ_TYPES = ("functional", "non_functional", "constraint", "assumption")
 PRIORITIES = ("must", "should", "could")
-REQ_SOURCES = ("extracted", "user", "ai_suggestion")
+# research: suggested from research/evaluation evidence (RAG); carries its evidence
+REQ_SOURCES = ("extracted", "user", "ai_suggestion", "research")
 # non_technical: IdeaForm decides and completes every requirement itself;
 # technical: the user reviews and edits requirements and picks improvements
 EXPERTISE = ("non_technical", "technical")
@@ -127,6 +128,9 @@ class ProjectRequirement(UUIDPrimaryKey, Base):
     priority: Mapped[str | None] = mapped_column(Text)
     source: Mapped[str | None] = mapped_column(Text)
     confirmed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
+    # research rows: why it is suggested and the excerpts behind it [{title, url, excerpt}]
+    rationale: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[list | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

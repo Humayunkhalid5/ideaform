@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.api.projects import _dispatch, _version_or_409, get_owned_project
+from app.api.projects import _dispatch, _version_or_409, current_version, get_owned_project
 from app.config import get_settings
 from app.db.session import get_db
 from app.models.project import Project
@@ -33,6 +33,8 @@ from app.schemas.research import (
     SourceOut,
 )
 from app.services.knowledge import retrieval
+from app.services.knowledge.focus import STRONG_HITS, NeedProfile, build_profile, focus, terms_of
+from app.services.nlp.pipeline import requirement_dicts
 from app.services.knowledge.ingest import DocumentIn, ingest_document
 from app.services.knowledge.loaders import UnsupportedDocument, load_file
 from app.services.knowledge.vector_store import uses_pgvector
@@ -42,18 +44,42 @@ from app.services.research.discovery import credits_used_today
 router = APIRouter(tags=["research"])
 
 
-def _source_out(db: Session, source: ResearchSource) -> SourceOut:
+def _profile(db: Session, project: Project) -> NeedProfile | None:
+    version = current_version(db, project)
+    if version is None:
+        return None
+    return build_profile(project.title, version.structured_idea, requirement_dicts(version), version.idea_text)
+
+
+MAX_HIGHLIGHTS = 4
+
+
+def _source_out(db: Session, source: ResearchSource, profile: NeedProfile | None = None) -> SourceOut:
     out = SourceOut.model_validate(source)
-    out.chunk_count = db.scalar(
-        select(func.count()).select_from(ResearchChunk).where(ResearchChunk.source_id == source.id)
-    ) or 0
-    first = db.scalar(
+    chunks = db.scalars(
         select(ResearchChunk.content)
         .where(ResearchChunk.source_id == source.id)
         .order_by(ResearchChunk.chunk_index)
-        .limit(1)
-    )
+    ).all()
+    out.chunk_count = len(chunks)
+    first = chunks[0] if chunks else None
     out.preview = (first[:400] + "…") if first and len(first) > 400 else first
+    if profile is not None and chunks:
+        # the sentences of the whole document that serve the requirements, best first
+        found = []
+        for text in chunks:
+            found += focus(text, profile, max_sentences=3, max_chars=600)
+        unique = {}
+        for e in found:  # a document that repeats itself must not repeat its highlights
+            unique.setdefault(" ".join(e.text.lower().split()), e)
+        found = sorted(unique.values(), key=lambda e: -e.score)
+        out.highlights = [{"text": e.text, "need": e.need} for e in found[:MAX_HIGHLIGHTS]]
+        out.needs = list(dict.fromkeys(e.need for e in found[:MAX_HIGHLIGHTS] if e.need))
+        out.relevance = round(sum(e.score for e in found[:MAX_HIGHLIGHTS]), 1)
+        # related = about this project's subject, or a passage covers one requirement closely
+        mentions_topic = bool(set(profile.topic) & set(terms_of(" ".join(chunks))))
+        strong = any(e.hits >= STRONG_HITS for e in found)
+        out.relevant = bool(found) and (mentions_topic or strong)
     return out
 
 
@@ -105,7 +131,10 @@ def list_sources(
     if source_type:
         stmt = stmt.where(ResearchSource.source_type == source_type)
     rows = db.scalars(stmt.order_by(ResearchSource.retrieved_at.desc())).all()
-    return [_source_out(db, s) for s in rows]
+    profile = _profile(db, project)
+    out = [_source_out(db, s, profile) for s in rows]
+    # most useful for the requirements first; unrelated sources sink to the bottom
+    return sorted(out, key=lambda s: (not s.relevant, -s.relevance))
 
 
 @router.get("/projects/{project_id}/sources/{source_id}", response_model=SourceDetail)
@@ -115,7 +144,7 @@ def read_source(
     db: Session = Depends(get_db),
 ) -> SourceDetail:
     source = _owned_source(db, project, source_id)
-    detail = SourceDetail(**_source_out(db, source).model_dump())
+    detail = SourceDetail(**_source_out(db, source, _profile(db, project)).model_dump())
     chunks = db.scalars(
         select(ResearchChunk)
         .where(ResearchChunk.source_id == source.id)

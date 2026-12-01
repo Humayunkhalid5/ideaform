@@ -27,17 +27,34 @@ export function Reveal({
       el.dataset.shown = "";
       return;
     }
+    // watch the whole section, so its columns appear together (delays keep the stagger) and a
+    // short text column never stays empty beside a taller card that already showed
+    const target = el.closest("section") ?? el;
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
+        // also when a jump (nav link, anchor) has already passed the section
+        if (entry.isIntersecting || entry.boundingClientRect.top < 0) {
           el.dataset.shown = "";
           io.disconnect();
         }
       },
-      { threshold: 0.18 },
+      { threshold: 0, rootMargin: "0px 0px -15% 0px" },
     );
-    io.observe(el);
-    return () => io.disconnect();
+    io.observe(target);
+    // a jump from below the section to past it never crosses the viewport, so the observer
+    // stays silent: a passive scroll check shows anything the reader has already passed
+    const passed = () => {
+      if (target.getBoundingClientRect().top < 0) {
+        el.dataset.shown = "";
+        window.removeEventListener("scroll", passed);
+        io.disconnect();
+      }
+    };
+    window.addEventListener("scroll", passed, { passive: true });
+    return () => {
+      io.disconnect();
+      window.removeEventListener("scroll", passed);
+    };
   }, []);
 
   return (

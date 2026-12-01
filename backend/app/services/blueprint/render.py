@@ -445,10 +445,13 @@ def review_launch_plan(p: LaunchPlanResult, refs: list[dict], status: str = "ok"
     for prog in p.support_programs:
         (kept if prog.reference_ids and _mentioned(prog.name, refs, prog.reference_ids) else dropped).append(prog)
     p.support_programs = kept
+    cases = [c for c in p.case_studies if c.reference_ids and _mentioned(c.name, refs, c.reference_ids)]
+    dropped += [c for c in p.case_studies if c not in cases]
+    p.case_studies = cases
     notes = []
     if dropped:
         notes.append(
-            f"Removed {len(dropped)} programme(s) that the local search results did not mention: "
+            f"Removed {len(dropped)} programme(s) or case studies that the sources did not mention: "
             + ", ".join(d.name for d in dropped[:6]) + "."
         )
     if unverified:
@@ -496,6 +499,16 @@ def render_launch_plan(p: LaunchPlanResult, refs: list[dict], notes: list[str], 
         else _no_programmes(p.location, status)
     )
     where = p.location or "your area"
+    cases = []
+    for case in p.case_studies:
+        src = by_id.get(case.reference_ids[0]) if case.reference_ids else None
+        link = f" ([source]({src['url']}))" if src and src.get("url") else ""
+        cites = " ".join(f"[{r}]" for r in case.reference_ids)
+        cases.append(f"- **{case.name}** {cites}: {case.what_they_did}"
+                     + (f"\n  - _Lesson:_ {case.lesson}" if case.lesson else "") + link)
+    case_block = "\n".join(cases) if cases else (
+        "_No successful startups with a similar idea were found in the sources yet. Research the "
+        "project or upload case studies to the Documents tab, then regenerate this section._")
     body = "\n\n".join([
         "# Startup launch plan",
         p.summary,
@@ -504,6 +517,7 @@ def render_launch_plan(p: LaunchPlanResult, refs: list[dict], notes: list[str], 
         "check eligibility and deadlines on their own websites before applying.",
         "## Stages\n\n" + ("\n\n".join(stages) if stages else "_No stages described._"),
         f"## Incubators, accelerators and funding in {where}\n\n{programmes}",
+        f"## Startups that succeeded with a similar idea\n\n{case_block}",
         "## Register the business\n\n" + _bullets(p.legal_and_registration),
         "## Licences and compliance\n\n" + _bullets(p.licences_and_compliance),
         "## Funding path\n\n" + _bullets(p.funding_path),

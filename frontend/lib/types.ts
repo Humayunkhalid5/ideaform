@@ -47,6 +47,9 @@ export interface Requirement {
   priority: Priority | null;
   source: string | null;
   confirmed: boolean;
+  /** research suggestions: why, and the focused excerpts behind it */
+  rationale?: string | null;
+  evidence?: { title: string | null; url: string | null; excerpt: string; need?: string | null }[] | null;
 }
 
 export interface Project {
@@ -133,6 +136,11 @@ export interface Source {
   category: string | null;
   chunk_count: number;
   preview: string | null;
+  /** requirement-focused view: only what in this document serves the project's needs */
+  relevance: number;
+  relevant: boolean;
+  highlights: { text: string; need: string | null }[];
+  needs: string[];
 }
 
 export interface Passage {

@@ -1,0 +1,116 @@
+# Phase 6: guided mode, self-improving analysis, focused RAG and the launch plan
+
+What changed after Phase 5, why, and where it lives in the code. Read with `AI_DESIGN.md`
+(the AI design) and `architecture.md` (the pipeline); this file is the delta.
+
+## 1. Two kinds of user (`projects.expertise`)
+
+| | Non-technical (`non_technical`) | Technical (`technical`, default) |
+| --- | --- | --- |
+| New project | Background, describe, review (3 steps). Name optional. | Background, category, describe, depth, review. |
+| Requirements | IdeaForm writes them all (`services/nlp/autocomplete.py`) and confirms them. | Extracted from the user's words; the user confirms or edits each one. |
+| Research findings | Added to the requirements automatically. | Shown as suggestions with their source; the user adds, edits or dismisses each. |
+| Improvement plan | Applied automatically during the full analysis (§3). | The user reviews one consolidated plan, edits or leaves parts out, applies it. |
+
+Either mode can be switched later on the Understanding tab. Migration `0006`.
+
+**Auto-completed specification.** One strong-tier call turns the founder's few sentences into
+a title, a full brief, answers to the analyst questions, the decisions taken, and 15–30
+requirements covering the whole product (journeys, roles, data, security, privacy and
+compliance, payments, quality, launch scope). Its inputs are the founder's words, the
+improved brief from earlier rounds (`current_spec`), RAG passages for the idea, and the
+location. The brief replaces `idea_text`; the founder's words stay in
+`structured_idea.user_text`. A row is labelled "from your words" only when the founder's
+text carries most of its key words (`pipeline._stated_in`).
+
+## 2. Consolidated improvement plans
+
+The critique returns one end-state plan (5–8 changes) that covers every dimension below
+80, each with the requirement rows it adds (`Improvement.requirements`). `POST /improve`
+with `apply_all: true` applies the whole plan in one round. The plan is built from the
+current requirements and the evidence; rewrites see both too (`improve._rewrite_context`).
+
+## 3. Self-improving analysis (non-technical)
+
+The orchestrator has an `improvement` step after evidence validation
+(`orchestrator/graph.py`, `auto_improve`). It applies the plan, re-understands the new
+version, and re-evaluates it against the previous evaluation, repeating while the score
+rises. It stops at `auto_improve_rounds` rounds, at `auto_improve_target_score`, when a
+round gains less than `auto_improve_min_gain`, or when its own token/time budget runs out.
+The **best-scoring** version becomes current; the blueprint and reports are built from it.
+Technical projects skip the step.
+
+## 4. Requirement-focused RAG (`services/knowledge/focus.py`)
+
+Problem: a short prompt ("build me a coffee website") searched for its topic word and
+showed whole documents, much of them unrelated.
+
+* **Need profile.** Built from the requirements (must > should > could), features and
+  users. Words that say nothing about the need ("app", "website", "platform") are dropped;
+  the title's subject is the *topic*.
+* **Requirement-driven queries.** Research plans its web queries from the requirements
+  (`research/planner.py`); evaluation adds the strongest need terms to every dimension
+  query (`evaluation/evidence.py`).
+* **Relevance filter.** A passage counts as evidence only when it covers at least two need
+  terms beyond the topic word (`is_relevant`). "Coffee prices rose in Brazil" is dropped
+  for a coffee-ordering site; "cafes with mobile pre-order and pickup slots" is kept.
+* **Focused excerpts.** Agents and users see only the sentences of a document that serve
+  the requirements, each tagged with the requirement it supports (`focus`,
+  `focused_text`). `GET /projects/{id}/sources` returns `highlights`, `needs`,
+  `relevance` and `relevant`, sorted most useful first; the full text stays one click away.
+
+Order of work: requirements first, then RAG uses them, then the findings feed back into
+the requirements (§5), then evaluation and the blueprint.
+
+## 5. Research findings become requirements (`services/research/findings.py`)
+
+After research stores its sources, focused excerpts per need go to the fast model with the
+current requirements. It proposes the requirements the evidence shows are missing, each
+citing a finding. Suggestions without a finding, or that repeat an existing row, are
+dropped. Rows are stored with `source='research'`, a `rationale` and their `evidence`
+(title, URL, excerpt). Non-technical: confirmed at once. Technical: pending until the user
+adds them (`PATCH /requirements`), edits them, or dismisses them
+(`DELETE /requirements/{id}`); pending rows are not part of the specification
+(`pipeline.active_requirements`). Migration `0008`.
+
+## 6. Startup launch plan (business projects)
+
+A blueprint section (`launch_plan`, migration `0007`) for business projects only
+(`schemas.blueprint.applicable_types`): stages aligned with the roadmap, local incubators,
+accelerators, grants and competitions, startups that succeeded with a similar idea,
+registration, licences, funding path, banking, hiring, first customers and a 90-day
+checklist.
+
+* **Location** comes from the new-project form, the Understanding tab, or NLP, and is only
+  kept when the founder actually wrote it (`pipeline.adopt_location`).
+* **Sources.** A live web search for the place (Tavily, `TAVILY_API_KEY`) plus focused
+  passages from the knowledge bases (`blueprint.agent.knowledge_support`). IdeaForm does
+  not scrape Google: it uses a search API and the polite crawler (robots.txt, rate limits).
+* **No invented organisations.** A programme or case study must be cited and its name must
+  appear in that source (`render.review_launch_plan`); other programme-like names the
+  sources do not mention are replaced with a general phrase, and a review note lists them.
+
+## 7. Free-tier robustness
+
+`GroqProvider` retries an HTTP 413 "over the tokens-per-minute cap" with a smaller
+`max_tokens` (`llm/groq._fit_to_tpm`); prompt sizes were trimmed to fit 8k TPM.
+
+## 8. Settings
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `TAVILY_API_KEY` | empty | Web search for research and local launch-plan programmes |
+| `AUTO_IMPROVE_ROUNDS` | 2 | Self-improvement rounds per non-technical analysis |
+| `AUTO_IMPROVE_TARGET_SCORE` | 80 | Stop when the overall score reaches this |
+| `AUTO_IMPROVE_MIN_GAIN` | 2 | Stop when a round gains less |
+| `AUTO_IMPROVE_TOKEN_BUDGET` | 120000 | Extra tokens a non-technical run may spend on rounds |
+| `DAILY_TOKEN_LIMIT_PER_USER` | 200000 | A non-technical full analysis uses about 90k |
+
+## 9. Tests
+
+`tests/test_rag_focus.py` (relevance, excerpts, findings for both modes, focused sources),
+`tests/test_orchestration.py` (self-improvement keeps the best version; target stop),
+`tests/test_projects.py` (modes, auto-completion, RAG grounding, location),
+`tests/test_blueprint_api.py` (launch plan: only searched programmes and case studies,
+business-only, no location), `tests/test_evaluation_api.py` (`apply_all`),
+`tests/test_evaluation_unit.py` (413 recovery).

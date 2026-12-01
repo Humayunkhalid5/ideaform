@@ -147,9 +147,9 @@ def run_improvement(
         # the user's own rows travel to the next version; for a non-technical user every
         # other row is IdeaForm's and is rewritten by understanding the new version
         carried = [
-            (r.req_type, r.description, r.priority, r.confirmed, "user")
+            (r.req_type, r.description, r.priority, r.confirmed, "research" if r.source == "research" else "user")
             for r in base.requirements
-            if r.source == "user" or (r.confirmed and not non_technical)
+            if r.source == "user" or (r.confirmed and (r.source == "research" or not non_technical))
         ]
         # the end-state requirement rows of every applied change (accepted = confirmed)
         for change in changes:

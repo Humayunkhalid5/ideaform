@@ -272,3 +272,61 @@ def test_groq_retries_a_413_with_a_smaller_completion(monkeypatch):
     provider._api_key = "test-key"
     result = provider.complete([ChatMessage.user("hi")], max_tokens=4000)
     assert result.text == "{}" and sent == [4000, 4000 - 264 - 150]
+
+
+def _tpd_429():
+    import httpx
+
+    return httpx.Response(429, json={"error": {"message": "Rate limit reached for model `openai/gpt-oss-120b` "
+                                                          "on tokens per day (TPD): Limit 200000, Used 199000"}})
+
+
+def _ok():
+    import httpx
+
+    return httpx.Response(200, json={"model": "m", "choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}],
+                                     "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+
+def _groq_with(monkeypatch, responses):
+    import json
+
+    import httpx
+
+    from app.config import get_settings
+    from app.services.llm.groq import GroqProvider
+
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content)["model"])
+        return responses(len(sent), sent[-1])
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    p = GroqProvider(get_settings())
+    p._api_key = "k"
+    return p, sent
+
+
+def test_daily_cap_on_the_strong_model_falls_back_to_the_fast_model(monkeypatch):
+    from app.services.llm.base import ChatMessage, LLMTier
+
+    p, sent = _groq_with(monkeypatch, lambda n, model: _tpd_429() if model == p_strong else _ok())
+    p_strong = p.strong_model
+    result = p.complete([ChatMessage.user("hi")], tier=LLMTier.STRONG)
+    assert sent == [p.strong_model, p.fast_model] and result.text == "{}"
+
+
+def test_daily_cap_everywhere_fails_fast_without_minute_long_retries(monkeypatch):
+    import time
+
+    import pytest
+
+    from app.services.llm.base import ChatMessage, LLMError, LLMTier
+
+    p, sent = _groq_with(monkeypatch, lambda n, model: _tpd_429())
+    started = time.monotonic()
+    with pytest.raises(LLMError, match="daily token limit"):
+        p.complete([ChatMessage.user("hi")], tier=LLMTier.STRONG)
+    assert len(sent) == 2 and time.monotonic() - started < 5

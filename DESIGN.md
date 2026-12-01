@@ -121,6 +121,29 @@ cursor; it never sits as a strong gradient directly behind tables or paragraphs 
 - Pages that call `useSearchParams` wrap their content in `<Suspense>`.
 - Two boxes deep at most. Prefer dividers and spacing to another bordered card.
 
+### Important first (layout rules, user decision)
+
+- **The answer comes first.** The first screen of a page shows what the user came for and the
+  one next step. The project Overview opens with `AtAGlance` (`components/project/AtAGlance.tsx`):
+  overall score, verdict, strongest and weakest dimension, disclaimer, and a single next-step
+  button chosen from the project's state. Evaluation shows the improvement plan and the
+  biggest risks right under the scores, not only behind its section tabs.
+- **No important data in a side rail.** A right-hand column is for secondary help only.
+  Summaries that matter (your words, decisions IdeaForm made, location, mode) go in a
+  full-width band at the top (`grid md:grid-cols-2 xl:grid-cols-3`), and lists go full width
+  below (two columns on wide screens). The Understanding tab is the reference layout.
+- **No empty half-columns.** In a two-column section where one side is much shorter, make the
+  short side sticky (`lg:sticky lg:top-28 lg:self-start`) or put both sides in one header row.
+  Landing `Reveal` observes the whole section, so both columns appear together.
+- **Both users.** Every screen reads for a non-technical founder (plain words, IdeaForm's
+  decisions explained, no action needed) and a technical user (the controls to change things).
+  Branch copy and controls on `project.expertise`; never show a technical-only control to a
+  non-technical user, and never hide a decision IdeaForm made.
+- **Evidence is focused.** Show the excerpts that serve the requirements (`source.highlights`,
+  `requirement.evidence`) with the requirement they support and a link to the source; the
+  full document is behind "Show full text". Sources unrelated to the requirements are
+  collapsed at the end.
+
 ## 6. Motion (one language on every page)
 
 The whole product moves like the landing page (user decision). The motion system lives in
@@ -131,7 +154,7 @@ layout), so new pages get it by using the normal primitives.
 | --- | --- |
 | Ambient brand light (slow copper/teal drift + faint grid) | automatic in `AppShell` (`.if-ambient`) |
 | Cursor spotlight + brand edge on cards | automatic on `.if-card` / `Card`; add `data-fx` to a custom card element |
-| Reveal on entering the viewport (fade, rise, de-blur, staggered) | automatic on `.if-card` and `data-fx`; add `data-reveal` to other blocks |
+| Reveal on entering the viewport (fade, rise, de-blur, staggered) | automatic on `.if-card` and `data-fx`; add `data-reveal` to other blocks. Landing: `<Reveal>` per column, triggered by its whole `<section>` (and shown at once if a jump has passed it) |
 | 3D tilt toward the cursor | add `data-tilt` (plus `data-fx`) to **clickable tiles only**: project cards, stat tiles, stage cards, export formats. Never on tables, documents or forms |
 | Page transition | automatic: `app/(app)/template.tsx`; tab change: `projects/[id]/template.tsx` (the project header does not re-mount) |
 | Headline entrance + brand sheen | wrap the page title text in `<span className="if-heading">` (size `text-[clamp(1.75rem,3vw,2.4rem)]`) |

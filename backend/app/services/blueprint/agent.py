@@ -31,6 +31,7 @@ from app.services.blueprint import generators
 from app.services.blueprint.generators import Context, Upstream, Usage
 from app.services.blueprint.prompts import PROMPT_VERSION
 from app.services.evaluation.agent import _understand_first, latest_evaluation
+from app.services.knowledge.focus import build_profile, focused_text
 from app.services.knowledge.retrieval import Filters, Scope, search
 from app.services.llm import get_llm
 from app.services.nlp.pipeline import _fail_run, _load, _start_run
@@ -189,6 +190,8 @@ def local_support_queries(project: Project, structured: dict | None) -> list[str
         f"how to register a company step by step {where}".strip(),
         f"business licence and permits for {project.title} {where}".strip(),
         f"startup competitions angel investor networks {where} {field}".strip(),
+        # proof that the model works: real companies that grew from a similar idea
+        f"successful startup case study {project.title} {field} {where}".strip(),
     ]
 
 
@@ -216,6 +219,38 @@ def gather_local_support(db: Session, project: Project, structured: dict | None)
             seen.add(hit.url)
             out.append({"id": f"R{len(out) + 1}", "title": hit.title, "url": hit.url,
                         "content": (hit.snippet or "")[:900]})
+    return out + knowledge_support(db, project, structured, start=len(out) + 1, seen=seen)
+
+
+KB_SUPPORT = 4
+
+
+def knowledge_support(db: Session, project: Project, structured: dict | None, *, start: int,
+                      seen: set[str]) -> list[dict]:
+    """RAG for the launch plan: focused passages from the knowledge bases (the project's research
+    pages and uploads, KB-A business knowledge) about local support and successful startups."""
+    place = (project.location or "").strip()
+    profile = build_profile(project.title, structured, [], "")
+    queries = [
+        f"startup incubator accelerator grant funding programme {place}",
+        f"successful startup case study {project.title} " + " ".join(profile.query_terms(4)),
+    ]
+    scope = Scope(user_id=project.user_id, project_id=project.id)
+    out: list[dict] = []
+    for query in queries:
+        try:
+            passages = search(db, query, scope=scope, filters=Filters(kbs=["C", "A"]), k=KB_SUPPORT)
+        except Exception as exc:  # noqa: BLE001 - knowledge is optional
+            logger.warning("knowledge support search failed (%s)", exc)
+            db.rollback()
+            return out
+        for p in passages:
+            key = p.url or str(p.chunk_id)
+            if key in seen or len(out) >= KB_SUPPORT:
+                continue
+            seen.add(key)
+            out.append({"id": f"R{start + len(out)}", "title": p.title, "url": p.url,
+                        "content": focused_text(p.content, profile, 700)})
     return out
 
 

@@ -72,6 +72,12 @@ def _fit_to_tpm(response: httpx.Response, payload: dict) -> int | None:
     return shrunk if shrunk >= MIN_COMPLETION_TOKENS else None
 
 
+def _daily_cap(response: httpx.Response) -> bool:
+    """A 429 for the tokens-per-DAY limit (TPD), as opposed to the per-minute one."""
+    detail = GroqProvider._error_detail(response).lower()
+    return "tokens per day" in detail or "(tpd)" in detail
+
+
 class GroqProvider(LLMProvider):
     name = "groq"
 
@@ -148,7 +154,7 @@ class GroqProvider(LLMProvider):
         started = time.perf_counter()
         last_error = "unknown error"
 
-        attempt, rate_limited = 0, 0
+        attempt, rate_limited, fell_back = 0, 0, False
         while True:
             attempt += 1
             wait: float | None = None
@@ -172,6 +178,19 @@ class GroqProvider(LLMProvider):
                     continue
                 if response.status_code not in RETRYABLE_STATUS:
                     raise LLMError(f"Groq request failed ({last_error})")
+                if response.status_code == 429 and _daily_cap(response):
+                    # tokens-per-DAY cap: waiting a minute cannot help. Use the fast model,
+                    # which has its own daily budget, once; otherwise fail at once
+                    if payload["model"] != self.fast_model and not fell_back:
+                        logger.warning("groq daily token cap on %s; falling back to %s",
+                                       payload["model"], self.fast_model)
+                        payload = {**payload, "model": self.fast_model}
+                        model, fell_back = self.fast_model, True
+                        continue
+                    raise LLMError(
+                        "Groq's daily token limit for this API key is used up "
+                        f"({last_error[:160]}). It resets within 24 hours; try again later."
+                    )
                 if response.status_code == 429:
                     rate_limited += 1
                     wait = _retry_after(response)

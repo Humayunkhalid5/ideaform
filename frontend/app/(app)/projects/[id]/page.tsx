@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import { AtAGlance } from "@/components/project/AtAGlance";
 import { RadialGauge } from "@/components/scores/RadialGauge";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
@@ -86,12 +87,7 @@ export default function ProjectOverviewPage() {
     <div className="flex flex-col gap-4">
       {error && <ErrorNotice message={error} onRetry={load} />}
 
-      <div className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary-soft/60 px-4 py-3 text-[12.5px] text-ink">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" />
-        <p>
-          {DISCLAIMER} Run the full analysis from the header, then download everything from the Export tab.
-        </p>
-      </div>
+      <AtAGlance project={project} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Idea summary */}
@@ -164,7 +160,7 @@ export default function ProjectOverviewPage() {
                 {confirmed} of {total}
               </p>
               <p className="text-[11.5px] leading-snug text-muted">
-                Confirm the ones that match your intent.
+                {project.expertise === "non_technical" ? "Set and kept up to date by IdeaForm." : "Confirm the ones that match your intent."}
               </p>
             </div>
           </div>

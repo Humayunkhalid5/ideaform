@@ -37,13 +37,24 @@ export function StagesScene({ stages }: { stages: Stage[] }) {
     <section ref={sceneRef} id="stages" className="stages-scene" data-active="0" aria-labelledby="stages-title">
       <div className="stages-stage">
         <div className="mx-auto grid h-full w-full max-w-[1180px] grid-rows-[auto_1fr_auto] px-5 py-[max(5.5rem,12vh)] sm:px-8">
-          <div className="flex items-end justify-between gap-6">
+          <div className="grid items-end gap-6 md:grid-cols-[1fr_auto_auto]">
             <div>
               <p className="t-label text-primary">How it works</p>
               <h2 id="stages-title" className="t-section mt-1.5 max-w-[22ch] text-ink">
                 Five stages, one versioned record of your idea.
               </h2>
+              <p className="mt-2 max-w-[52ch] text-[14px] leading-relaxed text-muted">
+                Each stage builds on the one before. Your requirements steer the research, the
+                research feeds back into the requirements, and the blueprint is built last.
+              </p>
             </div>
+            <ol className="stages-index hidden md:flex" aria-label="Stages">
+              {stages.map((stage, k) => (
+                <li key={stage.title} data-k={k}>
+                  <span className="font-mono text-[11px]">0{k + 1}</span> {stage.title}
+                </li>
+              ))}
+            </ol>
             <div className="stages-rail" aria-hidden="true">
               <span className="stages-rail-fill" />
             </div>
@@ -70,7 +81,7 @@ export function StagesScene({ stages }: { stages: Stage[] }) {
                   0{k + 1} / 0{stages.length}
                 </span>
                 <h3 className="t-title text-ink">{stage.title}</h3>
-                <p className="max-w-[52ch] text-[14px] leading-relaxed text-muted">{stage.body}</p>
+                <p className="max-w-[60ch] text-[16px] leading-relaxed text-ink/75">{stage.body}</p>
               </li>
             ))}
           </ol>

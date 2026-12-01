@@ -132,6 +132,8 @@ export const api = {
     request<{ run_id: string; status: string }>(`/projects/${id}/understand`, {
       method: "POST",
     }),
+  deleteRequirement: (id: string, requirementId: string) =>
+    request<void>(`/projects/${id}/requirements/${requirementId}`, { method: "DELETE" }),
   updateRequirements: (
     id: string,
     requirements: { id: string; description?: string; priority?: string; confirmed?: boolean }[],

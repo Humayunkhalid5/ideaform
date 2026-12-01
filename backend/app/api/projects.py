@@ -185,10 +185,32 @@ def update_requirements(
             row.priority = patch.priority
         if patch.confirmed is not None:
             row.confirmed = patch.confirmed
-        row.source = "user"
+        edited = patch.description is not None or patch.priority is not None
+        # accepting a research suggestion as it is keeps its label and evidence
+        if edited or row.source != "research":
+            row.source = "user"
 
     db.commit()
     return _requirements(db, version)
+
+
+@router.delete(
+    "/{project_id}/requirements/{requirement_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
+)
+def delete_requirement(
+    requirement_id: uuid.UUID,
+    project: Project = Depends(get_owned_project),
+    db: Session = Depends(get_db),
+) -> None:
+    """Remove one requirement of the current version (e.g. dismiss a research suggestion)."""
+    version = _version_or_409(db, project)
+    row = db.get(ProjectRequirement, requirement_id)
+    if row is None or row.version_id != version.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
+    db.delete(row)
+    db.commit()
 
 
 def _dispatch(

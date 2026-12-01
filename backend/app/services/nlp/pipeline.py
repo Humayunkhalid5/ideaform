@@ -92,15 +92,27 @@ def _user_text(version: ProjectVersion) -> str:
     return stored if isinstance(stored, str) and len(stored.strip()) >= 20 else version.idea_text
 
 
+def active_requirements(version: ProjectVersion) -> list[ProjectRequirement]:
+    """The rows the project stands on, must first. A research suggestion a technical user has
+    not accepted yet (source 'research', unconfirmed) is not part of the specification."""
+    return sorted(
+        (r for r in version.requirements if not (r.source == "research" and not r.confirmed)),
+        key=lambda r: ({"must": 0, "should": 1, "could": 2}.get(r.priority or "", 3), r.req_type),
+    )
+
+
 def requirement_lines(version: ProjectVersion) -> list[str]:
     """The version's requirement set as one line each, for prompts (the NLP 'brain')."""
-    return [
-        f"[{r.priority or 'should'}] {r.req_type}: {r.description}"
-        for r in sorted(
-            version.requirements,
-            key=lambda r: ({"must": 0, "should": 1, "could": 2}.get(r.priority or "", 3), r.req_type),
-        )
-    ]
+    return [f"[{r.priority or 'should'}] {r.req_type}: {r.description}" for r in active_requirements(version)]
+
+
+def requirement_dicts(version: ProjectVersion) -> list[dict]:
+    """The requirement set that steers retrieval (``knowledge.focus``).
+
+    Rows that came from research are left out: letting research findings decide what counts
+    as relevant would make the same sources justify themselves in a loop."""
+    return [{"description": r.description, "priority": r.priority}
+            for r in active_requirements(version) if r.source != "research"]
 
 
 def adopt_location(project: Project, candidate: str | None, user_text: str) -> None:
@@ -229,7 +241,7 @@ def run_requirements(
         stale = (
             delete(ProjectRequirement)
             .where(ProjectRequirement.version_id == version.id)
-            .where(func.coalesce(ProjectRequirement.source, "extracted") != "user")
+            .where(func.coalesce(ProjectRequirement.source, "extracted").not_in(("user", "research")))
         )
         if not is_non_technical(project):
             # a technical user's confirmed rows are theirs; a non-technical user's rows
