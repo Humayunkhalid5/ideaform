@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass, field
 from sqlalchemy.orm import Session
 
 from app.schemas.evaluation import DIMENSION_LABELS, Claim, DimensionResult, normalise_ids
+from app.services.knowledge.focus import NeedProfile, build_profile, focused_text, is_relevant, is_specific
 from app.services.knowledge.retrieval import Filters, Passage, Scope, search
 
 PER_QUERY = 4
@@ -98,16 +99,26 @@ def query_terms(title: str, structured: dict | None, idea_text: str) -> dict[str
     }
 
 
-def build_queries(title: str, structured: dict | None, idea_text: str) -> dict[str, tuple[str, list[str]]]:
+def build_queries(
+    title: str, structured: dict | None, idea_text: str, profile: NeedProfile | None = None
+) -> dict[str, tuple[str, list[str]]]:
+    """One query per dimension; with a need profile each also names the strongest needs.
+
+    A short idea ("a coffee website") otherwise searches mostly for its topic word; the
+    requirement terms ("pre-order pickup loyalty stripe") steer retrieval to what matters.
+    """
     terms = query_terms(title, structured, idea_text)
+    needs = " ".join(profile.query_terms(6)) if profile else ""
     out = {}
     for key, (template, kbs) in {**DIMENSION_QUERIES, **EXTRA_QUERIES}.items():
-        query = " ".join(template.format(**terms).split())[:300]
+        query = " ".join(f"{template.format(**terms)} {needs}".split())[:300]
         out[key] = (query, kbs)
     return out
 
 
-def number_passages(results: dict[str, list[Passage]], limit: int = MAX_EVIDENCE) -> EvidenceSet:
+def number_passages(
+    results: dict[str, list[Passage]], limit: int = MAX_EVIDENCE, profile: NeedProfile | None = None
+) -> EvidenceSet:
     """Number unique passages E1..En in query order and remember which query found each."""
     evidence = EvidenceSet()
     seen: dict[uuid.UUID, str] = {}
@@ -135,7 +146,9 @@ def number_passages(results: dict[str, list[Passage]], limit: int = MAX_EVIDENCE
                         url=p.url,
                         publisher=p.publisher,
                         published_at=when.isoformat() if when else None,
-                        content=" ".join(p.content.split()),
+                        # only the sentences that serve the requirements, not the whole chunk
+                        content=focused_text(p.content, profile, SNIPPET_CHARS) if profile
+                        else " ".join(p.content.split()),
                     )
                 )
             group = evidence.groups.setdefault(key, [])
@@ -155,12 +168,21 @@ def gather_evidence(
     user_id: uuid.UUID,
     project_id: uuid.UUID,
     per_query: int = PER_QUERY,
+    requirements: list[dict] | None = None,
 ) -> EvidenceSet:
+    """Requirement-driven retrieval: search for the needs, keep only passages that serve them."""
     scope = Scope(user_id=user_id, project_id=project_id)
+    profile = build_profile(title, structured, requirements or [], idea_text)
     results: dict[str, list[Passage]] = {}
-    for key, (query, kbs) in build_queries(title, structured, idea_text).items():
-        results[key] = search(db, query, scope=scope, filters=Filters(kbs=kbs), k=per_query)
-    return number_passages(results)
+    for key, (query, kbs) in build_queries(title, structured, idea_text, profile).items():
+        found = search(db, query, scope=scope, filters=Filters(kbs=kbs), k=per_query * 2)
+        # a passage that only shares the topic word ("coffee") is not evidence for this project
+        # a page crawled for the project (KB-C) must also be about the project itself
+        results[key] = [
+            p for p in found
+            if is_relevant(p.content, profile) and (p.kb != "C" or is_specific(p.content, profile))
+        ][:per_query]
+    return number_passages(results, profile=profile)
 
 
 def format_block(items: list[EvidenceItem], max_chars: int = SNIPPET_CHARS) -> str:

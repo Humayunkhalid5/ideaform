@@ -322,11 +322,21 @@ class SupportProgram(BaseModel):
     reference_ids: RefList = Field(default_factory=list)
 
 
+class CaseStudy(BaseModel):
+    """A real startup that did something similar, named in a source (``reference_ids``)."""
+
+    name: str
+    what_they_did: str = ""
+    lesson: str = ""  # what this founder should copy or avoid
+    reference_ids: RefList = Field(default_factory=list)
+
+
 class LaunchPlanResult(BaseModel):
     summary: str = ""
     location: str = ""
     stages: list[LaunchStage] = Field(default_factory=list)
     support_programs: list[SupportProgram] = Field(default_factory=list)
+    case_studies: list[CaseStudy] = Field(default_factory=list)
     legal_and_registration: TextList = Field(default_factory=list)
     licences_and_compliance: TextList = Field(default_factory=list)
     funding_path: TextList = Field(default_factory=list)

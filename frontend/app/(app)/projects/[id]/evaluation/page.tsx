@@ -536,6 +536,12 @@ function EvaluationView() {
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [section, setSection] = useState<Section>("risks");
+
+  function openSection(next: Section) {
+    setSection(next);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("evaluation-sections")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }
   const [guided, setGuided] = useState(false);
 
   const load = useCallback(async () => {
@@ -725,6 +731,67 @@ function EvaluationView() {
         </Card>
       </div>
 
+      {/* what matters most, without opening a tab */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="t-sub flex items-center gap-1.5 text-ink">
+              <Sparkles className="size-4 text-primary" /> Improvement plan
+            </h3>
+            <button type="button" onClick={() => openSection("improve")}
+              className="text-[12.5px] font-medium text-primary hover:underline">
+              Review and apply
+            </button>
+          </div>
+          {evaluation.improvements.length === 0 ? (
+            <p className="text-[12.5px] text-muted">No changes suggested for this version.</p>
+          ) : (
+            <ol className="flex flex-col gap-2">
+              {evaluation.improvements.slice(0, 3).map((item, i) => (
+                <li key={item.id} className="grid grid-cols-[1.5rem_1fr] gap-2 text-[13px] leading-snug">
+                  <span className="font-mono text-[11.5px] text-muted">0{i + 1}</span>
+                  <span className="text-ink">
+                    {item.title}
+                    {item.dimension_label && <span className="text-muted"> · {item.dimension_label}</span>}
+                  </span>
+                </li>
+              ))}
+              {evaluation.improvements.length > 3 && (
+                <li className="pl-8 text-[12px] text-muted">and {evaluation.improvements.length - 3} more in the plan</li>
+              )}
+            </ol>
+          )}
+        </Card>
+        <Card className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="t-sub flex items-center gap-1.5 text-ink">
+              <AlertTriangle className="size-4 text-warning" /> Biggest risks
+            </h3>
+            <button type="button" onClick={() => openSection("risks")}
+              className="text-[12.5px] font-medium text-primary hover:underline">
+              All risks
+            </button>
+          </div>
+          {evaluation.risks.length === 0 ? (
+            <p className="text-[12.5px] text-muted">No risks recorded.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {[...evaluation.risks]
+                .sort((a, b) => ({ high: 0, medium: 1, low: 2 }[a.severity] ?? 3) - ({ high: 0, medium: 1, low: 2 }[b.severity] ?? 3))
+                .slice(0, 3)
+                .map((risk) => (
+                  <li key={risk.id} className="flex items-start gap-2 text-[13px] leading-snug">
+                    <Badge tone={risk.severity === "high" ? "danger" : risk.severity === "medium" ? "warning" : "neutral"}>
+                      {risk.severity}
+                    </Badge>
+                    <span className="text-ink">{risk.title}</span>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
       {evaluation.notices.length > 0 && (
         <details className="rounded-xl border border-line bg-surface px-4 py-3 text-[12.5px]">
           <summary className="cursor-pointer font-medium text-ink">
@@ -745,7 +812,7 @@ function EvaluationView() {
       </div>
 
       <div className="flex flex-col gap-4">
-        <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line" role="tablist">
+        <div id="evaluation-sections" className="no-scrollbar flex scroll-mt-20 gap-1 overflow-x-auto border-b border-line" role="tablist">
           {SECTIONS.map((s) => (
             <button
               key={s.key}

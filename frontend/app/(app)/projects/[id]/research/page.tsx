@@ -191,13 +191,31 @@ function SourceCard({
         </div>
       </div>
 
-      {source.preview && (
-        <p className="line-clamp-3 text-[13px] leading-relaxed text-ink/85">
-          <Highlight text={source.preview} terms={terms} />
-        </p>
+      {source.highlights?.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {source.highlights.map((h, i) => (
+            <li key={i} className="rounded-lg border-l-2 border-accent bg-surface-soft px-3 py-2">
+              <p className="text-[13px] leading-relaxed text-ink/90">
+                <Highlight text={h.text} terms={terms} />
+              </p>
+              {h.need && (
+                <p className="mt-1 text-[11.5px] text-muted">
+                  Supports: <span className="text-ink/80">{h.need}</span>
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        source.preview && (
+          <p className="line-clamp-2 text-[12.5px] leading-relaxed text-muted">
+            Nothing in this source matches your requirements. Start: {source.preview}
+          </p>
+        )
       )}
 
       <div className="flex flex-wrap items-center gap-1.5">
+        {source.relevant === false && <Badge tone="warning">Not related to your requirements</Badge>}
         <Badge tone="info">{source.source_type ?? "web"}</Badge>
         <Badge tone="neutral">{source.chunk_count} passages</Badge>
         {source.licence_note && (
@@ -211,7 +229,7 @@ function SourceCard({
           className="ml-auto inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline"
           aria-expanded={open}
         >
-          {open ? "Hide passages" : "Show passages"}
+          {open ? "Hide full text" : "Show full text"}
           <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
         </button>
       </div>
@@ -563,18 +581,39 @@ export default function ResearchPage() {
               }
             />
           ) : (
-            <ul className="flex flex-col gap-3">
-              {visible.map((source) => (
-                <SourceCard
-                  key={source.id}
-                  source={source}
-                  marker={sources.indexOf(source) + 1}
-                  terms={terms}
-                  projectId={id}
-                  onDelete={onDelete}
-                />
-              ))}
-            </ul>
+            <>
+              <ul className="flex flex-col gap-3">
+                {visible.filter((s) => s.relevant !== false).map((source) => (
+                  <SourceCard
+                    key={source.id}
+                    source={source}
+                    marker={sources.indexOf(source) + 1}
+                    terms={terms}
+                    projectId={id}
+                    onDelete={onDelete}
+                  />
+                ))}
+              </ul>
+              {visible.some((s) => s.relevant === false) && (
+                <details className="group rounded-xl border border-line bg-surface px-4 py-3">
+                  <summary className="cursor-pointer text-[13px] font-medium text-muted transition-colors hover:text-ink">
+                    {visible.filter((s) => s.relevant === false).length} source(s) not related to your requirements
+                  </summary>
+                  <ul className="mt-3 flex flex-col gap-3">
+                    {visible.filter((s) => s.relevant === false).map((source) => (
+                      <SourceCard
+                        key={source.id}
+                        source={source}
+                        marker={sources.indexOf(source) + 1}
+                        terms={terms}
+                        projectId={id}
+                        onDelete={onDelete}
+                      />
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </>
           )}
 
           <Card className="flex flex-col gap-3 p-4">

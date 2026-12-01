@@ -180,7 +180,10 @@ def test_business_launch_plan_names_only_programmes_the_search_found(
     # an organisation the search never mentioned, or a made-up citation, is removed
     assert "Imaginary Founders Fund" not in content.split("## Review notes")[0]
     assert "Ghost Accelerator" not in content.split("## Review notes")[0]
-    assert "Removed 2 programme(s)" in content
+    assert "Removed 3 programme(s) or case studies" in content
+    cases = content.split("## Startups that succeeded with a similar idea")[1].split("##")[0]
+    assert "**TutorLink** [R3]" in cases and "https://stories.test/tutorlink" in cases
+    assert "Fake Unicorn Labs" not in cases
     assert "- Apply to the Campus Launchpad Incubator" in content  # found by the search: kept
     assert "- Win a fund grant" in content and "Replaced names the search did not confirm" in content
     assert "- [ ] Book 20 interviews" in content and "## Local sources (web search)" in content

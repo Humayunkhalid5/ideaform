@@ -222,7 +222,15 @@ class Orchestrator:
         steps[step] = record
         flagged = list(state.get("low_confidence", [])) + [step]
         errors = list(state.get("errors", [])) + [f"{STEP_LABELS[step]}: {last_error}"]
-        return None, {**state, "steps": steps, "low_confidence": flagged, "errors": errors}
+        out = {**state, "steps": steps, "low_confidence": flagged, "errors": errors}
+        if "daily token limit" in last_error.lower():
+            # nothing after this can run today: stop instead of failing every later step
+            out["stopped"] = "the AI provider's daily token limit is used up; run the analysis again tomorrow"
+            out["notices"] = list(state.get("notices", [])) + [
+                "Stopped early: the AI provider's daily token limit is used up. Finished steps are kept; "
+                "run the full analysis again after the limit resets to complete the rest."
+            ]
+        return None, out
 
     def skip(self, state: ProjectState, step: str, reason: str) -> ProjectState:
         steps = dict(state.get("steps", {}))

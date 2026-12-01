@@ -158,6 +158,11 @@ class FakeBlueprintProvider(LLMProvider):
                  "reference_ids": ["R2"]},
                 {"name": "Ghost Accelerator", "kind": "accelerator", "reference_ids": ["R9"]},
             ],
+            "case_studies": [
+                {"name": "TutorLink", "what_they_did": "Grew from one campus to 40 universities.",
+                 "lesson": "Win one campus first.", "reference_ids": ["R3"]},
+                {"name": "Fake Unicorn Labs", "what_they_did": "Invented", "reference_ids": ["R1"]},
+            ],
             "legal_and_registration": ["Register a private limited company"],
             "funding_path": ["Bootstrap", "Apply to the Campus Launchpad Incubator",
                              "Win the Imaginary Founders Fund grant"],
@@ -181,6 +186,8 @@ class FakeSearch:
                       snippet="Campus Launchpad Incubator supports edtech startups in Lahore. Apply online."),
             SearchHit(url="https://register.test/company", title="Company registration guide",
                       snippet="Register a private limited company online in five steps."),
+            SearchHit(url="https://stories.test/tutorlink", title="How TutorLink grew",
+                      snippet="TutorLink grew from one campus to 40 universities in five years."),
         ]
 
     def search(self, db, query, *, max_results, category=None):

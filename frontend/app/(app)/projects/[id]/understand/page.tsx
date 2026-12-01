@@ -2,6 +2,10 @@
 
 import {
   AlertTriangle,
+  BookOpenCheck,
+  ExternalLink,
+  Pencil,
+  X,
   Check,
   CheckCheck,
   Loader2,
@@ -20,11 +24,118 @@ import { ClarifyCard } from "@/components/understand/ClarifyCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/field";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { PRIORITY_LABEL, readStructured, REQUIREMENT_GROUPS } from "@/lib/idea";
 import type { Expertise, ProjectDetail, Requirement } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+/** A research suggestion waits for a technical user: not part of the spec until accepted. */
+function isPending(item: Requirement): boolean {
+  return item.source === "research" && !item.confirmed;
+}
+
+function EvidenceLine({ evidence }: { evidence: NonNullable<Requirement["evidence"]>[number] }) {
+  return (
+    <p className="rounded-lg bg-surface-soft px-3 py-2 text-[12px] leading-relaxed text-muted">
+      <span className="text-ink/90">“{evidence.excerpt}”</span>
+      {evidence.url ? (
+        <a
+          href={evidence.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="ml-1.5 inline-flex items-center gap-0.5 text-primary hover:underline"
+        >
+          {evidence.title || "source"} <ExternalLink className="size-3" />
+        </a>
+      ) : evidence.title ? (
+        <span className="ml-1.5">— {evidence.title}</span>
+      ) : null}
+    </p>
+  );
+}
+
+function ResearchSuggestions({
+  items,
+  busyId,
+  onAccept,
+  onEdit,
+  onDismiss,
+}: {
+  items: Requirement[];
+  busyId: string | null;
+  onAccept: (r: Requirement) => void;
+  onEdit: (r: Requirement, text: string) => void;
+  onDismiss: (r: Requirement) => void;
+}) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  return (
+    <Card className="flex flex-col gap-4 border-accent/30">
+      <div className="flex flex-col gap-1">
+        <p className="t-label flex items-center gap-1.5 text-accent">
+          <BookOpenCheck className="size-3.5" /> Suggested from research
+        </p>
+        <h3 className="t-title text-ink">
+          {items.length} requirement{items.length === 1 ? "" : "s"} the evidence says you are missing
+        </h3>
+        <p className="max-w-3xl text-[12.5px] leading-relaxed text-muted">
+          Each one comes from a passage in your research sources. Add it as it is, edit it first, or
+          dismiss it. Nothing here is part of the specification until you add it.
+        </p>
+      </div>
+      <ul className="grid gap-3 lg:grid-cols-2">
+        {items.map((item) => (
+          <li key={item.id} className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3.5">
+            {editing === item.id ? (
+              <Textarea
+                rows={3}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                aria-label="Edit the suggested requirement"
+              />
+            ) : (
+              <p className="text-[13.5px] leading-snug text-ink">{item.description}</p>
+            )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {item.priority && (
+                <Badge tone={item.priority === "must" ? "primary" : "neutral"}>{PRIORITY_LABEL[item.priority]}</Badge>
+              )}
+              <Badge tone="neutral">{item.req_type.replace("_", "-")}</Badge>
+            </div>
+            {item.rationale && <p className="text-[12px] leading-snug text-muted">{item.rationale}</p>}
+            {item.evidence?.[0] && <EvidenceLine evidence={item.evidence[0]} />}
+            <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
+              {editing === item.id ? (
+                <>
+                  <Button size="sm" disabled={busyId === item.id || draft.trim().length < 3}
+                    onClick={() => { onEdit(item, draft); setEditing(null); }}>
+                    <Check className="size-3.5" /> Add edited
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                </>
+              ) : (
+                <>
+                  <Button size="sm" disabled={busyId === item.id} onClick={() => onAccept(item)}>
+                    {busyId === item.id ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                    Add to requirements
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => { setEditing(item.id); setDraft(item.description); }}>
+                    <Pencil className="size-3.5" /> Edit
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={busyId === item.id} onClick={() => onDismiss(item)}>
+                    <X className="size-3.5" /> Dismiss
+                  </Button>
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
 
 export default function UnderstandPage() {
   const params = useParams<{ id: string }>();
@@ -59,6 +170,7 @@ export default function UnderstandPage() {
   }, [load]);
 
   const structured = readStructured(project?.version?.structured_idea);
+  const suggestions = requirements.filter(isPending);
   // non-technical: IdeaForm decided every row, so there is nothing to confirm
   const guided = project?.expertise === "non_technical";
   const autoDone = Boolean(structured?.clarity?.auto_completed);
@@ -68,7 +180,7 @@ export default function UnderstandPage() {
     () =>
       REQUIREMENT_GROUPS.map((group) => ({
         ...group,
-        items: requirements.filter((item) => item.req_type === group.type),
+        items: requirements.filter((item) => item.req_type === group.type && !isPending(item)),
       })),
     [requirements],
   );
@@ -160,6 +272,34 @@ export default function UnderstandPage() {
     }
   }
 
+  async function accept(requirement: Requirement, text?: string) {
+    setSavingId(requirement.id);
+    setError(null);
+    try {
+      const patch = text?.trim()
+        ? { id: requirement.id, confirmed: true, description: text.trim() }
+        : { id: requirement.id, confirmed: true };
+      setRequirements(await api.updateRequirements(id, [patch]));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add that requirement.");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function dismiss(requirement: Requirement) {
+    setSavingId(requirement.id);
+    setError(null);
+    try {
+      await api.deleteRequirement(id, requirement.id);
+      setRequirements((list) => list.filter((item) => item.id !== requirement.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not dismiss that suggestion.");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
   async function saveLocation() {
     const value = place.trim();
     setSavingPlace(true);
@@ -215,99 +355,9 @@ export default function UnderstandPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="flex min-w-0 flex-col gap-4">
-          {requirements.length === 0 ? (
-            <Card className="flex flex-col items-start gap-3">
-              <span className="grid size-10 place-items-center rounded-lg bg-warning-soft text-warning">
-                <AlertTriangle className="size-5" />
-              </span>
-              <div>
-                <h4 className="t-sub text-ink">No requirements yet</h4>
-                <p className="mt-1 max-w-md text-[12.5px] leading-relaxed text-muted">
-                  Extraction has not run for this version, or it returned no requirements. Run it
-                  again to fill this list.
-                </p>
-              </div>
-              <Button size="md" onClick={rerun} disabled={rerunning}>
-                {rerunning ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-                {rerunning ? "Reading your idea…" : "Run extraction"}
-              </Button>
-            </Card>
-          ) : (
-            grouped.map((group) =>
-              group.items.length === 0 ? null : (
-                <div key={group.type} className="flex flex-col gap-2">
-                  <div className="flex items-baseline gap-2 px-1">
-                    <h4 className="t-label text-muted">{group.label}</h4>
-                    <span className="font-mono text-[11px] text-muted/70">{group.items.length}</span>
-                    <span className="text-[11px] text-muted/70">· {group.blurb}</span>
-                  </div>
-                  <ul className="flex flex-col gap-2">
-                    {group.items.map((requirement) => (
-                      <li
-                        key={requirement.id}
-                        className={cn(
-                          "flex items-start gap-3 rounded-xl border p-3.5 transition-colors",
-                          requirement.confirmed
-                            ? "border-success/25 bg-success-soft/40"
-                            : "border-line bg-surface hover:border-primary/25",
-                        )}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => toggle(requirement)}
-                          disabled={guided}
-                          role="checkbox"
-                          aria-checked={requirement.confirmed}
-                          aria-label={requirement.description}
-                          className={cn(
-                            "mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border transition-colors",
-                            requirement.confirmed
-                              ? "border-transparent bg-success text-white"
-                              : "border-line bg-surface text-transparent hover:border-primary/40",
-                          )}
-                        >
-                          {savingId === requirement.id ? (
-                            <Loader2 className="size-3 animate-spin text-muted" />
-                          ) : (
-                            <Check className="size-3.5" />
-                          )}
-                        </button>
-                        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                          <p className="text-[13.5px] leading-snug text-ink">
-                            {requirement.description}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {requirement.priority && (
-                              <Badge tone={requirement.priority === "must" ? "primary" : "neutral"}>
-                                {PRIORITY_LABEL[requirement.priority]}
-                              </Badge>
-                            )}
-                            {requirement.source === "ai_suggestion" ? (
-                              <Badge tone="info">
-                                <Wand2 className="size-3" /> {guided ? "Decided by IdeaForm" : "AI suggestion"}
-                              </Badge>
-                            ) : requirement.source === "user" ? (
-                              <Badge tone="success">
-                                <UserPen className="size-3" /> Yours
-                              </Badge>
-                            ) : (
-                              <Badge tone="neutral">{guided ? "From your words" : "Extracted"}</Badge>
-                            )}
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ),
-            )
-          )}
-        </section>
-
-        <aside className="flex flex-col gap-4">
-          <Card className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-5">
+        <aside aria-label="Specification summary" className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <Card className="order-last flex flex-col gap-2.5">
             <h3 className="flex items-center gap-1.5 t-sub text-ink">
               {guided ? <UserRound className="size-4 text-accent" /> : <Wrench className="size-4 text-accent" />}
               {guided ? "IdeaForm decides the details" : "You review the details"}
@@ -334,7 +384,7 @@ export default function UnderstandPage() {
             )}
           </Card>
 
-          <Card className="flex flex-col gap-2">
+          <Card className="order-last flex flex-col gap-2">
             <h3 className="flex items-center gap-1.5 t-sub text-ink">
               <MapPin className="size-4 text-accent" /> Location
             </h3>
@@ -496,6 +546,115 @@ export default function UnderstandPage() {
             </p>
           </Card>
         </aside>
+
+        {suggestions.length > 0 && (
+          <ResearchSuggestions
+            items={suggestions}
+            busyId={savingId}
+            onAccept={(r) => accept(r)}
+            onEdit={(r, text) => accept(r, text)}
+            onDismiss={(r) => dismiss(r)}
+          />
+        )}
+
+        <section aria-label="Requirements" className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+          {requirements.length === 0 ? (
+            <Card className="flex flex-col items-start gap-3">
+              <span className="grid size-10 place-items-center rounded-lg bg-warning-soft text-warning">
+                <AlertTriangle className="size-5" />
+              </span>
+              <div>
+                <h4 className="t-sub text-ink">No requirements yet</h4>
+                <p className="mt-1 max-w-md text-[12.5px] leading-relaxed text-muted">
+                  Extraction has not run for this version, or it returned no requirements. Run it
+                  again to fill this list.
+                </p>
+              </div>
+              <Button size="md" onClick={rerun} disabled={rerunning}>
+                {rerunning ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                {rerunning ? "Reading your idea…" : "Run extraction"}
+              </Button>
+            </Card>
+          ) : (
+            grouped.map((group) =>
+              group.items.length === 0 ? null : (
+                <div key={group.type} className="flex flex-col gap-2">
+                  <div className="flex items-baseline gap-2 px-1">
+                    <h4 className="t-label text-muted">{group.label}</h4>
+                    <span className="font-mono text-[11px] text-muted/70">{group.items.length}</span>
+                    <span className="text-[11px] text-muted/70">· {group.blurb}</span>
+                  </div>
+                  <ul className="flex flex-col gap-2">
+                    {group.items.map((requirement) => (
+                      <li
+                        key={requirement.id}
+                        className={cn(
+                          "flex items-start gap-3 rounded-xl border p-3.5 transition-colors",
+                          requirement.confirmed
+                            ? "border-success/25 bg-success-soft/40"
+                            : "border-line bg-surface hover:border-primary/25",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggle(requirement)}
+                          disabled={guided}
+                          role="checkbox"
+                          aria-checked={requirement.confirmed}
+                          aria-label={requirement.description}
+                          className={cn(
+                            "mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border transition-colors",
+                            requirement.confirmed
+                              ? "border-transparent bg-success text-white"
+                              : "border-line bg-surface text-transparent hover:border-primary/40",
+                          )}
+                        >
+                          {savingId === requirement.id ? (
+                            <Loader2 className="size-3 animate-spin text-muted" />
+                          ) : (
+                            <Check className="size-3.5" />
+                          )}
+                        </button>
+                        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                          <p className="text-[13.5px] leading-snug text-ink">
+                            {requirement.description}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {requirement.priority && (
+                              <Badge tone={requirement.priority === "must" ? "primary" : "neutral"}>
+                                {PRIORITY_LABEL[requirement.priority]}
+                              </Badge>
+                            )}
+                            {requirement.source === "research" ? (
+                              <Badge tone="accent">
+                                <BookOpenCheck className="size-3" /> From research
+                              </Badge>
+                            ) : requirement.source === "ai_suggestion" ? (
+                              <Badge tone="info">
+                                <Wand2 className="size-3" /> {guided ? "Decided by IdeaForm" : "AI suggestion"}
+                              </Badge>
+                            ) : requirement.source === "user" ? (
+                              <Badge tone="success">
+                                <UserPen className="size-3" /> Yours
+                              </Badge>
+                            ) : (
+                              <Badge tone="neutral">{guided ? "From your words" : "Extracted"}</Badge>
+                            )}
+                          </div>
+                          {requirement.source === "research" && requirement.evidence?.[0] && (
+                            <EvidenceLine evidence={requirement.evidence[0]} />
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ),
+            )
+          )}
+        </section>
+
+
       </div>
 
       <div className="sticky bottom-20 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-e1 lg:bottom-4">

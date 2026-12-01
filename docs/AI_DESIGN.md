@@ -5,7 +5,12 @@
 | Document | AI_DESIGN.md |
 | Version | 1.0 (blueprint freeze) |
 | Covers | NLP, embeddings, RAG retrieval, prompts, evaluation framework, agent specifications, testing |
-| Related docs | SRS.md, architecture.md, database_design.md, implementation_plan.md |
+| Related docs | SRS.md, architecture.md, database_design.md, implementation_plan.md, phase6_guided_rag.md |
+
+> **Phase 6 update.** Non-technical projects get an auto-completed specification and a
+> self-improving analysis; retrieval is requirement-focused; research findings become
+> requirements; business projects get a startup launch plan. Details and code locations:
+> `phase6_guided_rag.md`.
 
 ---
 
@@ -202,6 +207,9 @@ def rrf(rank_lists, k=60):
 3. Prefer recent sources for market questions (date filter or recency boost).
 4. Remove near-duplicate passages from the same source.
 5. Return the passage text plus `source_id`, `url`, `title`, and `published_at` so citations can be attached.
+6. **Requirement-focused (Phase 6).** Queries are built from the requirements; a passage is
+   evidence only when it covers the project's needs beyond the topic word; agents and users
+   see focused excerpts, not whole chunks (`services/knowledge/focus.py`).
 
 ### 4.3 Grounded generation pattern
 Each LLM call that needs evidence receives passages in a numbered block:
@@ -280,6 +288,10 @@ class Evaluation(BaseModel):
 A separate prompt that argues **why the idea might fail**, using the evidence and listing the strongest counter-arguments, hidden assumptions, and a "what would have to be true for this to succeed" list.
 
 ### 5.6 Improvement loop logic
+Phase 6: the improvements form one consolidated end-state plan with the requirement rows each
+change adds; technical users apply it in one round (`apply_all`), non-technical projects
+apply it automatically for up to `auto_improve_rounds` rounds and keep the best version.
+
 1. Evaluation produces `improvements` linked to the weak dimensions.
 2. The user accepts, rejects, or edits each; decisions go to `project_feedback`.
 3. The system builds the next idea version: original text + accepted changes (LLM rewrites the idea while preserving user edits).

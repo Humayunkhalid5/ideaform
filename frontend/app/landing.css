@@ -299,6 +299,24 @@
   opacity: 1;
   transform: translate(-50%, 0);
 }
+/* stage index beside the heading: the stage in front is ink, the rest muted */
+.stages-index {
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--if-muted);
+}
+.stages-index li {
+  transition: color 200ms var(--if-ease);
+}
+.stages-scene[data-active="0"] .stages-index li[data-k="0"],
+.stages-scene[data-active="1"] .stages-index li[data-k="1"],
+.stages-scene[data-active="2"] .stages-index li[data-k="2"],
+.stages-scene[data-active="3"] .stages-index li[data-k="3"],
+.stages-scene[data-active="4"] .stages-index li[data-k="4"] {
+  color: var(--if-ink);
+  font-weight: 600;
+}
 .stages-rail {
   position: relative;
   width: 2px;

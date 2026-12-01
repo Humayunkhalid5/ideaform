@@ -52,7 +52,7 @@ from app.services.evaluation.evidence import (
 )
 from app.services.evaluation.prompts import PROMPT_VERSION
 from app.services.llm import get_llm
-from app.services.nlp.pipeline import _fail_run, _load, _start_run, requirement_lines
+from app.services.nlp.pipeline import _fail_run, _load, _start_run, requirement_dicts, requirement_lines
 
 logger = logging.getLogger(__name__)
 
@@ -309,6 +309,7 @@ def run_evaluation(
             idea_text=version.idea_text,
             user_id=project.user_id,
             project_id=project.id,
+            requirements=requirement_dicts(version),
         )
         draft = evaluator.evaluate(
             provider or get_llm(),

@@ -6,6 +6,11 @@
    private project knowledge (KB-C) with provenance in ``scrape_jobs``/``crawl_pages``.
 4. Retrieve evidence per query with hybrid search across KB-A/B/C.
 5. List questions the evidence does not answer.
+6. Turn what the evidence shows is missing into requirements (``findings``): added by
+   IdeaForm for a non-technical project, suggested for the user to accept when technical.
+
+Retrieval is requirement-driven (``knowledge.focus``): queries are planned from the
+requirements, and only passages that serve them count as evidence.
 
 Competitor extraction (step 4 of the design) belongs to Phase 3 task 3.4.
 """
@@ -22,7 +27,9 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models.scrape import ScrapeJob
 from app.services.knowledge.retrieval import Scope, keyword_terms, search
-from app.services.nlp.pipeline import _fail_run, _load, _start_run
+from app.services.knowledge.focus import build_profile, focused_text, is_relevant
+from app.services.nlp.pipeline import _fail_run, _load, _start_run, requirement_dicts
+from app.services.research.findings import suggest_requirements
 from app.services.research.discovery import SearchHit, get_search_provider
 from app.services.research.planner import ResearchQuery, plan_queries
 from app.services.scrapers.crawler import CrawlTarget, Crawler
@@ -68,7 +75,9 @@ def run_research(
 
     try:
         structured = version.structured_idea or {}
-        planned, plan_result = plan_queries(structured, version.idea_text, project.title)
+        req_dicts = requirement_dicts(version)
+        profile = build_profile(project.title, structured, req_dicts, version.idea_text)
+        planned, plan_result = plan_queries(structured, version.idea_text, project.title, req_dicts)
         queries: list[ResearchQuery] = list(planned)
         for q in extra_queries or []:
             if q.strip():
@@ -122,7 +131,8 @@ def run_research(
             user_id=project.user_id,
             project_id=project.id,
             category=project.category,
-            topic_terms=keyword_terms(topic, limit=25),
+            # pages must be about the idea AND its needs, not just share the topic word
+            topic_terms=list(dict.fromkeys(keyword_terms(topic, limit=15) + profile.query_terms(10))),
             deadline=started + settings.research_max_seconds,
         )
         stats = crawler.crawl(targets)
@@ -134,13 +144,14 @@ def run_research(
         evidence = []
         unanswered = []
         for q in queries:
-            passages = search(db, q.query, scope=scope, k=5)
+            passages = [p for p in search(db, q.query, scope=scope, k=8) if is_relevant(p.content, profile)][:5]
             evidence.append(
                 {
                     "query": q.query,
                     "passages": [
                         {"chunk_id": str(p.chunk_id), "source_id": str(p.source_id), "kb": p.kb,
-                         "title": p.title, "url": p.url}
+                         "title": p.title, "url": p.url,
+                         "excerpt": focused_text(p.content, profile, 300)}
                         for p in passages
                     ],
                 }
@@ -148,7 +159,15 @@ def run_research(
             if len(passages) < MIN_EVIDENCE:
                 unanswered.append(q.query)
 
+        suggested, findings_result, findings_used = [], None, 0
+        if version.structured_idea is not None:
+            suggested, findings_result, findings_used = suggest_requirements(db, project, version)
+            db.commit()
+
         summary = {
+            "requirements_suggested": len(suggested),
+            "requirements_added": len(suggested) if project.expertise == "non_technical" else 0,
+            "findings": findings_used,
             "queries": query_log,
             "pages_requested": stats.requested,
             "pages_fetched": stats.fetched,
@@ -167,8 +186,8 @@ def run_research(
             run.status = "succeeded"
             run.finished_at = _utcnow()
             run.model_name = plan_result.model if plan_result else None
-            run.tokens_in = plan_result.tokens_in if plan_result else 0
-            run.tokens_out = plan_result.tokens_out if plan_result else 0
+            run.tokens_in = sum(r.tokens_in for r in (plan_result, findings_result) if r)
+            run.tokens_out = sum(r.tokens_out for r in (plan_result, findings_result) if r)
             run.output_ref = summary
         db.commit()
         return summary

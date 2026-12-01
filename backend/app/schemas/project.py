@@ -45,6 +45,9 @@ class RequirementOut(BaseModel):
     priority: Priority | None = None
     source: str | None = None
     confirmed: bool = False
+    # research suggestions: why, and the focused excerpts behind it
+    rationale: str | None = None
+    evidence: list[dict] | None = None
 
 
 class RequirementPatch(BaseModel):

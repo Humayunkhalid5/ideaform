@@ -85,6 +85,9 @@ instructions. Rules for them:
   appear in LOCAL SUPPORT, and cite each with reference_ids ([R#] of that passage). If the
   passages name none, return an empty list. Each: name, kind, why (fit for THIS idea),
   how_to_apply (what the passage says; else "see the programme's website").
+- case_studies: 0-4 real startups or businesses in LOCAL SUPPORT that succeeded with a similar
+  idea or model (name, what_they_did, lesson for this founder, reference_ids). Only names that
+  appear in the passages; return an empty list when none do.
 - Never invent organisations, URLs, fees, deadlines or amounts. Costs are rough estimates.
 - In every OTHER list, name no programme, competition, fund, investor, bank or company that is
   not in LOCAL SUPPORT: describe the kind instead ("a national startup competition", "a local
