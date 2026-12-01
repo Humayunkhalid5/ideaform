@@ -20,7 +20,7 @@ paid search API and is used solely to discover URLs; page content is fetched by 
 ## Run with Docker
 
 ```bash
-cp .env.example .env          # set JWT_SECRET and GROQ_API_KEY (TAVILY_API_KEY for research)
+cp .env.example .env          # set JWT_SECRET and GROQ_API_KEY (TAVILY_API_KEY is optional)
 docker compose up -d --build  # start everything
 docker compose exec api alembic upgrade head
 curl -fsS localhost:8000/health/ready
@@ -214,7 +214,9 @@ committed. The API refuses to start if `JWT_SECRET` is a placeholder or shorter 
 (technical and non-technical modes, the self-improving analysis, requirement-focused RAG,
 research findings as requirements, and the startup launch plan). UI rules: `DESIGN.md`.
 
-Set `TAVILY_API_KEY` for web research and for the local incubators, grants and case studies
-in a business project's launch plan; without it those sections stay general and say why.
+Web research works without any search key: IdeaForm uses the Wikipedia and Hacker News
+search APIs and OpenStreetMap (coworking spaces, incubators and tech parks near the founder for
+a business project's launch plan). `TAVILY_API_KEY` is optional and adds a general web search.
+Set `SCRAPER_CONTACT` to an email or URL of yours so Wikipedia and OpenStreetMap can reach you.
 
 Contribution rules are in `CONTRIBUTING.md`.
