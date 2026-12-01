@@ -115,8 +115,8 @@ EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 RERANKER_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
 
 # Live discovery - the only paid external API
-SEARCH_PROVIDER=tavily
-TAVILY_API_KEY=...
+SEARCH_PROVIDER=tavily        # without a key: keyless open web (Wikipedia, HN, OpenStreetMap)
+TAVILY_API_KEY=...            # optional
 TAVILY_MAX_RESULTS=10
 TAVILY_RESULTS_PER_RUN=40
 TAVILY_SEARCH_DEPTH=basic       # basic (1 credit) | advanced (2 credits)

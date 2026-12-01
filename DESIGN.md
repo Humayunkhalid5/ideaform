@@ -146,6 +146,14 @@ cursor; it never sits as a strong gradient directly behind tables or paragraphs 
   `requirement.evidence`) with the requirement they support and a link to the source; the
   full document is behind "Show full text". Sources unrelated to the requirements are
   collapsed at the end.
+- **Results appear as they land.** Pages use `useWhenAnalysisFinishes(reload)` so each section
+  (research sources, evaluation, schema, architecture, launch plan) shows up while the run
+  works, not only at the end. Never add a manual "refresh" button for this.
+- **Technical-only tools stay technical.** Gap suggestions ("Suggested next requirements"),
+  inline add/edit/remove of requirements and the plan advisor render only when
+  `expertise === "technical"`; the non-technical view shows IdeaForm's decisions instead.
+- **Real places, cited.** Organisations and places in the launch plan come from cited sources
+  or OpenStreetMap, shown with a link; the UI never presents a name the system invented.
 
 ## 6. Motion (one language on every page)
 

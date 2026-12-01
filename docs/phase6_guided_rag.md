@@ -83,9 +83,21 @@ checklist.
 
 * **Location** comes from the new-project form, the Understanding tab, or NLP, and is only
   kept when the founder actually wrote it (`pipeline.adopt_location`).
-* **Sources.** A live web search for the place (Tavily, `TAVILY_API_KEY`) plus focused
-  passages from the knowledge bases (`blueprint.agent.knowledge_support`). IdeaForm does
-  not scrape Google: it uses a search API and the polite crawler (robots.txt, rate limits).
+* **Sources.** A web search for the place (keyless open web, or Tavily when a key is set;
+  section 13) plus focused passages from the knowledge bases
+  (`blueprint.agent.knowledge_support`). IdeaForm does not scrape Google or Reddit: it uses
+  official search APIs and the polite crawler (robots.txt, rate limits).
+* **Places near the founder.** Coworking spaces, shared offices, incubators and technology
+  parks mapped in OpenStreetMap (`research.openweb.local_places`) are listed in their own
+  table ("Places to work from in ...") with address, website and map link, and are given to
+  the model as cited sources, so it may name them in the programmes. The model never writes
+  that list.
+* **Start cheaply and fund it.** `premises` lists low-cost ways to get a place to work or
+  sell from that fit the business (home, coworking day pass, shared kitchen, kiosk, chair
+  rental), cheapest first; `funding_path` runs from pre-seed (savings, grants, competitions,
+  incubator stipends) to seed (angels, seed funds), with bank loans and microfinance for
+  shops, restaurants and other non-software businesses.
+* **Location** in the plan is always the project's own, never one the model chose.
 * **No invented organisations.** A programme or case study must be cited and its name must
   appear in that source (`render.review_launch_plan`); other programme-like names the
   sources do not mention are replaced with a general phrase, and a review note lists them.
@@ -99,7 +111,8 @@ checklist.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `TAVILY_API_KEY` | empty | Web search for research and local launch-plan programmes |
+| `TAVILY_API_KEY` | empty | Optional paid search; without it discovery is keyless (section 13) |
+| `SCRAPER_CONTACT` | empty | Email or URL added to the crawler and open-data User-Agent (Wikipedia asks for one) |
 | `AUTO_IMPROVE_ROUNDS` | 2 | Self-improvement rounds per non-technical analysis |
 | `AUTO_IMPROVE_TARGET_SCORE` | 80 | Stop when the overall score reaches this |
 | `AUTO_IMPROVE_MIN_GAIN` | 2 | Stop when a round gains less |
@@ -171,3 +184,46 @@ Editing the specification updates everything built on it, with no button to pres
   `ingest.py` load the team's `rag/` guides and profiles of the 10 sample datasets (local,
   no network). `collect.py` adds the large web corpus (Wikipedia, World Bank, arXiv, …) and
   needs `SCRAPER_CONTACT`; the more is loaded, the more the panel and the agents can cite.
+
+## 13. Keyless discovery, live updates and request safety
+
+**Open-web discovery** (`services/research/openweb.py`). Without `TAVILY_API_KEY` (or with
+`SEARCH_PROVIDER=openweb`) research finds pages through official, keyless APIs; Tavily, when
+configured, falls back to the same provider before the curated seed URLs:
+
+* Wikipedia search (MediaWiki API) with the articles' lead sections, and Hacker News (Algolia
+  API) for founders' write-ups and the articles builders discuss. A hit must share the
+  project's subject or two of its key terms (`openweb.on_topic`); the planner's own words
+  ("market size demand growth") do not count. The crawler then reads the pages, and the
+  authenticity filter (section 12) decides what reaches the user.
+* OpenStreetMap for places: Photon geocoding (Nominatim as fallback), then one Overpass query
+  for coworking spaces, shared offices, incubators and tech parks in the place's bounding
+  box, trying the public mirrors in turn within 80 s.
+* Every answer is cached in `search_cache` for `TAVILY_CACHE_TTL_HOURS` (provider `openweb` or
+  `osm`). Reddit and Google are not used: their terms forbid automated access without an
+  agreement.
+
+**Shared datasets.** `scripts/seed_kb/tech_saas_subset.py` (Y Combinator directory and the
+sample startup/SaaS datasets, 760 documents) and `scripts/seed_kb/yelp_subset.py` (Yelp Open
+Dataset, needs the local tar) build KB-A documents; `collect.py` adds Wikipedia, arXiv, HN,
+GitHub, docs, World Bank and GLEIF. Load them with `ingest.py`. Gap suggestions and the plan
+advisor (from `main`) are shown to technical users only; a non-technical specification is
+complete without them.
+
+**Results appear as they land.** `AnalysisState.progress_at` is the newest evaluation,
+blueprint section or research source of the version. While a run works the project layout
+polls every 5 s and `useWhenAnalysisFinishes` reloads an open page whenever `progress_at`
+moves (at most every 15 s), so the schema, architecture and other sections show up side by
+side with the work. Requirement edits are applied after 8 s without further edits.
+
+**Request safety** (`services/scrapers/netguard.py`). The crawler, robots.txt requests and
+every redirect hop only reach public http(s) addresses on standard ports: no credentials in
+URLs, no host that is or resolves to a loopback, private, link-local or reserved address
+(SSRF). The API sets `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, a strict CSP
+(docs excepted) and `Cache-Control: no-store` on private data, gzips large JSON, and limits
+knowledge search, insights and uploads to 60 requests per minute per client. The web app
+sends the same framing, sniffing and referrer headers (`next.config.ts`).
+
+Tests: `tests/test_openweb.py` (discovery mix, topic filter, cache, outage fallback, places,
+SSRF, redirect to an internal address, headers), `tests/test_blueprint_api.py` (places table
+and citations), `tests/test_orchestration.py` (`progress_at`).
