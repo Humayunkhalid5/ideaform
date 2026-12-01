@@ -2,6 +2,8 @@
 
 import {
   AlertTriangle,
+  ArrowRight,
+  RotateCw,
   BookOpenCheck,
   ExternalLink,
   Pencil,
@@ -19,6 +21,7 @@ import {
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useProject, useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { ClarifyCard } from "@/components/understand/ClarifyCard";
 import { Badge } from "@/components/ui/badge";
@@ -141,6 +144,7 @@ export default function UnderstandPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
   const router = useRouter();
+  const ctx = useProject();
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [requirements, setRequirements] = useState<Requirement[]>([]);
@@ -168,6 +172,7 @@ export default function UnderstandPage() {
   useEffect(() => {
     void load();
   }, [load]);
+  useWhenAnalysisFinishes(load);  // the page fills in by itself when the analysis ends
 
   const structured = readStructured(project?.version?.structured_idea);
   const suggestions = requirements.filter(isPending);
@@ -670,38 +675,35 @@ export default function UnderstandPage() {
             </p>
             <p className="text-[11px] text-muted">
               {guided
-                ? "Rebuilding writes the specification again from your own words."
-                : "Regenerating keeps confirmed and edited requirements; re-running replaces everything."}
+                ? "IdeaForm keeps the specification up to date by itself as the analysis runs."
+                : "Edit or confirm what you need, then continue: the analysis runs every remaining step."}
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="secondary"
-          onClick={regenerate}
-          disabled={busy || requirements.length === 0}
-          size="md"
-          className={cn(guided && "hidden")}
-        >
-          {regenerating ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Wand2 className="size-4" />
-          )}
-          {regenerating ? "Regenerating…" : "Regenerate requirements"}
-        </Button>
-        <Button onClick={rerun} disabled={busy} size="md">
-          {rerunning ? (
-            <>
-              <Loader2 className="size-4 animate-spin" /> Reading your idea…
-            </>
-          ) : (
-            <>
-              <Sparkles className="size-4" /> {guided ? "Rebuild specification" : "Re-run extraction"}
-            </>
-          )}
-        </Button>
-        </div>
+        {/* non-technical: nothing to press. Technical: requirement tools plus ONE action for the rest */}
+        {!guided && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" onClick={rerun} disabled={busy} size="md">
+              {rerunning ? <Loader2 className="size-4 animate-spin" /> : <RotateCw className="size-4" />}
+              {rerunning ? "Reading your idea…" : "Re-read my idea"}
+            </Button>
+            <Button variant="secondary" onClick={regenerate} disabled={busy || requirements.length === 0} size="md">
+              {regenerating ? <Loader2 className="size-4 animate-spin" /> : <Wand2 className="size-4" />}
+              {regenerating ? "Regenerating…" : "Regenerate requirements"}
+            </Button>
+            <Button
+              size="md"
+              disabled={busy || ctx.working || requirements.length === 0}
+              onClick={async () => {
+                const run = await ctx.runAnalysis(!project.analysis?.complete);
+                if (run) router.push(`/projects/${id}/run?run=${run}`);
+              }}
+            >
+              {ctx.working ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}
+              {ctx.working ? "Analysis running" : project.analysis?.complete ? "Update the analysis" : "Continue the analysis"}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -23,6 +23,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { MarkdownDoc } from "@/components/blueprint/MarkdownDoc";
+import { useProject, useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import { Disclaimer } from "@/components/evaluation/parts";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
@@ -50,6 +51,7 @@ const GENERATION_ORDER: ArtifactType[] = [
 const LABEL = Object.fromEntries(SECTIONS.map((s) => [s.type, s.label])) as Record<ArtifactType, string>;
 
 function BlueprintView() {
+  const ctx = useProject();
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
   const router = useRouter();
@@ -84,6 +86,7 @@ function BlueprintView() {
       if (poll.current) clearInterval(poll.current);
     };
   }, [load]);
+  useWhenAnalysisFinishes(load);  // the page fills in by itself when the analysis ends
 
   const byType = useMemo(
     () => Object.fromEntries((blueprint?.artifacts ?? []).map((a) => [a.artifact_type, a])) as Partial<Record<ArtifactType, Artifact>>,
@@ -186,24 +189,17 @@ function BlueprintView() {
         <div className="flex items-baseline gap-2.5">
           <h2 className="t-title text-ink">Blueprint</h2>
           <span className="font-mono text-[12px] text-muted">
-            v{blueprint.version_no} · {done}/6 sections
+            v{blueprint.version_no} · {done}/{order.length} sections
           </span>
         </div>
-        {done > 0 && (
-          <Button variant="secondary" size="sm" onClick={generateAll} disabled={busy}>
-            {generating ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCw className="size-3.5" />}
-            {generating ? "Generating…" : "Regenerate all"}
-          </Button>
-        )}
+        {/* no "generate all" button: the header's single analysis action builds what is missing */}
       </div>
 
       <Disclaimer text="Generated blueprints are starting points for a team to review, not finished designs. Durations and efforts are estimates." />
-      {!blueprint.has_evaluation && (
-        <p className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-soft px-3 py-2 text-[12.5px] text-muted">
-          This version has not been evaluated, so the blueprint will not use scores or risks.
-          <Link href={`/projects/${id}/evaluation`} className="inline-flex items-center gap-1 font-medium text-primary">
-            Evaluate first <ArrowRight className="size-3.5" />
-          </Link>
+      {!blueprint.has_evaluation && done > 0 && !ctx.guided && (
+        <p className="rounded-lg border border-line bg-surface-soft px-3 py-2 text-[12.5px] text-muted">
+          This version has not been evaluated, so the blueprint does not use scores or risks. The
+          header's analysis action evaluates it and updates the blueprint.
         </p>
       )}
       {error && <ErrorNotice message={error} onRetry={load} />}
@@ -240,12 +236,23 @@ function BlueprintView() {
 
       {done === 0 && !generating ? (
         <EmptyState
-          title="No blueprint yet"
-          body="Turn this version into a PRD, UI/UX concepts, an architecture with diagrams, a database schema, an API specification and a roadmap. Any section can be regenerated or edited later."
+          title={ctx.working ? "IdeaForm is building the blueprint" : "No blueprint yet"}
+          body={
+            ctx.guided || ctx.working
+              ? "The PRD, UI/UX concepts, architecture, database schema, API specification and roadmap are built after the evaluation. This page fills in by itself."
+              : "The analysis turns this version into a PRD, UI/UX concepts, an architecture with diagrams, a database schema, an API specification and a roadmap. Any section can be regenerated or edited later."
+          }
           action={
-            <Button onClick={generateAll} disabled={busy}>
-              <Sparkles className="size-4" /> Generate blueprint
-            </Button>
+            !ctx.guided && !ctx.working ? (
+              <Button
+                onClick={async () => {
+                  const run = await ctx.runAnalysis(true);
+                  if (run) router.push(`/projects/${id}/run?run=${run}`);
+                }}
+              >
+                <Sparkles className="size-4" /> Run the analysis
+              </Button>
+            ) : undefined
           }
         />
       ) : done > 0 ? (
@@ -291,11 +298,15 @@ function BlueprintView() {
           <Card className="flex min-w-0 flex-col gap-4 p-0">
             {!latest ? (
               <div className="flex flex-col items-start gap-3 p-6">
-                <p className="t-sub text-ink">{LABEL[selected]} has not been generated.</p>
-                <Button size="sm" onClick={() => regenerate(selected)} disabled={busy}>
-                  {regenerating === selected ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-                  Generate this section
-                </Button>
+                <p className="t-sub text-ink">{LABEL[selected]} has not been generated yet.</p>
+                {ctx.guided ? (
+                  <p className="text-[12.5px] text-muted">IdeaForm adds it by itself when the analysis reaches it.</p>
+                ) : (
+                  <Button size="sm" onClick={() => regenerate(selected)} disabled={busy}>
+                    {regenerating === selected ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+                    Generate this section
+                  </Button>
+                )}
               </div>
             ) : (
               <>
@@ -325,28 +336,32 @@ function BlueprintView() {
                       {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                       {copied ? "Copied" : "Copy"}
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={!isLatest || busy || editing}
-                      onClick={() => {
-                        setDraft(viewing?.content ?? "");
-                        setEditing(true);
-                        setShowRegen(false);
-                      }}
-                    >
-                      <PencilLine className="size-3.5" /> Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy || editing}
-                      onClick={() => setShowRegen((v) => !v)}
-                      aria-expanded={showRegen}
-                    >
-                      {regenerating === selected ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCw className="size-3.5" />}
-                      Regenerate
-                    </Button>
+                    {!ctx.guided && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!isLatest || busy || editing}
+                          onClick={() => {
+                            setDraft(viewing?.content ?? "");
+                            setEditing(true);
+                            setShowRegen(false);
+                          }}
+                        >
+                          <PencilLine className="size-3.5" /> Edit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy || editing}
+                          onClick={() => setShowRegen((v) => !v)}
+                          aria-expanded={showRegen}
+                        >
+                          {regenerating === selected ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCw className="size-3.5" />}
+                          Regenerate with instructions
+                        </Button>
+                      </>
+                    )}
                   </div>
 
                   <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted">

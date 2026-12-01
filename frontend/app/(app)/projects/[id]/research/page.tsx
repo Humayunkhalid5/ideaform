@@ -15,9 +15,10 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { useProject, useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
@@ -283,6 +284,8 @@ export default function ResearchPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
   const fileInput = useRef<HTMLInputElement>(null);
+  const ctx = useProject();
+  const router = useRouter();
 
   const [sources, setSources] = useState<Source[] | null>(null);
   const [lastRun, setLastRun] = useState<RunWithOutput | null>(null);
@@ -326,6 +329,7 @@ export default function ResearchPage() {
   useEffect(() => {
     void load();
   }, [load]);
+  useWhenAnalysisFinishes(load);  // the page fills in by itself when the analysis ends
 
   const inFlight = lastRun?.status === "running" || lastRun?.status === "queued";
 
@@ -459,13 +463,12 @@ export default function ResearchPage() {
             {uploading ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" />}
             Upload document
           </Button>
-          <Button variant="secondary" onClick={() => setShowAdd((v) => !v)}>
-            <Link2 className="size-4" /> Add source
-          </Button>
-          <Button onClick={runResearch} disabled={busy}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-            {busy ? "Researching…" : sources.length ? "Run research again" : "Run research"}
-          </Button>
+          {/* research runs as part of the analysis; a technical user can steer it with own sources */}
+          {!ctx.guided && (
+            <Button variant="secondary" onClick={() => setShowAdd((v) => !v)}>
+              <Link2 className="size-4" /> Add source
+            </Button>
+          )}
         </div>
       </div>
 
@@ -569,13 +572,19 @@ export default function ResearchPage() {
               body={
                 sources.length
                   ? "Pick another filter to see the other sources."
-                  : "Run research to find competitors, market data and similar products, or upload your own documents."
+                  : ctx.guided || ctx.working
+                    ? "IdeaForm researches competitors, market data and similar products as part of the analysis. You can also upload your own documents."
+                    : "The analysis finds competitors, market data and similar products. You can also upload your own documents."
               }
               action={
-                !sources.length ? (
-                  <Button onClick={runResearch} disabled={busy}>
-                    {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-                    Run research
+                !sources.length && !ctx.guided && !ctx.working ? (
+                  <Button
+                    onClick={async () => {
+                      const run = await ctx.runAnalysis(true);
+                      if (run) router.push(`/projects/${id}/run?run=${run}`);
+                    }}
+                  >
+                    <Sparkles className="size-4" /> Run the analysis
                   </Button>
                 ) : undefined
               }

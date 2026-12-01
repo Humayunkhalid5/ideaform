@@ -227,10 +227,11 @@ export const api = {
     }),
   editArtifact: (artifactId: string, content: string) =>
     request<Artifact>(`/artifacts/${artifactId}`, { method: "PATCH", body: JSON.stringify({ content }) }),
-  analyse: (id: string, depth?: string) =>
+  /** the whole pipeline; ``resume`` finishes only what is missing for the current version */
+  analyse: (id: string, depth?: string, resume = false) =>
     request<{ run_id: string; status: string; depth: string }>(`/projects/${id}/analyse`, {
       method: "POST",
-      body: JSON.stringify(depth ? { depth } : {}),
+      body: JSON.stringify({ ...(depth ? { depth } : {}), ...(resume ? { resume: true } : {}) }),
     }),
   trackedRun: (runId: string) => request<TrackedRun>(`/runs/${runId}`),
   reports: (id: string, versionNo?: number) =>

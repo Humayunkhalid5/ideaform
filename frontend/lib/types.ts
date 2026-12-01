@@ -94,6 +94,20 @@ export interface VersionDetail extends ProjectVersion {
 export interface ProjectDetail extends Project {
   version: ProjectVersion | null;
   requirements: Requirement[];
+  /** where the automatic pipeline stands for the current version */
+  analysis: AnalysisState;
+}
+
+export interface AnalysisState {
+  evaluated: boolean;
+  blueprint_missing: string[];
+  complete: boolean;
+  active_run_id: string | null;
+  last_run_id: string | null;
+  last_run_status: string | null;
+  /** why the last run stopped early (e.g. the AI provider's daily limit), if it did */
+  last_run_stopped: string | null;
+  last_run_finished_at: string | null;
 }
 
 export interface User {

@@ -114,3 +114,23 @@ checklist.
 `tests/test_blueprint_api.py` (launch plan: only searched programmes and case studies,
 business-only, no location), `tests/test_evaluation_api.py` (`apply_all`),
 `tests/test_evaluation_unit.py` (413 recovery).
+
+## 10. The system runs the phases, not the user
+
+Nobody presses a button per phase (research, evaluate, generate schema, …).
+
+* **Non-technical:** no phase buttons anywhere. When a project is opened and something is
+  missing for the current version (an unfinished or stopped analysis, missing blueprint
+  sections), the project layout resumes the analysis by itself (`POST /analyse` with
+  `resume: true`) and the header shows what IdeaForm is doing. After a run stopped early
+  (e.g. the AI's daily limit) it waits 3 hours before trying again. Documents are read-only;
+  the improvement plan is applied automatically.
+* **Technical:** one action in the header instead of a button per phase: "Run / Finish the
+  analysis" (resume: only what is missing) or "Update the analysis" (all again, after their
+  changes). They keep their editing tools: edit or confirm requirements, accept research
+  suggestions, choose the improvement plan, regenerate one section with instructions.
+* **Resume** (`orchestrator/graph.py`): research is reused when sources exist, the evaluation
+  and its improvement when the version is evaluated, and only missing blueprint sections are
+  generated. `GET /projects/{id}` returns `analysis` (evaluated, blueprint_missing, complete,
+  active and last run) for the UI.
+* Pages refresh by themselves when a running analysis ends (`useWhenAnalysisFinishes`).

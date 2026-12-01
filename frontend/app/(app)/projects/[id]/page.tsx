@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageSkeleton } from "@/components/ui/skeleton";
+import { useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import { api } from "@/lib/api";
 import { DISCLAIMER } from "@/lib/constants";
 import { HELP_LEVEL_LABEL, readStructured, REQUIREMENT_GROUPS } from "@/lib/idea";
@@ -50,6 +51,7 @@ export default function ProjectOverviewPage() {
   useEffect(() => {
     load();
   }, [load]);
+  useWhenAnalysisFinishes(load);  // the page fills in by itself when the analysis ends
 
   if (!project) {
     return error ? <ErrorNotice message={error} onRetry={load} /> : <PageSkeleton cards={3} />;

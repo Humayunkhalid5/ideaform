@@ -40,14 +40,16 @@ STALE_AFTER = timedelta(hours=2)  # an "active" analysis older than this is trea
 
 class AnalyseRequest(BaseModel):
     depth: HelpLevel | None = None
+    # finish an earlier analysis: only what is missing for the current version runs
+    resume: bool = False
 
 
-def _run_in_background(project_id: str, run_id: str, depth: str | None) -> None:
+def _run_in_background(project_id: str, run_id: str, depth: str | None, resume: bool = False) -> None:
     from app.services.orchestrator.graph import run_analysis
 
     db = SessionLocal()
     try:
-        run_analysis(db, uuid.UUID(project_id), uuid.UUID(run_id), depth=depth)
+        run_analysis(db, uuid.UUID(project_id), uuid.UUID(run_id), depth=depth, resume=resume)
     except Exception:  # noqa: BLE001 - the run row records the failure
         logger.exception("background analysis failed for %s", project_id)
     finally:
@@ -78,8 +80,9 @@ def analyse_project(
         active.status, active.error_message = "failed", "abandoned (no progress for 2 hours)"
 
     depth = (payload.depth if payload else None) or project.help_level or "everything"
+    resume = bool(payload and payload.resume)
     run = AgentRun(project_id=project.id, version_id=version.id, agent_name="analysis", status="queued",
-                   input_ref={"version_id": str(version.id), "depth": depth})
+                   input_ref={"version_id": str(version.id), "depth": depth, "resume": resume})
     db.add(run)
     project.status = "analysing"
     db.commit()
@@ -88,12 +91,12 @@ def analyse_project(
         try:
             from app.worker import tasks
 
-            tasks.analyse_project.delay(str(project.id), str(run.id), depth)
-            return {"run_id": str(run.id), "status": "queued", "depth": depth}
+            tasks.analyse_project.delay(str(project.id), str(run.id), depth, resume)
+            return {"run_id": str(run.id), "status": "queued", "depth": depth, "resume": resume}
         except Exception:  # broker unavailable: fall back to a background task here
             logger.warning("celery unavailable, running the analysis in-process for %s", project.id)
-    background.add_task(_run_in_background, str(project.id), str(run.id), depth)
-    return {"run_id": str(run.id), "status": "queued", "depth": depth}
+    background.add_task(_run_in_background, str(project.id), str(run.id), depth, resume)
+    return {"run_id": str(run.id), "status": "queued", "depth": depth, "resume": resume}
 
 
 # ------------------------------------------------------------------ documents (reports)
