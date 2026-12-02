@@ -5,7 +5,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
-  Info,
   Lock,
   Sparkles,
   Users,
@@ -61,6 +60,8 @@ export default function ProjectOverviewPage() {
   const confirmed = project.requirements.filter((item) => item.confirmed).length;
   const total = project.requirements.length;
   const percentage = total === 0 ? 0 : Math.round((confirmed / total) * 100);
+  const guided = project.expertise === "non_technical";
+  const gaps = structured?.missing_information ?? [];
 
   if (!structured) {
     return (
@@ -86,7 +87,7 @@ export default function ProjectOverviewPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {error && <ErrorNotice message={error} onRetry={load} />}
 
       <AtAGlance project={project} />
@@ -180,9 +181,9 @@ export default function ProjectOverviewPage() {
         </Card>
 
         {/* Features */}
-        <Card className="flex flex-col gap-3 lg:col-span-2">
+        <Card className={guided ? "flex flex-col gap-3 lg:col-span-3" : "flex flex-col gap-3 lg:col-span-2"}>
           <h3 className="t-sub text-ink">Key features</h3>
-          <ol className="grid gap-2 sm:grid-cols-2">
+          <ol className="grid gap-2.5 sm:grid-cols-2">
             {(structured.key_features ?? []).map((feature, index) => (
               <li
                 key={feature}
@@ -200,29 +201,37 @@ export default function ProjectOverviewPage() {
           </ol>
         </Card>
 
-        {/* Missing information */}
-        <Card className="flex flex-col gap-3">
-          <h3 className="flex items-center gap-1.5 t-sub text-ink">
-            <AlertTriangle className="size-4 text-warning" /> Missing information
-          </h3>
-          {(structured.missing_information ?? []).length > 0 ? (
-            <ul className="flex flex-col gap-1.5">
-              {structured.missing_information?.map((item) => (
-                <li
-                  key={item}
-                  className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning-soft/60 px-2.5 py-2 text-[12px] leading-snug text-ink/85"
-                >
-                  <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-warning" />
-                  {item}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="flex items-center gap-2 rounded-lg border border-success/20 bg-success-soft px-2.5 py-2 text-[12px] text-success">
-              <Check className="size-3.5" /> Nothing major was missing.
-            </p>
-          )}
-        </Card>
+        {/* technical users get the full list on its own tab; a non-technical founder never sees gaps */}
+        {!guided && (
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 t-sub text-ink">
+                <AlertTriangle className="size-4 text-warning" /> Missing information
+              </h3>
+              <Link
+                href={`/projects/${id}/missing`}
+                className="flex items-center gap-1 text-[12px] font-medium text-primary hover:underline"
+              >
+                Open <ArrowUpRight className="size-3.5" />
+              </Link>
+            </div>
+            {gaps.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {gaps.slice(0, 4).map((item) => (
+                  <li key={item} className="flex items-start gap-2 text-[12.5px] leading-snug text-ink/90">
+                    <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
+                    {item}
+                  </li>
+                ))}
+                {gaps.length > 4 && <li className="pl-3.5 text-[12px] text-muted">and {gaps.length - 4} more</li>}
+              </ul>
+            ) : (
+              <p className="flex items-center gap-2 text-[12.5px] text-success">
+                <Check className="size-3.5" /> Nothing major was missing.
+              </p>
+            )}
+          </Card>
+        )}
 
         {/* Original text */}
         <Card className="flex flex-col gap-3 lg:col-span-3">
@@ -292,7 +301,7 @@ export default function ProjectOverviewPage() {
           href={`/projects/${id}/understand`}
           className="mt-1 flex w-fit items-center gap-1.5 text-[12.5px] font-medium text-primary hover:underline"
         >
-          Review requirements and gaps <ArrowRight className="size-3.5" />
+          {guided ? "See the full specification" : "Review requirements and gaps"} <ArrowRight className="size-3.5" />
         </Link>
       </div>
     </div>

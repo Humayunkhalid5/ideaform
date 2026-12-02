@@ -27,7 +27,7 @@ a pull request, and keep the branch's commits focused on the task it is named fo
 ## Local setup
 
 ```bash
-cp .env.example .env            # add GROQ_API_KEY (and TAVILY_API_KEY when needed)
+cp .env.example .env            # add GROQ_API_KEY
 docker compose up -d --build
 curl -fsS localhost:8000/health/ready
 ```

@@ -39,6 +39,10 @@ export function MarkdownDoc({ content, className }: { content: string; className
           a({ node: _node, ...props }: ComponentProps<"a"> & { node?: unknown }) {
             return <a {...props} target="_blank" rel="noopener noreferrer" />;
           },
+          // "- [ ] step" task items read as a plain bulleted list: no empty checkbox squares
+          input({ node: _node, ...props }: ComponentProps<"input"> & { node?: unknown }) {
+            return props.type === "checkbox" ? null : <input {...props} />;
+          },
           table({ node: _node, ...props }: ComponentProps<"table"> & { node?: unknown }) {
             return (
               <div className="my-4 overflow-x-auto rounded-lg border border-line">

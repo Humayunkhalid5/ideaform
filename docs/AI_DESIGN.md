@@ -24,12 +24,12 @@
 | Retrieval | Hybrid search: vector + keyword + metadata + reranking | pgvector, PostgreSQL FTS |
 | Reranking | Cross-encoder or LLM-based reranker | `cross-encoder/ms-marco-MiniLM-L-6-v2` (local, or LLM rerank) |
 | Reasoning and generation | Instruct model with retrieved context | Groq `openai/gpt-oss-120b` |
-| Live URL discovery | Search API for candidate sources | Tavily (the only paid API; discovery only) |
+| Live URL discovery | Search API for candidate sources | Own scraper over official open APIs (Wikipedia, Hacker News, GitHub, arXiv; no key, no cost) |
 | Web data acquisition | Self-hosted crawler + scraper + text extractor | httpx, Playwright, trafilatura/readability |
 | Orchestration | Graph-based agent workflow | LangGraph |
 | Output control | Schema-validated JSON | Pydantic |
 
-No model is trained from scratch. All models are pre-trained and must be acknowledged in the report. **No third-party AI API is called at run time:** inference is local, Tavily is used only to discover URLs, and page content comes from our own scraper. Scraping does not "train" the model — it builds the corpus that embeddings index and RAG retrieves from; the model's weights never change at run time.
+No model is trained from scratch. All models are pre-trained and must be acknowledged in the report. **No third-party AI API is called at run time:** inference is local, discovery uses official open APIs (no paid search API), and page content comes from our own scraper. Scraping does not "train" the model — it builds the corpus that embeddings index and RAG retrieves from; the model's weights never change at run time.
 
 ---
 
@@ -121,7 +121,7 @@ Record each source's URL, date, and licence or permission note. Do not copy long
 
 ### 3.6 Web scraping data acquisition
 
-Tavily supplies candidate URLs; our scraper fetches, cleans, and stores the content. Together they build KB-A, KB-B, and each project's KB-C.
+The open-API discovery scraper (`research/sources.py`) supplies candidate URLs; our crawler fetches, cleans, and stores the content. Together they build KB-A, KB-B, and each project's KB-C.
 
 ```mermaid
 flowchart LR
@@ -139,7 +139,7 @@ flowchart LR
 | Stage | Implementation |
 | --- | --- |
 | Query planning | Fast-tier model turns the `StructuredIdea` into 4–8 queries: competitors, alternatives, market size, pricing, regulation, trends |
-| URL discovery | Tavily (`search_depth=basic`, 10 results/query, cached 7 days) for live research; curated seed domains, sitemaps, RSS feeds, and user-supplied URLs for the knowledge bases. Do **not** scrape search-engine result pages (against their terms). If Tavily fails or is out of quota, fall back to cached results, then seeds |
+| URL discovery | Own scraper over official open APIs (Wikipedia, Hacker News, GitHub, optional arXiv; 10 results/query, cached 7 days) for live research; curated seed domains, sitemaps, RSS feeds, and user-supplied URLs for the knowledge bases. Do **not** scrape search-engine result pages (against their terms). If the APIs fail or are busy, fall back to cached results, then seeds |
 | Permission guard | Fetch and cache `robots.txt` per domain, honour `Crawl-delay`, check terms allowlisting, skip auth-walled or paywalled pages |
 | Fetch | Async httpx, per-domain token bucket, 2 s default delay, size and content-type caps, 3 retries with backoff, identifying User-Agent with contact URL |
 | Rendering | Playwright only for JS-rendered pages; disabled per-domain when it is not needed |
@@ -430,8 +430,8 @@ SCHEMA: {json_schema}
 | Chunk size / overlap | 400 / 50 tokens |
 | Local model context window | 8192 tokens |
 | Scrape budget per run | 40 pages, 2 MB per page, 10 min wall clock |
-| Tavily budget per run | 4 queries × 10 results, `search_depth=basic` |
-| Tavily cache TTL | 168 hours, keyed by normalised query |
+| Discovery budget per run | 4-8 queries × 10 results, 40 pages per run |
+| Discovery cache TTL | 168 hours, keyed by normalised query |
 | Per-domain crawl delay | 2 s |
 
 ---
@@ -503,7 +503,7 @@ Record failure cases (wrong category, missed competitors, bad citations, invalid
 | NLP | spaCy [model name] | Entities and noun chunks | MIT / model licence |
 | Orchestration | LangGraph | Agent workflow | MIT |
 | Database | PostgreSQL + pgvector | Storage and vector search | PostgreSQL licence / MIT-style |
-| Search | Tavily | Live URL discovery only | Tavily terms; results cached 7 days |
+| Search | Wikipedia, Hacker News (Algolia), GitHub, arXiv, Wikidata APIs | Live URL discovery only | Each API's terms and rate limit; results cached 7 days |
 | Scraper | httpx, Playwright, trafilatura | Web data acquisition, rendering, text extraction | BSD / Apache-2.0 |
 | Datasets / documents | [list sources and links] | Knowledge bases | [licences] |
 

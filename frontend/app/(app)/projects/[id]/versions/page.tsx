@@ -1,6 +1,6 @@
 "use client";
 
-import { GitCompare, History, Loader2, RotateCcw } from "lucide-react";
+import { GitCompare, Loader2, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type { HistoryVersion, ProjectHistory, TrackedRun } from "@/lib/types";
@@ -200,14 +201,11 @@ export default function VersionsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-baseline gap-2.5">
-        <h2 className="flex items-center gap-2 t-title text-ink">
-          <History className="size-5 text-primary" /> Versions
-        </h2>
-        <span className="font-mono text-[12px] text-muted">
-          {history.versions.length} idea version{history.versions.length === 1 ? "" : "s"}
-        </span>
-      </div>
+      <PageHeader
+        eyebrow="Versions"
+        title="Version history"
+        meta={`${history.versions.length} idea version${history.versions.length === 1 ? "" : "s"}`}
+      />
       {error && <ErrorNotice message={error} onRetry={load} />}
 
       <ol className="relative flex flex-col gap-4 before:absolute before:bottom-4 before:left-[8.5px] before:top-6 before:w-px before:bg-line">

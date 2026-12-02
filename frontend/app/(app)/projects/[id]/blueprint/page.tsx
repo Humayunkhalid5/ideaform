@@ -29,6 +29,7 @@ import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Select, Textarea } from "@/components/ui/field";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -94,7 +95,10 @@ function BlueprintView() {
   );
   // a section shows when it exists or still applies to this project (the launch plan is business-only)
   const applies = (type: ArtifactType) => Boolean(byType[type]) || (blueprint?.missing ?? []).includes(type);
-  const sections = SECTIONS.filter((s) => applies(s.type));
+  // while IdeaForm works (and always for a non-technical founder) only finished sections are
+  // listed: each one appears the moment it is written, with no "not generated" placeholders
+  const onlyMade = ctx.working || ctx.guided;
+  const sections = SECTIONS.filter((s) => (onlyMade ? Boolean(byType[s.type]) : applies(s.type)));
   const order = GENERATION_ORDER.filter(applies);
   const selected = (search.get("section") as ArtifactType | null) ?? sections.find((s) => byType[s.type])?.type ?? "prd";
   const latest = byType[selected];
@@ -184,19 +188,16 @@ function BlueprintView() {
   const busy = generating || regenerating !== null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex items-baseline gap-2.5">
-          <h2 className="t-title text-ink">Blueprint</h2>
-          <span className="font-mono text-[12px] text-muted">
-            v{blueprint.version_no} · {done}/{order.length} sections
-          </span>
-        </div>
-        {/* no "generate all" button: the header's single analysis action builds what is missing */}
-      </div>
+    <div className="flex flex-col gap-6">
+      {/* no "generate all" button: the header's single analysis action builds what is missing */}
+      <PageHeader
+        eyebrow="Blueprint"
+        title="Build plan"
+        meta={`v${blueprint.version_no} · ${done}/${order.length} sections`}
+      />
 
       <Disclaimer text="Generated blueprints are starting points for a team to review, not finished designs. Durations and efforts are estimates." />
-      {!blueprint.has_evaluation && done > 0 && !ctx.guided && (
+      {!blueprint.has_evaluation && done > 0 && !ctx.guided && !ctx.working && (
         <p className="rounded-lg border border-line bg-surface-soft px-3 py-2 text-[12.5px] text-muted">
           This version has not been evaluated, so the blueprint does not use scores or risks. The
           header's analysis action evaluates it and updates the blueprint.
@@ -234,11 +235,15 @@ function BlueprintView() {
         </Card>
       )}
 
-      {done === 0 && !generating ? (
+      {done === 0 && !generating && ctx.working ? (
+        <p className="flex items-center gap-2 text-[13px] text-muted">
+          <Loader2 className="size-4 animate-spin text-primary" /> Sections appear here as soon as each one is written.
+        </p>
+      ) : done === 0 && !generating ? (
         <EmptyState
-          title={ctx.working ? "IdeaForm is building the blueprint" : "No blueprint yet"}
+          title="No blueprint yet"
           body={
-            ctx.guided || ctx.working
+            ctx.guided
               ? "The PRD, UI/UX concepts, architecture, database schema, API specification and roadmap are built after the evaluation. This page fills in by itself."
               : "The analysis turns this version into a PRD, UI/UX concepts, an architecture with diagrams, a database schema, an API specification and a roadmap. Any section can be regenerated or edited later."
           }
@@ -269,8 +274,8 @@ function BlueprintView() {
                   onClick={() => select(section.type)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "group flex min-w-[180px] items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors duration-150 lg:min-w-0",
-                    active ? "border-primary/30 bg-primary-soft" : "border-transparent hover:bg-surface-soft",
+                    "group flex min-w-[180px] items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left lg:min-w-0",
+                    active ? "border-primary/30 bg-primary-soft" : "if-tab border-transparent",
                   )}
                 >
                   <section.icon className={cn("mt-0.5 size-4 shrink-0", active ? "text-primary" : "text-muted")} />

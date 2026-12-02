@@ -1,1 +1,1 @@
-"""Live research: Tavily discovery, query planning, the Research Agent."""
+"""Live research: own open-web discovery, query planning, the Research Agent."""

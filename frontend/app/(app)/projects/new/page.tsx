@@ -338,6 +338,7 @@ export default function NewProjectPage() {
                       type="button"
                       role="radio"
                       aria-checked={selected}
+                      aria-label={item.title}
                       onClick={() => chooseExpertise(item.id)}
                       className={cn(
                         "flex flex-col gap-3 rounded-xl border p-4 text-left transition-colors",
@@ -390,6 +391,7 @@ export default function NewProjectPage() {
                       type="button"
                       role="radio"
                       aria-checked={selected}
+                      aria-label={item.title}
                       onClick={() => setCategory(item.id)}
                       className={cn(
                         "flex flex-col gap-3 rounded-xl border p-4 text-left transition-colors",
@@ -575,6 +577,7 @@ export default function NewProjectPage() {
                       type="button"
                       role="radio"
                       aria-checked={selected}
+                      aria-label={level.title}
                       onClick={() => setHelpLevel(level.id)}
                       className={cn(
                         "flex flex-col gap-2.5 rounded-xl border p-4 text-left transition-colors",

@@ -8,6 +8,7 @@ import { Disclaimer } from "@/components/evaluation/parts";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/field";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -102,14 +103,12 @@ export default function ExportPage() {
   const count = contents.filter((c) => present.has(c.key)).length;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex items-baseline gap-2.5">
-          <h2 className="t-title text-ink">Export</h2>
-          <span className="font-mono text-[12px] text-muted">
-            {count}/{contents.length} sections ready
-          </span>
-        </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Export"
+        title="Download the project"
+        meta={`${count}/${contents.length} sections ready`}
+        actions={
         <label className="flex items-center gap-2 text-[12.5px] text-muted">
           Version
           <Select
@@ -126,7 +125,8 @@ export default function ExportPage() {
             ))}
           </Select>
         </label>
-      </div>
+        }
+      />
 
       <Disclaimer text="Exports carry the same disclaimer as the app: scores are evidence-based estimates, and blueprints are starting points for the team to review." />
       {error && <ErrorNotice message={error} />}

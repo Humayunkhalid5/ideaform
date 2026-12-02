@@ -51,6 +51,58 @@ def _summary(structured: dict | None, idea_text: str, requirements: list[dict] |
     return "\n".join(parts)
 
 
+LOCAL_INTENTS = {"competitors", "market_size", "pricing", "regulation", "customers"}
+
+
+def place_words(location: str | None) -> tuple[str, str]:
+    """(city or area, country) from "Lahore, Pakistan"; both empty when no location is set."""
+    parts = [p.strip() for p in (location or "").split(",") if p.strip()]
+    if not parts:
+        return "", ""
+    return parts[0], parts[-1]
+
+
+def localize(queries: list[ResearchQuery], location: str | None) -> list[ResearchQuery]:
+    """Make the market questions about the founder's place: a query whose intent depends on
+    the market (competitors, size, pricing, rules, customers) names the country if it does
+    not already, and two direct local queries lead the plan."""
+    city, country = place_words(location)
+    if not country:
+        return queries
+    out: list[ResearchQuery] = []
+    for q in queries:
+        text = q.query
+        if q.intent in LOCAL_INTENTS and country.lower() not in text.lower() and city.lower() not in text.lower():
+            text = f"{text} {country}"[:300]
+        out.append(ResearchQuery(query=text, intent=q.intent))
+    return out
+
+
+def _subject(title: str, city: str, country: str) -> str:
+    """The thing being built, in a few plain words ("walk in clinic queue app" from
+    "ClinicQueue - walk-in clinic queue app"), without the place names."""
+    import re
+
+    drop = {city.lower(), country.lower()}
+    parts = [p.strip() for p in re.split(r"\s[-–—:|]\s", title) if p.strip()]
+    text = parts[-1] if len(parts) > 1 else title
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z']+", text.replace("-", " ")) if w.lower() not in drop]
+    return " ".join(words[:5]) or title
+
+
+def local_queries(title: str, location: str | None) -> list[ResearchQuery]:
+    city, country = place_words(location)
+    if not country:
+        return []
+    subject = _subject(title, city, country)
+    where = f"{city} {country}" if city and city != country else country
+    return [
+        ResearchQuery(query=f"{subject} market in {where}"[:300], intent="market_size"),
+        ResearchQuery(query=f"{subject} business registration and regulations {country}"[:300], intent="regulation"),
+        ResearchQuery(query=f"{subject} {country}"[:300], intent="customers"),
+    ]
+
+
 def fallback_plan(
     structured: dict | None, idea_text: str, title: str, requirements: list[dict] | None = None
 ) -> list[ResearchQuery]:
@@ -75,17 +127,36 @@ def fallback_plan(
 
 
 def plan_queries(
-    structured: dict | None, idea_text: str, title: str, requirements: list[dict] | None = None
+    structured: dict | None, idea_text: str, title: str, requirements: list[dict] | None = None,
+    location: str | None = None,
+) -> tuple[list[ResearchQuery], LLMResult | None]:
+    """Queries for the idea; with a ``location`` the market questions are about that place."""
+    queries, result = _plan(structured, idea_text, title, requirements, location)
+    high = get_settings().research_max_queries
+    local = local_queries(title, location)
+    seen = {" ".join(q.query.lower().split()) for q in local}
+    queries = local + [q for q in localize(queries, location) if " ".join(q.query.lower().split()) not in seen]
+    return queries[:high], result
+
+
+def _plan(
+    structured: dict | None, idea_text: str, title: str, requirements: list[dict] | None,
+    location: str | None,
 ) -> tuple[list[ResearchQuery], LLMResult | None]:
     settings = get_settings()
     low, high = settings.research_min_queries, settings.research_max_queries
+    where = (
+        f" The founder is based in {location}. Market size, competitors, pricing, customers and "
+        "regulation queries must be about that country (and city where it matters)."
+        if location else ""
+    )
     try:
         plan, result = generate_json(
             get_llm(),
             [
                 ChatMessage.system(
                     f"{SYSTEM}\nReturn between {low} and {high} queries covering competitors, "
-                    "alternatives, market size, pricing, regulation and trends where relevant."
+                    "alternatives, market size, pricing, regulation and trends where relevant." + where
                 ),
                 ChatMessage.user(f"Project: {title}\n{_summary(structured, idea_text, requirements)}"),
             ],

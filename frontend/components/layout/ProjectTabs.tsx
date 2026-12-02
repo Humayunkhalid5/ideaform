@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
+import { useProject } from "@/components/project/ProjectContext";
 import { cn } from "@/lib/utils";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -12,11 +13,15 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
   const pathname = usePathname();
   const base = `/projects/${projectId}`;
   const listRef = useRef<HTMLDivElement>(null);
+  const { project, guided } = useProject();
+  // gaps and problems are a technical user's worklist; IdeaForm closes them itself for a founder
+  const technical = Boolean(project) && !guided;
   const tabs = [
     { href: base, label: "Overview", exact: true },
     { href: `${base}/understand`, label: "Understanding", exact: false },
     { href: `${base}/research`, label: "Research", exact: false },
     { href: `${base}/evaluation`, label: "Evaluation", exact: false },
+    ...(technical ? [{ href: `${base}/missing`, label: "Missing information", exact: false }] : []),
     { href: `${base}/compare`, label: "Compare", exact: false },
     { href: `${base}/blueprint`, label: "Blueprint", exact: false },
     { href: `${base}/documents`, label: "Documents", exact: false },
@@ -38,7 +43,7 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
     active.scrollIntoView({ block: "nearest", inline: "nearest" });
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [activeHref]);
+  }, [activeHref, technical]);
 
   return (
     <div
@@ -56,8 +61,8 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
             role="tab"
             aria-selected={active}
             className={cn(
-              "relative inline-flex h-11 items-center gap-1.5 whitespace-nowrap px-3 text-[13.5px] font-medium transition-colors duration-200",
-              active ? "text-primary" : "text-muted hover:text-ink",
+              "relative my-1 inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13.5px] font-medium",
+              active ? "text-primary" : "if-tab text-muted",
             )}
           >
             {tab.label}

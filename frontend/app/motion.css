@@ -133,20 +133,20 @@
 .fx-ready [data-fx]:not([data-shown]),
 .fx-ready [data-reveal]:not([data-shown]) {
   opacity: 0;
-  transform: translateY(18px) scale(0.985);
-  filter: blur(4px);
+  transform: translateY(10px) scale(0.99);
+  filter: blur(2px);
 }
 .fx-ready .if-card[data-shown],
 .fx-ready [data-fx][data-shown],
 .fx-ready [data-reveal][data-shown] {
-  animation: fx-in 0.7s var(--if-ease) both;
+  animation: fx-in 0.55s var(--if-ease) both;
   animation-delay: var(--fx-delay, 0ms);
 }
 @keyframes fx-in {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.985);
-    filter: blur(4px);
+    transform: translateY(10px) scale(0.99);
+    filter: blur(2px);
   }
   to {
     opacity: 1;
@@ -161,7 +161,7 @@
 @keyframes fx-in-tilt {
   from {
     opacity: 0;
-    filter: blur(4px);
+    filter: blur(2px);
   }
   to {
     opacity: 1;
@@ -170,19 +170,18 @@
 }
 
 /* ---- page and tab transitions (app/(app)/template.tsx, projects/[id]/template.tsx) ---- */
+/* a short, soft cross-fade: every tab shares one header, so only the content needs to move */
 .if-page-in {
-  animation: page-in 0.55s var(--if-ease) both;
+  animation: page-in 0.4s var(--if-ease) both;
 }
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
-    filter: blur(3px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 
@@ -324,5 +323,26 @@
   .if-mark-draw path {
     stroke-dashoffset: 0;
     animation: none;
+  }
+}
+
+/* ---- tabs and nav items: one light hover everywhere (a soft tint and a 1px lift, never darker) ---- */
+.if-tab {
+  transition:
+    background-color 0.2s var(--if-ease),
+    color 0.2s var(--if-ease),
+    transform 0.2s var(--if-ease);
+}
+.if-tab:hover {
+  background-color: color-mix(in srgb, var(--if-primary) 7%, transparent);
+  color: var(--if-primary);
+  transform: translateY(-1px);
+}
+.if-tab:active {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .if-tab:hover {
+    transform: none;
   }
 }

@@ -76,7 +76,10 @@ def test_one_submission_runs_every_agent_and_exports(client, auth, project, fake
     assert steps["improvement"]["status"] == "skipped" and "technical" in steps["improvement"]["reason"]
     # every step is its own tracked run under the analysis run
     children = run["steps"]
-    assert [c["agent_name"] for c in children] == TECH_RUN
+    names = [c["agent_name"] for c in children]
+    # dependent steps run in order; business, UI/UX, architecture and documents side by side
+    side_by_side = {"business", "product_design", "technical_architect", "documentation"}
+    assert names[:4] == TECH_RUN[:4] and set(names[4:]) == side_by_side and len(names) == len(TECH_RUN)
     assert all(c["parent_run_id"] == run["id"] and c["status"] == "succeeded" for c in children)
     assert run["tokens_in"] == sum(c["tokens_in"] or 0 for c in children) > 0
     assert run["output"]["sources"] == 2 and run["output"]["overall_score"] is not None
@@ -137,7 +140,7 @@ def test_failed_step_is_retried_once_then_flagged(client, auth, project, fakes, 
     assert run["status"] == "succeeded"  # the pipeline continued
     assert steps["technical_architect"]["status"] == "failed" and steps["technical_architect"]["attempt"] == 2
     assert "technical_architect" in run["output"]["low_confidence"]
-    assert any("Technical Architect Agent" in e for e in run["output"]["errors"])
+    assert any(e.startswith("Technical Architect:") for e in run["output"]["errors"])
     attempts = db_session.scalars(
         select(AgentRun).where(AgentRun.agent_name == "technical_architect").order_by(AgentRun.started_at)
     ).all()
