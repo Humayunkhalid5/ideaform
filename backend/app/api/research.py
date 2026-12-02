@@ -59,6 +59,7 @@ def _profile(db: Session, project: Project) -> NeedProfile | None:
 
 
 MAX_HIGHLIGHTS = 4
+LEAD_CHUNKS = 3  # passages that say what a source is about (an article's lead section)
 
 
 def _source_out(db: Session, source: ResearchSource, profile: NeedProfile | None = None) -> SourceOut:
@@ -83,8 +84,11 @@ def _source_out(db: Session, source: ResearchSource, profile: NeedProfile | None
         out.highlights = [{"text": e.text, "need": e.need} for e in found[:MAX_HIGHLIGHTS]]
         out.needs = list(dict.fromkeys(e.need for e in found[:MAX_HIGHLIGHTS] if e.need))
         out.relevance = round(sum(e.score for e in found[:MAX_HIGHLIGHTS]), 1)
-        # related = authentic for THIS project (focus.is_authentic), judged on the whole document
-        out.relevant = bool(found) and is_authentic(" ".join(chunks), profile, source.kb, source.source_type)
+        # related = authentic for THIS project (focus.is_authentic), judged on what the document is
+        # about: its title and opening passages. A long article (a biography, an airline) mentions
+        # nearly every word somewhere, so judging the whole text marked unrelated pages related.
+        lead = " ".join([source.title or "", *chunks[:LEAD_CHUNKS]])
+        out.relevant = bool(found) and is_authentic(lead, profile, source.kb, source.source_type)
     return out
 
 

@@ -124,6 +124,9 @@ export default function MissingInformationPage() {
     if (ctx.project && ctx.guided) router.replace(`/projects/${id}`);
   }, [ctx.project, ctx.guided, id, router]);
 
+  // never show this worklist to a non-technical founder, not even for a moment while redirecting
+  if (ctx.guided) return <PageSkeleton cards={4} />;
+
   if (!project) {
     return error ? <ErrorNotice message={error} onRetry={load} /> : <PageSkeleton cards={4} />;
   }

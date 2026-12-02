@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { SectionTitle } from "@/components/ui/page-header";
 import { api } from "@/lib/api";
 import type { Insights } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, plainText } from "@/lib/utils";
 
 const ORIGIN: Record<string, string> = {
   A: "Shared business knowledge",
@@ -24,7 +24,7 @@ function origin(kb: string, sourceType: string | null): string {
 /** A long excerpt shows four lines first; the rest is one click away. */
 function Quote({ text: raw }: { text: string }) {
   const [open, setOpen] = useState(false);
-  const text = raw.trim().replace(/^["“”']+|["“”']+$/g, "");
+  const text = plainText(raw).replace(/^["“”']+|["“”']+$/g, "");
   const long = text.length > 260;
   return (
     <div className="border-l-2 border-accent pl-3">

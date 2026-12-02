@@ -90,17 +90,43 @@ def _subject(title: str, city: str, country: str) -> str:
     return " ".join(words[:5]) or title
 
 
-def local_queries(title: str, location: str | None) -> list[ResearchQuery]:
+def _domain_subject(structured: dict | None, city: str, country: str) -> str:
+    """What the idea is about, in plain words, from who it serves ("small vegetable farmers"
+    from "small vegetable farmers in Multan"). A brand name ("FarmLink") finds unrelated
+    namesakes on Wikipedia, so the subject comes from the idea, not from the title."""
+    import re
+
+    users = ((structured or {}).get("target_users") or [])
+    if not users:
+        return ""
+    drop = {city.lower(), country.lower(), "in", "of", "the", "a", "an", "and", "for", "across", "around"}
+    text = re.split(r"(?<![A-Za-z])(?:in|across|around|of)\s+" + re.escape(city) + r"(?![A-Za-z])", users[0], flags=re.I)[0] if city else users[0]
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z']+", text.replace("-", " ")) if w.lower() not in drop]
+    return " ".join(words[:4])
+
+
+def local_queries(title: str, location: str | None, structured: dict | None = None) -> list[ResearchQuery]:
     city, country = place_words(location)
     if not country:
         return []
-    subject = _subject(title, city, country)
+    subject = _domain_subject(structured, city, country) or _subject(title, city, country)
     where = f"{city} {country}" if city and city != country else country
-    return [
+    out = [
         ResearchQuery(query=f"{subject} market in {where}"[:300], intent="market_size"),
         ResearchQuery(query=f"{subject} business registration and regulations {country}"[:300], intent="regulation"),
         ResearchQuery(query=f"{subject} {country}"[:300], intent="customers"),
     ]
+    # the country's own overview of the sector ("Healthcare in Pakistan") is the most authentic
+    # local source; ask for it directly when the idea's words name a known sector
+    from app.services.knowledge.focus import terms_of
+    from app.services.research.sources import SECTOR_HINTS
+
+    idea_words = " ".join([subject, *((structured or {}).get("key_features") or [])[:3],
+                           (structured or {}).get("problem") or ""])
+    sectors = sorted(SECTOR_HINTS.get_terms(set(terms_of(idea_words))))
+    for sector in sectors[:1]:  # one: the plan keeps room for the idea's own questions
+        out.append(ResearchQuery(query=f"{sector} {country}"[:300], intent="market_size"))
+    return out
 
 
 def fallback_plan(
@@ -133,7 +159,7 @@ def plan_queries(
     """Queries for the idea; with a ``location`` the market questions are about that place."""
     queries, result = _plan(structured, idea_text, title, requirements, location)
     high = get_settings().research_max_queries
-    local = local_queries(title, location)
+    local = local_queries(title, location, structured)
     seen = {" ".join(q.query.lower().split()) for q in local}
     queries = local + [q for q in localize(queries, location) if " ".join(q.query.lower().split()) not in seen]
     return queries[:high], result
@@ -156,7 +182,9 @@ def _plan(
             [
                 ChatMessage.system(
                     f"{SYSTEM}\nReturn between {low} and {high} queries covering competitors, "
-                    "alternatives, market size, pricing, regulation and trends where relevant." + where
+                    "alternatives, market size, pricing, regulation and trends where relevant. The project's "
+                    "name is a new brand nobody has heard of: never put it in a query; describe what the "
+                    "product does and who it serves instead." + where
                 ),
                 ChatMessage.user(f"Project: {title}\n{_summary(structured, idea_text, requirements)}"),
             ],

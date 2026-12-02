@@ -186,7 +186,7 @@ def test_business_launch_plan_names_only_programmes_the_search_found(
     assert "Fake Unicorn Labs" not in cases
     assert "- Apply to the Campus Launchpad Incubator" in content  # found by the search: kept
     assert "- Win a fund grant" in content and "Replaced names the search did not confirm" in content
-    assert "- [ ] Book 20 interviews" in content and "## Local sources (web search)" in content
+    assert "- Book 20 interviews" in content and "[ ]" not in content and "## Local sources (web search)" in content
 
 
 def test_launch_plan_is_business_only(client, auth, fake_blueprint, monkeypatch):

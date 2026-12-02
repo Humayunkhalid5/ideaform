@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type { HistoryVersion, ProjectHistory, TrackedRun } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, friendlyError } from "@/lib/utils";
 
 const RUN_LABEL: Record<string, string> = {
   analysis: "Full analysis",
@@ -160,7 +160,7 @@ function RunRow({ run, projectId }: { run: TrackedRun; projectId: string }) {
       <td className="px-3 py-2 text-[11.5px] text-muted">
         <span className="block font-mono">{run.model_name ?? "—"}</span>
         {run.prompt_version && <span className="block font-mono text-muted/80">{run.prompt_version}</span>}
-        {run.error_message && <span className="mt-1 block text-danger">{run.error_message}</span>}
+        {run.error_message && <span className="mt-1 block text-danger">{friendlyError(run.error_message)}</span>}
       </td>
     </tr>
   );

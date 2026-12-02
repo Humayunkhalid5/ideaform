@@ -81,8 +81,11 @@ _sleep = time.sleep  # replaced in tests
 
 def user_agent() -> str:
     """API lookups, not crawling: a descriptive agent (Overpass refuses "Bot" agents)."""
+    # Wikimedia's User-Agent policy refuses (403) an agent with no URL or contact, which made
+    # Wikipedia, the main open source, skip every run; the agent names where the policy is kept.
     contact = get_settings().scraper_contact
-    return "IdeaForm/1.0 (startup idea analysis; open-data lookups)" + (f" contact: {contact}" if contact else "")
+    return ("IdeaForm/1.0 (startup idea analysis; open-data lookups; "
+            "follows https://www.mediawiki.org/wiki/API:Etiquette)") + (f" contact: {contact}" if contact else "")
 
 
 def make_client(transport: httpx.BaseTransport | None = None, timeout: float = TIMEOUT) -> httpx.Client:
@@ -207,16 +210,67 @@ def wikipedia(client: httpx.Client, words: list[str], limit: int) -> list[Found]
         for r in rows:
             seen.add(r["title"])
             text = intros.get(r["title"]) or clean(r.get("snippet", ""))
-            if not on_topic(f"{r['title']} {text[:600]}", words):
+            # "Agriculture in Pakistan", "Healthcare in Pakistan": the country's own overview of
+            # the sector is the most authentic local source, so it is kept and ranked first
+            local = _place_overview(r["title"], words)
+            if not local and not on_topic(f"{r['title']} {text[:600]}", words):
                 continue
-            out.append(Found(
+            found = Found(
                 url=f"https://en.wikipedia.org/wiki/{quote(r['title'].replace(' ', '_'))}",
-                title=r["title"], snippet=text[:900], score=1.0 - len(out) / (limit * 2),
-                origin="wikipedia",
-            ))
+                title=r["title"], snippet=text[:900],
+                score=1.0 if local else 1.0 - (len(out) + 1) / (limit * 2), origin="wikipedia",
+            )
+            if local:
+                out.insert(0, found)
+            else:
+                out.append(found)
         if len(out) >= limit:
             break
     return out[:limit]
+
+
+class _SectorHints:
+    """Everyday words in an idea -> the sector names Wikipedia's country overviews use."""
+
+    MAP = {
+        "agriculture": "farm farmer vegetable crop harvest mandi fruit dairy livestock grain seed fertiliser",
+        "health healthcare medicine": "clinic patient doctor hospital pharmacy medical nurse appointment",
+        "education": "school student tutor teacher university college course learning",
+        "transport": "delivery rickshaw ride taxi logistics courier truck bus",
+        "retail": "shop grocery store kiryana market seller",
+        "banking finance": "bank loan payment wallet microfinance credit remittance",
+        "tourism": "hotel travel tourist booking",
+        "telecommunications internet": "mobile app smartphone internet sms whatsapp",
+        "cuisine food": "restaurant food cafe meal kitchen",
+        "textile": "garment clothing fabric textile tailor",
+    }
+
+    def __init__(self) -> None:
+        self._by_word: dict[str, set[str]] = {}
+        for sectors, everyday in self.MAP.items():
+            for word in terms_of(everyday):
+                self._by_word.setdefault(word, set()).update(terms_of(sectors))
+
+    def get_terms(self, query_terms: set[str]) -> set[str]:
+        out: set[str] = set()
+        for term in query_terms:
+            out |= self._by_word.get(term, set())
+        return out
+
+
+SECTOR_HINTS = _SectorHints()
+
+
+def _place_overview(title: str, words: list[str]) -> bool:
+    """A "<topic> in <Place>" article whose place is one of the query's words and whose topic
+    shares a term with the query ("Agriculture in Pakistan" for "vegetable farmers Pakistan"
+    matches on the place; the topic check keeps "Sport in Pakistan" out)."""
+    head, sep, place = title.rpartition(" in ")
+    if not sep or place.lower() not in words:
+        return False
+    topic = set(terms_of(head))
+    query = set(terms_of(" ".join(w for w in words if w != place.lower())))
+    return bool(topic & query) or bool(topic & SECTOR_HINTS.get_terms(query))
 
 
 def _intros(client: httpx.Client, titles: list[str]) -> dict[str, str]:

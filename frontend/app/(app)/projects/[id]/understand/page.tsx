@@ -736,7 +736,7 @@ export default function UnderstandPage() {
       </section>
 
       <div className="flex flex-col gap-6">
-        <aside aria-label="Specification summary" className="-mb-4 gap-4 md:columns-2 xl:columns-3 [&>*]:mb-4 [&>*]:break-inside-avoid">
+        <aside aria-label="Specification summary" className="-mb-4 gap-4 empty:hidden md:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid">
           {guided && structured?.user_text && (
             <Card className="flex flex-col gap-2">
               <h3 className="t-sub text-ink">Your words</h3>
@@ -781,20 +781,26 @@ export default function UnderstandPage() {
             />
           )}
 
+        </aside>
 
-          {structured && (
-            <Card className="flex flex-col gap-3">
-              <h3 className="t-sub text-ink">What we understood</h3>
+        {/* full width, content in columns: a narrow card in a 3-column flow left most of the row empty */}
+        {structured && (
+          <Card className="flex flex-col gap-4">
+            <h3 className="t-sub text-ink">What we understood</h3>
+            <div className="if-grid-keep grid gap-x-8 gap-y-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.3fr)]">
               {structured.problem && (
-                <p className="text-[12.5px] leading-relaxed text-muted">{structured.problem}</p>
+                <div className="flex flex-col gap-1.5">
+                  <p className="t-label text-muted">Problem</p>
+                  <p className="text-[13px] leading-relaxed text-ink/85">{structured.problem}</p>
+                </div>
               )}
 
               {(structured.target_users ?? []).length > 0 && (
                 <div className="flex flex-col gap-1.5">
                   <p className="t-label text-muted">For</p>
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-1.5">
                     {structured.target_users?.map((user) => (
-                      <span key={user} className="rounded-md bg-surface-soft px-2 py-0.5 text-[11.5px] text-ink">
+                      <span key={user} className="rounded-md bg-surface-soft px-2 py-1 text-[12px] text-ink">
                         {user}
                       </span>
                     ))}
@@ -803,21 +809,21 @@ export default function UnderstandPage() {
               )}
 
               {(structured.key_features ?? []).length > 0 && (
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1.5 md:col-span-2 xl:col-span-1">
                   <p className="t-label text-muted">Features</p>
-                  <ul className="flex flex-col gap-1">
+                  <ul className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
                     {structured.key_features?.map((feature) => (
-                      <li key={feature} className="flex items-start gap-1.5 text-[12px] leading-snug text-muted">
-                        <Check className="mt-1 size-3 shrink-0 text-success" />
+                      <li key={feature} className="flex items-start gap-1.5 text-[12.5px] leading-snug text-ink/85">
+                        <Check className="mt-0.5 size-3.5 shrink-0 text-success" />
                         {feature}
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
-            </Card>
-          )}
-        </aside>
+            </div>
+          </Card>
+        )}
 
         {!guided && researchPending.length > 0 && (
           <ResearchSuggestions

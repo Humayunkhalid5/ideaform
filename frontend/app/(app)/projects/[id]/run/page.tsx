@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
+import { useProject } from "@/components/project/ProjectContext";
 import { AnalysisProgress } from "@/components/run/AnalysisProgress";
 import { PipelineTimeline } from "@/components/run/PipelineTimeline";
 import { RadialGauge } from "@/components/scores/RadialGauge";
@@ -14,7 +15,7 @@ import { Card } from "@/components/ui/card";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type { Run, RunWithOutput } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, friendlyError } from "@/lib/utils";
 
 const STEPS = [
   { label: "Queued", detail: "Run accepted for this version." },
@@ -44,7 +45,10 @@ function RunView() {
   const search = useSearchParams();
   const router = useRouter();
   const projectId = params.id;
-  const runId = search.get("run");
+  const { project } = useProject();
+  // without ?run=, show the analysis that is running now (or the last one) instead of an empty page
+  const runId =
+    search.get("run") ?? project?.analysis?.active_run_id ?? project?.analysis?.last_run_id ?? null;
 
   const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +147,7 @@ function RunView() {
   }
 
   if (!runId) {
+    if (!project) return <PageSkeleton />;
     return (
       <Card className="flex flex-col items-start gap-3">
         <h3 className="t-sub text-ink">No run selected</h3>
@@ -193,7 +198,7 @@ function RunView() {
           {failed ? (
             <div className="flex flex-col gap-3 rounded-lg border border-danger/25 bg-danger-soft p-4">
               <p className="flex items-center gap-2 text-[12.5px] font-medium text-danger">
-                <AlertTriangle className="size-4" /> {run?.error_message ?? "Extraction failed."}
+                <AlertTriangle className="size-4" /> {friendlyError(run?.error_message, "Extraction failed.")}
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <Button size="sm" onClick={retry} disabled={retrying}>

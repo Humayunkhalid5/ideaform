@@ -140,7 +140,7 @@ def test_failed_step_is_retried_once_then_flagged(client, auth, project, fakes, 
     assert run["status"] == "succeeded"  # the pipeline continued
     assert steps["technical_architect"]["status"] == "failed" and steps["technical_architect"]["attempt"] == 2
     assert "technical_architect" in run["output"]["low_confidence"]
-    assert any(e.startswith("Technical Architect:") for e in run["output"]["errors"])
+    assert any(e.startswith("Architecture:") for e in run["output"]["errors"])
     attempts = db_session.scalars(
         select(AgentRun).where(AgentRun.agent_name == "technical_architect").order_by(AgentRun.started_at)
     ).all()

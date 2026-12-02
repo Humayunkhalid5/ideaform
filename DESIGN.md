@@ -106,7 +106,15 @@ cursor; it never sits as a strong gradient directly behind tables or paragraphs 
   it. Tab roots use `flex flex-col gap-6`; card grids use `gap-4`. This keeps the title in the
   same place on every tab, so a tab change only cross-fades the content.
 - Summary bands with cards of different heights use CSS columns (masonry), not a grid with
-  `items-start`, so there are no empty holes (see the Understanding tab).
+  `items-start`, so there are no empty holes (see the Understanding tab). A single summary card
+  goes full width with its content in columns ("What we understood"), never alone in a 3-column row.
+- No empty space anywhere: in every `sm|md|lg|xl:grid-cols-2`, `lg|xl:grid-cols-3` and
+  `xl:grid-cols-4` grid, the last card of a short final row stretches to fill it (`globals.css`,
+  "Grids never leave a hole"). Opt a grid out with `.if-grid-keep`. Grid children that hold tables
+  get `[&>*]:min-w-0` so they shrink on phones instead of widening the page.
+- Live data never reserves space: a section appears when its data lands (no placeholder boxes for
+  research still running), and a running analysis shows its stages as cards, the sections of one
+  stage side by side (`components/run/AnalysisProgress.tsx`).
 - Technical projects have a **Missing information** tab (`projects/[id]/missing`): gaps from the
   text analysis, requirements the knowledge does not support (`GET /projects/{id}/coverage`),
   research questions left open, evaluation risks, weak scores, hidden assumptions and suggested
