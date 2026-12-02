@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, GitCompare, Minus, Plus, RotateCcw } from "lucide-react";
+import { ArrowRight, Minus, Plus, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/field";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -121,11 +122,11 @@ function CompareView() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <h2 className="flex items-center gap-2 t-title text-ink">
-          <GitCompare className="size-5 text-primary" /> Version comparison
-        </h2>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Compare"
+        title="Version comparison"
+        actions={
         <div className="flex items-center gap-2">
           <Select aria-label="Earlier version" className="h-9 w-auto py-1 text-[13px]" value={a ?? ""} onChange={(e) => pick("a", e.target.value)}>
             {versions.map((v) => (
@@ -144,7 +145,8 @@ function CompareView() {
             ))}
           </Select>
         </div>
-      </div>
+        }
+      />
 
       <Disclaimer text="Score changes are evidence-based estimates for the edited idea, not predictions. Every change states its reason." />
       {error && <ErrorNotice message={error} onRetry={load} />}

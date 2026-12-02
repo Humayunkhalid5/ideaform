@@ -14,14 +14,14 @@ import { cn } from "@/lib/utils";
 
 const PIPELINE: { step: StepName; label: string; detail: string; href: string }[] = [
   { step: "understanding", label: "Understanding", detail: "Category, structure and requirements", href: "understand" },
-  { step: "research", label: "Research Agent", detail: "Sources found, fetched and indexed", href: "research" },
-  { step: "evaluation", label: "Evaluation Agent", detail: "Six scored dimensions with evidence", href: "evaluation" },
+  { step: "research", label: "Research", detail: "Sources found, fetched and indexed", href: "research" },
+  { step: "evaluation", label: "Evaluation", detail: "Six scored dimensions with evidence", href: "evaluation" },
   { step: "evidence_validation", label: "Evidence validation", detail: "Every citation and claim label checked", href: "evaluation" },
   { step: "improvement", label: "Improvement loop", detail: "IdeaForm applies its own plan and evaluates again", href: "compare" },
-  { step: "business", label: "Business Agent", detail: "Customers, pricing and revenue", href: "documents" },
-  { step: "product_design", label: "Product Design Agent", detail: "Requirements, flows and screens", href: "blueprint?section=ui_ux" },
-  { step: "technical_architect", label: "Technical Architect Agent", detail: "Stack, architecture, schema and API", href: "blueprint?section=architecture" },
-  { step: "documentation", label: "Documentation Agent", detail: "PRD, roadmap, launch plan and reports", href: "documents" },
+  { step: "business", label: "Business", detail: "Customers, pricing and revenue", href: "documents" },
+  { step: "product_design", label: "Product Design", detail: "Requirements, flows and screens", href: "blueprint?section=ui_ux" },
+  { step: "technical_architect", label: "Technical Architect", detail: "Stack, architecture, schema and API", href: "blueprint?section=architecture" },
+  { step: "documentation", label: "Documentation", detail: "PRD, roadmap, launch plan and reports", href: "documents" },
 ];
 
 function StepIcon({ status }: { status?: AnalysisStep["status"] }) {
@@ -74,7 +74,7 @@ export function AnalysisProgress({ runId, projectId }: { runId: string; projectI
             <p className="max-w-xl text-[12.5px] leading-relaxed text-muted">
               {failed
                 ? "Understanding failed, so nothing after it could run. Fix the idea text or try again; finished work is kept."
-                : "Each agent runs in order and is checked before the next one starts. A failing step is retried once; if it fails again the analysis continues and marks it low confidence."}
+                : "Each step that needs another one waits for it; business, UI/UX, architecture and the documents then run side by side. Every result is checked, and a failing step is retried once; if it fails again the analysis continues and marks it low confidence."}
             </p>
           </div>
 

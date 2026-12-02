@@ -4,8 +4,9 @@ Turn a rough idea into evidence-backed evaluation and a buildable blueprint: six
 dimensions, cited research, and generated PRD/architecture/roadmap.
 
 All reasoning goes through one **Groq** provider interface: fast tier for classification
-and extraction, strong tier for evaluation and blueprint generation. **Tavily** is the only
-paid search API and is used solely to discover URLs; page content is fetched by our own scraper.
+and extraction, strong tier for evaluation and blueprint generation. No paid search API is
+used: IdeaForm's own scraper asks official open APIs (Wikipedia, Hacker News, GitHub, arXiv,
+Wikidata, OpenStreetMap) which pages to read, and its crawler fetches them under robots.txt.
 
 ## Services
 
@@ -20,7 +21,7 @@ paid search API and is used solely to discover URLs; page content is fetched by 
 ## Run with Docker
 
 ```bash
-cp .env.example .env          # set JWT_SECRET and GROQ_API_KEY (TAVILY_API_KEY is optional)
+cp .env.example .env          # set JWT_SECRET and GROQ_API_KEY
 docker compose up -d --build  # start everything
 docker compose exec api alembic upgrade head
 curl -fsS localhost:8000/health/ready
@@ -91,13 +92,13 @@ Before Phase 2 retrieval, build it with `scripts/install_pgvector_windows.ps1` (
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| POST | `/projects/{id}/research` | Research Agent: plan 4-8 queries, Tavily discovery, crawl permitted pages into the project's KB-C. Optional body `{"queries": [...], "urls": [...]}` |
+| POST | `/projects/{id}/research` | Research Agent: plan 4-8 queries, open-API discovery, crawl permitted pages into the project's KB-C. Optional body `{"queries": [...], "urls": [...]}` |
 | GET | `/projects/{id}/sources` | Project sources (research pages and uploads) with dates, licence and a passage preview |
 | GET/DELETE | `/projects/{id}/sources/{sid}` | One source with all its passages / remove it |
 | POST | `/projects/{id}/documents` | Upload PDF, DOCX, TXT or MD (max 10 MB) into KB-C |
 | POST | `/projects/{id}/search` | Hybrid retrieval (semantic + keyword, RRF, filters, rerank) over KB-A/B and this project's KB-C; `mode` = hybrid, vector or keyword |
 | GET | `/projects/{id}/crawl` | Crawl provenance: every URL with robots decision, HTTP status, hash |
-| GET | `/knowledge/stats` | Size of KB-A/B (and your KB-C), embedding column type, Tavily credits used today |
+| GET | `/knowledge/stats` | Size of KB-A/B (and your KB-C), embedding column type, open-API lookups made today |
 
 ### Phase 3: evaluation and improvement loop
 
@@ -181,7 +182,7 @@ and `SEC_CONTACT_EMAIL` in `.env`. Models download from Hugging Face on first us
 | `scripts/seed_kb/*.py` | Collect and ingest the shared knowledge bases (see above) |
 | `scripts/eval_retrieval.py` | Retrieval comparison on `data/eval/retrieval_queries.json` |
 | `scripts/research_sample_ideas.py` | Phase 2 gate: research all 10 sample ideas and check passages and links |
-| `scripts/blackbox_api_test.py` | HTTP-only test of every endpoint against a running API (uses Groq and Tavily) |
+| `scripts/blackbox_api_test.py` | HTTP-only test of every endpoint against a running API (uses Groq and the open discovery APIs) |
 
 Run the Python scripts from the repo root with `backend/.venv/Scripts/python`.
 
@@ -191,7 +192,7 @@ Run the Python scripts from the repo root with `backend/.venv/Scripts/python`.
 backend/app/        FastAPI app: config, db, models, schemas, api, services, worker
 backend/migrations  Alembic; 0001 creates all 16 tables
 backend/tests/      pytest suite (auth, ownership, projects, versions, quota, pipeline,
-                    ingestion, retrieval, isolation, scraper compliance, Tavily, secrets)
+                    ingestion, retrieval, isolation, scraper compliance, discovery, secrets)
 frontend/app/       Next.js app router (login, dashboard, project flow)
 data/               sample ideas, dataset catalogue, eval labels, scraped corpus (ignored)
 docs/               the five blueprint documents
@@ -214,9 +215,16 @@ committed. The API refuses to start if `JWT_SECRET` is a placeholder or shorter 
 (technical and non-technical modes, the self-improving analysis, requirement-focused RAG,
 research findings as requirements, and the startup launch plan). UI rules: `DESIGN.md`.
 
-Web research works without any search key: IdeaForm uses the Wikipedia and Hacker News
-search APIs and OpenStreetMap (coworking spaces, incubators and tech parks near the founder for
-a business project's launch plan). `TAVILY_API_KEY` is optional and adds a general web search.
+Web research needs no search key: IdeaForm's scraper (`backend/app/services/research/sources.py`)
+uses the Wikipedia, Hacker News and GitHub search APIs (arXiv opt-in via `SEARCH_SOURCES`),
+Wikidata for competitors' official websites, and OpenStreetMap (coworking spaces, incubators and
+tech parks near the founder for a business project's launch plan). Try it by hand:
+
+```powershell
+cd backend
+.venv\Scripts\python -m app.services.research.cli "coffee pickup app for students" --fetch 3
+```
+
 Set `SCRAPER_CONTACT` to an email or URL of yours so Wikipedia and OpenStreetMap can reach you.
 
 Contribution rules are in `CONTRIBUTING.md`.

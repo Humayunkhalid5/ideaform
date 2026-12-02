@@ -1,5 +1,5 @@
 {
-  "_comment": "Curated fallback URLs used when Tavily is unavailable, out of quota or over the daily cap (FR-RES-12). Each is fetched through the normal robots/rate-limit guard.",
+  "_comment": "Curated fallback URLs used when the open-web discovery APIs are unreachable (FR-RES-12). Each is fetched through the normal robots/rate-limit guard.",
   "business": [
     {"url": "https://en.wikipedia.org/wiki/Business_model", "title": "Business model"},
     {"url": "https://en.wikipedia.org/wiki/Market_analysis", "title": "Market analysis"},

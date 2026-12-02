@@ -126,8 +126,8 @@ class KnowledgeStats(BaseModel):
     kb: dict[str, int]
     chunks: dict[str, int]
     embedding_column: str
-    tavily_credits_today: int
-    tavily_daily_cap: int
+    web_lookups_today: int  # official open-API lookups made today (all sources)
+    web_sources: list[str]  # discovery sources enabled on this server
 
 
 class InsightItem(BaseModel):
@@ -152,3 +152,20 @@ class InsightsOut(BaseModel):
     groups: list[InsightGroup] = Field(default_factory=list)
     by_kb: dict[str, int] = Field(default_factory=dict)
     knowledge_size: dict[str, int] = Field(default_factory=dict)  # chunks available per KB
+
+
+class CoverageRow(BaseModel):
+    """One requirement and whether the knowledge holds an authentic excerpt that supports it."""
+
+    description: str
+    priority: str | None = None
+    covered: bool
+    excerpt: InsightItem | None = None
+
+
+class CoverageOut(BaseModel):
+    """Requirement coverage by the knowledge (RAG): which requirements have no evidence yet."""
+
+    checked: int = 0
+    total: int = 0
+    rows: list[CoverageRow] = Field(default_factory=list)

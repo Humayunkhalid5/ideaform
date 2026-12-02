@@ -1,7 +1,7 @@
 """Credential hygiene (plan task 2.8f): keys live in .env only.
 
-Scans every file git tracks (plus untracked, not-ignored files) for Groq/Tavily
-key patterns and checks .env is ignored and never served by the API.
+Scans every file git tracks (plus untracked, not-ignored files) for Groq keys (and
+keys of the Tavily API the project used to call) and checks .env is ignored and never served by the API.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 KEY_PATTERNS = [
     re.compile(r"gsk_[A-Za-z0-9]{20,}"),  # Groq
-    re.compile(r"tvly-[A-Za-z0-9_-]{20,}"),  # Tavily
+    re.compile(r"tvly-[A-Za-z0-9_-]{20,}"),  # Tavily (no longer used; an old key must still never be committed)
 ]
 SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".pdf", ".ico", ".woff", ".woff2", ".lock"}
 

@@ -38,7 +38,14 @@ def tokens_used_today(db: Session, user_id) -> int:
 
 
 def daily_limit(user: User) -> int:
-    return user.daily_token_limit or get_settings().daily_token_limit_per_user
+    """The user's own limit, or the default scaled by the number of Groq keys: each extra key
+    brings its own daily budget, so the app's budget grows with it."""
+    if user.daily_token_limit:
+        return user.daily_token_limit
+    from app.services.llm.groq import _all_keys
+
+    settings = get_settings()
+    return settings.daily_token_limit_per_user * max(1, len(_all_keys(settings)))
 
 
 def ensure_within_quota(db: Session, user: User) -> None:

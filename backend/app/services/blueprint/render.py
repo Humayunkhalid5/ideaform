@@ -463,7 +463,7 @@ def review_launch_plan(p: LaunchPlanResult, refs: list[dict], status: str = "ok"
         notes.append("Replaced names the search did not confirm with a general description: "
                      + ", ".join(sorted(set(unverified))[:6]) + ".")
     if status == "off":
-        notes.append("Web search is not configured (no TAVILY_API_KEY), so no local programmes are named.")
+        notes.append("The web search could not be reached, so no local programmes are named.")
     elif not refs:
         notes.append("The web search returned nothing for this place, so no local programmes are named.")
     return notes
@@ -471,9 +471,8 @@ def review_launch_plan(p: LaunchPlanResult, refs: list[dict], status: str = "ok"
 
 def _no_programmes(location: str, status: str) -> str:
     if status == "off":
-        return ("_Local programmes come from a live web search, which is not set up on this server "
-                "(TAVILY_API_KEY). Once it is, regenerate this section to list incubators, accelerators "
-                "and grants near you._")
+        return ("_Local programmes come from a live web search, which could not be reached. "
+                "Regenerate this section later to list incubators, accelerators and grants near you._")
     if not location:
         return ("_No location is known. Add your city and country to the project on the Understanding "
                 "tab, then regenerate this section to find local incubators and grants._")

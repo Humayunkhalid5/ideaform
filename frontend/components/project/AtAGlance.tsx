@@ -23,9 +23,17 @@ export function AtAGlance({ project }: { project: ProjectDetail }) {
 
   useEffect(() => {
     let live = true;
+    // while IdeaForm improves the idea, the newest version is not scored yet: show the score
+    // of the version it came from until the new one lands
+    const versionNo = project.version?.version_no ?? 1;
     api
       .evaluations(project.id)
-      .then((list) => live && setEvaluation(list[0] ?? null))
+      .then(async (list) => {
+        if (list[0] || versionNo <= 1) return list[0] ?? null;
+        const earlier = await api.evaluations(project.id, versionNo - 1).catch(() => []);
+        return earlier[0] ?? null;
+      })
+      .then((found) => live && setEvaluation(found))
       .catch(() => live && setEvaluation(null));
     api
       .blueprint(project.id)
@@ -34,7 +42,7 @@ export function AtAGlance({ project }: { project: ProjectDetail }) {
     return () => {
       live = false;
     };
-  }, [project.id]);
+  }, [project.id, project.version?.version_no, project.updated_at]);
 
   const base = `/projects/${project.id}`;
   const made = blueprint?.artifacts.length ?? 0;
@@ -75,7 +83,7 @@ export function AtAGlance({ project }: { project: ProjectDetail }) {
           <RadialGauge value={score} size={104} stroke={9} label="Overall" />
         ) : (
           <div className="grid size-[104px] place-items-center rounded-full border border-dashed border-line text-center text-[12px] text-muted">
-            {evaluation === undefined ? "Loading…" : "Not scored yet"}
+            {evaluation === undefined || project.analysis?.active_run_id ? "Scoring…" : "No score"}
           </div>
         )}
         {score !== null && (
@@ -92,7 +100,9 @@ export function AtAGlance({ project }: { project: ProjectDetail }) {
           <p className="mt-1 text-[15px] leading-relaxed text-ink">
             {evaluation
               ? evaluation.summary || `Overall ${score}/100: ${scoreTone(score ?? 0).label.toLowerCase()}.`
-              : "Not evaluated yet. The evaluation scores market, competition, feasibility, business model, resources and execution with cited sources."}
+              : live
+                ? "The scores for market, competition, feasibility, business model, resources and execution appear here as soon as the evaluation is written."
+                : "The evaluation scores market, competition, feasibility, business model, resources and execution with cited sources."}
           </p>
         </div>
         {best && worst && best !== worst && (

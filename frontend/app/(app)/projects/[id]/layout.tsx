@@ -151,8 +151,8 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
                 </span>
                 <span className="text-[12px] text-muted">updated {formatRelative(project.updated_at)}</span>
               </div>
-              <h1 className="truncate text-[clamp(1.75rem,3vw,2.4rem)] font-semibold leading-[1.08] tracking-[-0.035em]">
-                <span key={project.title} className="if-heading max-w-full truncate align-bottom">{project.title}</span>
+              <h1 className="text-balance break-words text-[clamp(1.6rem,3vw,2.4rem)] font-semibold leading-[1.08] tracking-[-0.035em]">
+                <span key={project.title} className="if-heading max-w-full align-bottom">{project.title}</span>
               </h1>
               <p className="text-[12.5px] text-muted">
                 {guided ? "IdeaForm handles every step for you" : `Depth · ${HELP_LEVEL_LABEL[project.help_level]}`}

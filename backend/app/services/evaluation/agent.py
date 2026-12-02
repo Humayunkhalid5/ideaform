@@ -62,6 +62,9 @@ DISCLAIMER = (
 )
 MIN_EVIDENCE = 4
 MAX_WEBSITE_LOOKUPS = 3
+# pages *about* a company on these sites are not the company's own website
+DISCOVERY_HOSTS = frozenset({"en.wikipedia.org", "github.com", "arxiv.org", "news.ycombinator.com",
+                             "wikidata.org"})
 
 
 def _utcnow() -> datetime:
@@ -120,7 +123,7 @@ def verify_website(item: CompetitorItem, evidence: EvidenceSet) -> str | None:
 
 
 def _lookup_websites(db: Session, items: list[CompetitorItem], category: str | None, search_provider):
-    """Tavily discovery for competitors without a verified site (URL discovery only)."""
+    """Official websites for competitors without a verified site (Wikidata, then the discovery hits)."""
     if search_provider is None:
         try:
             from app.services.research.discovery import get_search_provider
@@ -133,6 +136,16 @@ def _lookup_websites(db: Session, items: list[CompetitorItem], category: str | N
         tokens = _name_tokens(item.name)
         if not tokens:
             continue
+        official = getattr(search_provider, "official_website", None)
+        if callable(official):
+            try:
+                site = official(db, item.name)
+            except Exception as exc:  # noqa: BLE001
+                logger.info("official website lookup failed for %s: %s", item.name, exc)
+                site = None
+            if site:
+                found[item.name] = (site[0], site[1])
+                continue
         try:
             hits = search_provider.search(
                 db, f"{item.name} official website pricing", max_results=5, category=category
@@ -142,7 +155,7 @@ def _lookup_websites(db: Session, items: list[CompetitorItem], category: str | N
             continue
         for hit in hits:
             host = _domain(hit.url) or ""
-            if hit.origin in ("tavily", "cache", "stale-cache") and any(t in host for t in tokens):
+            if host and host not in DISCOVERY_HOSTS and hit.origin != "seed" and any(t in host for t in tokens):
                 found[item.name] = (f"https://{urlparse(hit.url).hostname}", hit.url)
                 break
     return found

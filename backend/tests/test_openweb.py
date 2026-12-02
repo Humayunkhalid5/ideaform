@@ -63,12 +63,81 @@ def test_open_web_outage_falls_back_to_seed_urls(db_session):
     assert hits and {h.origin for h in hits} == {"seed"}
 
 
-def test_without_a_tavily_key_discovery_is_keyless(monkeypatch):
-    from app.config import get_settings
+def test_discovery_needs_no_key(monkeypatch):
     from app.services.research.discovery import get_search_provider
 
-    monkeypatch.setattr(get_settings(), "tavily_api_key", None)
     assert isinstance(get_search_provider(), OpenWebProvider)
+
+
+GITHUB = {"items": [
+    {"full_name": "acme/coffee-order", "html_url": "https://github.com/acme/coffee-order",
+     "description": "Open-source coffee ordering app for cafes", "stargazers_count": 120,
+     "topics": ["coffee", "ordering"], "pushed_at": "2026-10-01T00:00:00Z", "homepage": "https://acme.example"},
+    {"full_name": "someone/script", "html_url": "https://github.com/someone/script",
+     "description": "According to all known laws of aviation " * 20 + "coffee ordering", "stargazers_count": 50},
+    {"full_name": "x/insurance", "html_url": "https://github.com/x/insurance",
+     "description": "Insurance quotes", "stargazers_count": 90},
+]}
+ARXIV = b"""<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
+<entry><id>http://arxiv.org/abs/2401.00001v2</id><title>Mobile coffee ordering and
+ queue times</title><summary>We study coffee ordering apps and queues.</summary>
+<published>2024-01-01T00:00:00Z</published></entry>
+<entry><id>http://arxiv.org/abs/2401.00002v1</id><title>Galaxy rotation</title><summary>Stars.</summary></entry>
+</feed>"""
+
+
+def test_github_and_arxiv_sources_keep_only_on_topic_results():
+    from app.services.research import sources
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.github.com":
+            assert "coffee ordering" in request.url.params["q"]
+            return httpx.Response(200, json=GITHUB)
+        if request.url.host == "export.arxiv.org":
+            return httpx.Response(200, content=ARXIV)
+        return httpx.Response(404)
+
+    with sources.make_client(httpx.MockTransport(handle)) as client:
+        repos = sources.github(client, ["coffee", "ordering"], 5)
+        papers = sources.arxiv(client, ["coffee", "ordering"], 5)
+    assert [r.url for r in repos] == ["https://github.com/acme/coffee-order"]  # pasted text and off-topic dropped
+    assert "120 stars" in repos[0].snippet and repos[0].origin == "github"
+    assert [p.url for p in papers] == ["https://arxiv.org/abs/2401.00001"]  # https, no version suffix
+
+
+def test_a_busy_api_is_left_alone_for_the_rest_of_the_run():
+    from app.services.research import sources
+
+    calls: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.host)
+        return httpx.Response(429, headers={"Retry-After": "120"})
+
+    with sources.make_client(httpx.MockTransport(handle)) as client:
+        assert sources.run_source("github", client, ["coffee"], 3) == ([], False)
+        assert sources.run_source("github", client, ["coffee"], 3) == ([], False)
+    assert calls == ["api.github.com"]  # the second search did not call out
+
+
+def test_official_website_from_wikidata(db_session):
+    calls: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.params["action"])
+        if request.url.params["action"] == "wbsearchentities":
+            return httpx.Response(200, json={"search": [{"id": "Q1", "label": "Shopify"},
+                                                        {"id": "Q2", "label": "Shopify Plus"}]})
+        assert request.url.params["entity"] == "Q1"
+        return httpx.Response(200, json={"claims": {"P856": [
+            {"mainsnak": {"datavalue": {"value": "https://www.shopify.com"}}}]}})
+
+    provider = OpenWebProvider(transport=httpx.MockTransport(handle))
+    assert provider.official_website(db_session, "Shopify") == ("https://www.shopify.com",
+                                                                "https://www.wikidata.org/wiki/Q1")
+    assert provider.official_website(db_session, "Shopify") == ("https://www.shopify.com",
+                                                                "https://www.wikidata.org/wiki/Q1")
+    assert calls == ["wbsearchentities", "wbgetclaims"]  # the second lookup came from the cache
 
 
 def test_local_places_from_openstreetmap(db_session, monkeypatch):
