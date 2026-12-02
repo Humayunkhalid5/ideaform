@@ -22,6 +22,8 @@ from app.models.research import ResearchChunk, ResearchSource
 from app.models.scrape import CrawlPage, ScrapeJob
 from app.models.user import User
 from app.schemas.research import (
+    CoverageOut,
+    CoverageRow,
     CrawlPageOut,
     DocumentUploadOut,
     InsightGroup,
@@ -37,13 +39,14 @@ from app.schemas.research import (
     SourceOut,
 )
 from app.services.knowledge import retrieval
-from app.services.knowledge.focus import NeedProfile, build_profile, focus, is_authentic
+from app.services.knowledge.focus import NeedProfile, build_profile, focus, is_authentic, terms_of
 from app.services.nlp.pipeline import requirement_dicts
 from app.services.knowledge.ingest import DocumentIn, ingest_document
 from app.services.knowledge.loaders import UnsupportedDocument, load_file
 from app.services.knowledge.vector_store import uses_pgvector
 from app.services.quota import ensure_within_quota
-from app.services.research.discovery import credits_used_today
+from app.services.research.discovery import lookups_today
+from app.services.research.sources import enabled_sources
 
 router = APIRouter(tags=["research"])
 
@@ -108,7 +111,7 @@ def start_research(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, str]:
-    """Run the Research Agent: plan queries, discover with Tavily, crawl into KB-C."""
+    """Run the Research Agent: plan queries, discover with the open-web scraper, crawl into KB-C."""
     payload = payload or ResearchRequest()
     version = _version_or_409(db, project)
     ensure_within_quota(db, current_user)
@@ -303,8 +306,8 @@ def knowledge_stats(
         kb={kb: count(ResearchSource, kb) for kb in "ABC"},
         chunks={kb: count(ResearchChunk, kb) for kb in "ABC"},
         embedding_column=column,
-        tavily_credits_today=credits_used_today(db),
-        tavily_daily_cap=get_settings().tavily_daily_credit_cap,
+        web_lookups_today=lookups_today(db),
+        web_sources=enabled_sources(),
     )
 
 
@@ -360,4 +363,58 @@ def project_insights(
     for items in groups.values():
         for item in items:
             out.by_kb[item.kb] = out.by_kb.get(item.kb, 0) + 1
+    return out
+
+
+# ------------------------------------------------------------------ coverage of the requirements
+
+
+COVERAGE_MAX = 12
+PRIORITY_ORDER = {"must": 0, "should": 1, "could": 2}
+
+
+@router.get("/projects/{project_id}/coverage", response_model=CoverageOut, dependencies=[Depends(limit_heavy)])
+def requirement_coverage(
+    project: Project = Depends(get_owned_project),
+    db: Session = Depends(get_db),
+) -> CoverageOut:
+    """For the project's most important requirements (must first, at most ``COVERAGE_MAX``),
+    search the knowledge and report whether any authentic excerpt supports each one. A
+    requirement with nothing behind it is a gap the research has not closed. No model call."""
+    version = current_version(db, project)
+    if version is None:
+        return CoverageOut()
+    reqs = requirement_dicts(version)
+    profile = build_profile(project.title, version.structured_idea, reqs, version.idea_text)
+    scope = retrieval.Scope(user_id=project.user_id, project_id=project.id)
+    ranked = sorted(reqs, key=lambda r: PRIORITY_ORDER.get(r.get("priority") or "should", 1))
+    out = CoverageOut(total=len(reqs))
+    checked = ranked[:COVERAGE_MAX]
+    # same rule as the evidence view: search once per requirement, focus every authentic
+    # passage, and file each excerpt under the requirement it serves best (whichever
+    # search found it). A requirement with nothing filed under it has no evidence yet.
+    found: dict[str, InsightItem] = {}
+    searched = 0
+    for req in checked:
+        description = req.get("description") or ""
+        query = " ".join(profile.words(profile.topic[:2] + terms_of(description)[:6]))
+        try:
+            passages = retrieval.search(db, query, scope=scope, k=8, rerank=False)
+        except Exception:  # noqa: BLE001 - an empty or unavailable index: report what was checked
+            db.rollback()
+            break
+        searched += 1
+        for p in passages:
+            if not is_authentic(p.content, profile, p.kb, p.source_type):
+                continue
+            for e in focus(p.content, profile, max_sentences=2, max_chars=400):
+                label = e.need or description
+                found.setdefault(label, InsightItem(text=e.text, title=p.title, url=p.url, kb=p.kb,
+                                                    source_type=p.source_type))
+    for req in checked[:searched]:
+        description = req.get("description") or ""
+        excerpt = found.get(description)
+        out.rows.append(CoverageRow(description=description, priority=req.get("priority"),
+                                    covered=excerpt is not None, excerpt=excerpt))
+    out.checked = searched
     return out

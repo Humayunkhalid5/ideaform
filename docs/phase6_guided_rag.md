@@ -83,7 +83,7 @@ checklist.
 
 * **Location** comes from the new-project form, the Understanding tab, or NLP, and is only
   kept when the founder actually wrote it (`pipeline.adopt_location`).
-* **Sources.** A web search for the place (keyless open web, or Tavily when a key is set;
+* **Sources.** A web search for the place (IdeaForm's keyless open-web scraper;
   section 13) plus focused passages from the knowledge bases
   (`blueprint.agent.knowledge_support`). IdeaForm does not scrape Google or Reddit: it uses
   official search APIs and the polite crawler (robots.txt, rate limits).
@@ -111,7 +111,7 @@ checklist.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `TAVILY_API_KEY` | empty | Optional paid search; without it discovery is keyless (section 13) |
+| `SEARCH_SOURCES` | wikipedia,hackernews,github | Discovery sources of the keyless scraper (section 13); `arxiv` is opt-in |
 | `SCRAPER_CONTACT` | empty | Email or URL added to the crawler and open-data User-Agent (Wikipedia asks for one) |
 | `AUTO_IMPROVE_ROUNDS` | 2 | Self-improvement rounds per non-technical analysis |
 | `AUTO_IMPROVE_TARGET_SCORE` | 80 | Stop when the overall score reaches this |
@@ -187,20 +187,26 @@ Editing the specification updates everything built on it, with no button to pres
 
 ## 13. Keyless discovery, live updates and request safety
 
-**Open-web discovery** (`services/research/openweb.py`). Without `TAVILY_API_KEY` (or with
-`SEARCH_PROVIDER=openweb`) research finds pages through official, keyless APIs; Tavily, when
-configured, falls back to the same provider before the curated seed URLs:
+**Open-web discovery** (`services/research/sources.py`, used by `openweb.py`). Research finds
+pages through official, keyless APIs only (Tavily was removed in December 2026), then the
+curated seed URLs when every API is unreachable. Run it by hand with
+`python -m app.services.research.cli "your idea" --fetch 3` from `backend/`:
 
 * Wikipedia search (MediaWiki API) with the articles' lead sections, and Hacker News (Algolia
   API) for founders' write-ups and the articles builders discuss. A hit must share the
   project's subject or two of its key terms (`openweb.on_topic`); the planner's own words
   ("market size demand growth") do not count. The crawler then reads the pages, and the
   authenticity filter (section 12) decides what reaches the user.
+* GitHub repository search (unauthenticated, 10 searches a minute) for open-source
+  alternatives, read through the README; arXiv (opt-in, one call every 3 s) for studies;
+  Wikidata (property P856) for a competitor's official website.
+* Each API host has a minimum interval between calls, and a 403/429 answer pauses that
+  source (`Retry-After` honoured) instead of retrying it.
 * OpenStreetMap for places: Photon geocoding (Nominatim as fallback), then one Overpass query
   for coworking spaces, shared offices, incubators and tech parks in the place's bounding
   box, trying the public mirrors in turn within 80 s.
-* Every answer is cached in `search_cache` for `TAVILY_CACHE_TTL_HOURS` (provider `openweb` or
-  `osm`). Reddit and Google are not used: their terms forbid automated access without an
+* Every answer is cached in `search_cache` for `SEARCH_CACHE_TTL_HOURS` (provider `openweb`, `osm`
+  or `wikidata`). Reddit, Google and Stack Overflow are not used: their terms forbid automated access without an
   agreement.
 
 **Shared datasets.** `scripts/seed_kb/tech_saas_subset.py` (Y Combinator directory and the

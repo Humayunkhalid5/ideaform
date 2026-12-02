@@ -242,8 +242,8 @@ export interface KnowledgeStats {
   kb: Record<KnowledgeBase, number>;
   chunks: Record<KnowledgeBase, number>;
   embedding_column: string;
-  tavily_credits_today: number;
-  tavily_daily_cap: number;
+  web_lookups_today: number;
+  web_sources: string[];
 }
 
 // ------------------------------------------------------------------ Phase 3: evaluation
@@ -539,6 +539,18 @@ export interface Insights {
   }[];
   by_kb: Record<string, number>;
   knowledge_size: Record<string, number>;
+}
+
+/** Which requirements the knowledge supports (RAG), most important first */
+export interface Coverage {
+  checked: number;
+  total: number;
+  rows: {
+    description: string;
+    priority: Priority | null;
+    covered: boolean;
+    excerpt: Insights["groups"][number]["items"][number] | null;
+  }[];
 }
 
 export type SuggestionStatus = "open" | "added" | "dismissed";

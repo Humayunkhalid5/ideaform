@@ -20,6 +20,8 @@ class Settings(BaseSettings):
 
     # llm provider: hosted Groq API
     groq_api_key: str | None = None
+    # more keys, comma separated: when one hits its rate or daily limit the next is used
+    groq_api_keys: str | None = None
     groq_base_url: str = "https://api.groq.com/openai/v1"
     llm_model_fast: str = "openai/gpt-oss-20b"
     llm_model_strong: str = "openai/gpt-oss-120b"
@@ -30,15 +32,11 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
-    # live discovery
-    search_provider: str = "tavily"
-    tavily_api_key: str | None = None
-    tavily_max_results: int = 10
-    tavily_results_per_run: int = 40
-    tavily_search_depth: str = "basic"
-    tavily_cache_ttl_hours: int = 168
-    tavily_daily_credit_cap: int = 200  # hard stop on paid calls per UTC day
-    tavily_base_url: str = "https://api.tavily.com"
+    # live discovery: IdeaForm's own scraper over official, keyless APIs (research.sources)
+    search_sources: str = "wikipedia,hackernews,github"  # comma-separated; "arxiv" can be added
+    search_max_results: int = 10  # candidate pages per research query
+    search_results_per_run: int = 40  # candidate pages per research run
+    search_cache_ttl_hours: int = 168
 
     # knowledge engine (Phase 2)
     embedding_backend: str = "sentence-transformers"  # sentence-transformers | hashing (tests)

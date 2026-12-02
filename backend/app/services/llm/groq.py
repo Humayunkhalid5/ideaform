@@ -86,6 +86,36 @@ def _daily_cap(response: httpx.Response) -> bool:
     return "tokens per day" in detail or "(tpd)" in detail
 
 
+# ---- several API keys: (key, model) -> time until which it must not be used.
+# Daily caps are per key and per model, so one key's exhausted model leaves the others usable.
+_BLOCKED_UNTIL: dict[tuple[str, str], float] = {}
+_ROTATION = [0]
+DAILY_BLOCK_SECONDS = 6 * 3600  # Groq's daily window rolls; check the key again after a while
+
+
+def _all_keys(settings: Settings) -> list[str]:
+    keys: list[str] = []
+    for raw in [settings.groq_api_key or "", *(settings.groq_api_keys or "").split(",")]:
+        key = raw.strip()
+        if key and key not in keys:
+            keys.append(key)
+    return keys
+
+
+def _usable_keys(keys: list[str], model: str) -> list[str]:
+    """Keys not blocked for ``model``, starting from a rotating position to spread the load."""
+    now = time.time()
+    if not keys:
+        return []
+    start = _ROTATION[0] % len(keys)
+    ordered = keys[start:] + keys[:start]
+    return [k for k in ordered if _BLOCKED_UNTIL.get((k, model), 0) <= now]
+
+
+def _block(key: str, model: str, seconds: float) -> None:
+    _BLOCKED_UNTIL[(key, model)] = max(_BLOCKED_UNTIL.get((key, model), 0), time.time() + seconds)
+
+
 class GroqProvider(LLMProvider):
     name = "groq"
 
@@ -93,18 +123,20 @@ class GroqProvider(LLMProvider):
         self.fast_model = settings.llm_model_fast
         self.strong_model = settings.llm_model_strong
         self._base_url = settings.groq_base_url.rstrip("/")
-        self._api_key = settings.groq_api_key
+        self._keys = _all_keys(settings)
+        self._api_key = self._keys[0] if self._keys else None
         self._timeout = settings.llm_request_timeout
         self._temperature = settings.llm_temperature
         self._max_tokens = settings.llm_max_tokens
 
-    def _headers(self) -> dict[str, str]:
-        if not self._api_key:
+    def _headers(self, key: str | None = None) -> dict[str, str]:
+        key = key or self._api_key
+        if not key:
             raise LLMNotConfigured(
                 "GROQ_API_KEY is not set. Put it in .env (never in code or in a commit)."
             )
         return {
-            "Authorization": f"Bearer {self._api_key}",
+            "Authorization": f"Bearer {key}",
             "Content-Type": "application/json",
         }
 
@@ -163,12 +195,15 @@ class GroqProvider(LLMProvider):
         last_error = "unknown error"
 
         attempt, rate_limited, fell_back = 0, 0, False
+        _ROTATION[0] += 1
         while True:
             attempt += 1
             wait: float | None = None
+            usable = _usable_keys(self._keys, payload["model"])
+            key = usable[0] if usable else self._api_key
             try:
                 with httpx.Client(timeout=self._timeout) as client:
-                    response = client.post(url, headers=self._headers(), json=payload)
+                    response = client.post(url, headers=self._headers(key), json=payload)
             except httpx.HTTPError as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
                 logger.warning("groq transport error (attempt %s/%s)", attempt, MAX_ATTEMPTS)
@@ -192,6 +227,13 @@ class GroqProvider(LLMProvider):
                     continue
                 if response.status_code not in RETRYABLE_STATUS:
                     raise LLMError(f"Groq request failed ({last_error})")
+                if response.status_code == 429 and _daily_cap(response) and key:
+                    _block(key, payload["model"], DAILY_BLOCK_SECONDS)
+                    if _usable_keys(self._keys, payload["model"]):
+                        # another key still has today's budget for this model: use it at once
+                        logger.warning("groq daily token cap on one key; switching to the next key")
+                        attempt -= 1
+                        continue
                 if response.status_code == 429 and _daily_cap(response):
                     # tokens-per-DAY cap: waiting a minute cannot help. Use the fast model,
                     # which has its own daily budget, once; otherwise fail at once
@@ -202,12 +244,18 @@ class GroqProvider(LLMProvider):
                         model, fell_back = self.fast_model, True
                         continue
                     raise LLMError(
-                        "Groq's daily token limit for this API key is used up "
+                        "Groq's daily token limit is used up on every configured API key "
                         f"({last_error[:160]}). It resets within 24 hours; try again later."
                     )
                 if response.status_code == 429:
                     rate_limited += 1
                     wait = _retry_after(response)
+                    if key:
+                        _block(key, payload["model"], wait or 20)
+                        if _usable_keys(self._keys, payload["model"]):
+                            # per-minute limit on this key: another key answers without waiting
+                            logger.warning("groq rate limit on one key; switching to the next key")
+                            continue
                 logger.warning(
                     "groq retryable error %s (attempt %s), waiting %s s",
                     response.status_code,

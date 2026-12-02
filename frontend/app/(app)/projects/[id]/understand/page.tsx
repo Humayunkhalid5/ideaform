@@ -31,6 +31,7 @@ import { ClarifyCard } from "@/components/understand/ClarifyCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Select, Textarea } from "@/components/ui/field";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -608,24 +609,22 @@ export default function UnderstandPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {error && <ErrorNotice message={error} onRetry={load} />}
 
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
-          <p className="t-label text-primary">{guided ? "Specification" : "Extracted requirements"}</p>
-          <h2 className="t-section mt-0.5 text-ink">
-            {guided ? "IdeaForm completed your specification" : "Here is how IdeaForm understood your idea"}
-          </h2>
-          <p className="t-body mt-0.5 text-muted">
-            {guided
-              ? autoDone
-                ? "You described the idea; IdeaForm decided everything else, from the core journeys to security and privacy. Nothing needs your confirmation."
-                : "Rebuild the specification and IdeaForm will decide every requirement for you."
-              : "Everything below comes from your own words. Confirm what is true before the analysis builds on it."}
-          </p>
-        </div>
-        <div className={cn("flex flex-wrap items-center gap-2", guided && "hidden")}>
+      <PageHeader
+        eyebrow={guided ? "Specification" : "Extracted requirements"}
+        title={guided ? "IdeaForm completed your specification" : "Here is how IdeaForm understood your idea"}
+        description={
+          guided
+            ? autoDone
+              ? "You described the idea; IdeaForm decided everything else, from the core journeys to security and privacy. Nothing needs your confirmation."
+              : "Rebuild the specification and IdeaForm will decide every requirement for you."
+            : "Everything below comes from your own words. Confirm what is true before the analysis builds on it."
+        }
+        actions={
+          guided ? undefined : (
+            <>
           <span className="rounded-full bg-surface px-3 py-1.5 font-mono text-[12px] tabular text-muted shadow-sm">
             {confirmed}/{requirements.length} confirmed
           </span>
@@ -641,96 +640,103 @@ export default function UnderstandPage() {
             {bulkBusy ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCheck className="size-3.5" />}
             Confirm all
           </Button>
-        </div>
-      </div>
+            </>
+          )
+        }
+      />
 
-      <div className="flex flex-col gap-5">
-        <aside aria-label="Specification summary" className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <Card className="order-last flex flex-col gap-2.5">
+      {/* the project's place and working mode sit at the top, apart from the requirements */}
+      <section
+        aria-label="Location and mode"
+        className="if-card flex flex-col divide-y divide-line p-0 md:flex-row md:divide-x md:divide-y-0"
+      >
+        <div className="flex min-w-0 flex-1 flex-col gap-2 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 t-sub text-ink">
+              <MapPin className="size-4 text-accent" /> Location
+            </h3>
+            {!editingPlace && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setPlace(project.location ?? "");
+                  setEditingPlace(true);
+                }}
+              >
+                {project.location ? "Change location" : "Add location"}
+              </Button>
+            )}
+          </div>
+          {editingPlace ? (
+            <form
+              className="flex flex-col gap-2 sm:flex-row"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveLocation();
+              }}
+            >
+              <label htmlFor="project-place" className="sr-only">
+                City and country
+              </label>
+              <input
+                id="project-place"
+                value={place}
+                maxLength={200}
+                autoFocus
+                onChange={(event) => setPlace(event.target.value)}
+                placeholder="City and country, e.g. Lahore, Pakistan"
+                className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-[13px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
+              />
+              <div className="flex shrink-0 gap-2">
+                <Button type="submit" size="sm" disabled={savingPlace}>
+                  {savingPlace && <Loader2 className="size-3.5 animate-spin" />} Save
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setEditingPlace(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <p className="text-[13px] leading-snug">
+              <span className={project.location ? "font-medium text-ink" : "text-muted"}>
+                {project.location || "Not given"}
+              </span>
+              <span className="text-muted">
+                {" · "}
+                {project.category === "business"
+                  ? "Research and the launch plan look for sources, incubators, grants and rules in this place."
+                  : "Research looks for market and compliance sources about this place."}
+              </span>
+            </p>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 t-sub text-ink">
               {guided ? <UserRound className="size-4 text-accent" /> : <Wrench className="size-4 text-accent" />}
               {guided ? "IdeaForm decides the details" : "You review the details"}
             </h3>
-            <p className="text-[12px] leading-snug text-muted">
-              {guided
-                ? "Requirements, security and launch scope are set for you, and improvements are applied as one plan."
-                : "You confirm or edit each requirement and choose which improvements to apply."}
-            </p>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => switchMode(guided ? "technical" : "non_technical")}
-              disabled={busy}
-              className="self-start"
-            >
+            <Button variant="secondary" size="sm" onClick={() => switchMode(guided ? "technical" : "non_technical")} disabled={busy}>
               {switching && <Loader2 className="size-3.5 animate-spin" />}
               {guided ? "Switch to technical mode" : "Let IdeaForm decide instead"}
             </Button>
-            {guided && !autoDone && (
-              <p className="text-[11.5px] leading-snug text-warning">
-                Rebuild the specification to let IdeaForm fill in every requirement.
-              </p>
-            )}
-          </Card>
+          </div>
+          <p className="text-[13px] leading-snug text-muted">
+            {guided
+              ? "Requirements, security and launch scope are set for you, and improvements are applied as one plan."
+              : "You confirm or edit each requirement and choose which improvements to apply."}
+          </p>
+          {guided && !autoDone && (
+            <p className="text-[12px] leading-snug text-warning">
+              Rebuild the specification to let IdeaForm fill in every requirement.
+            </p>
+          )}
+        </div>
+      </section>
 
-          <Card className="order-last flex flex-col gap-2">
-            <h3 className="flex items-center gap-1.5 t-sub text-ink">
-              <MapPin className="size-4 text-accent" /> Location
-            </h3>
-            {editingPlace ? (
-              <form
-                className="flex flex-col gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void saveLocation();
-                }}
-              >
-                <label htmlFor="project-place" className="sr-only">
-                  City and country
-                </label>
-                <input
-                  id="project-place"
-                  value={place}
-                  maxLength={200}
-                  autoFocus
-                  onChange={(event) => setPlace(event.target.value)}
-                  placeholder="City and country, e.g. Lahore, Pakistan"
-                  className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-[13px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
-                />
-                <div className="flex gap-2">
-                  <Button type="submit" size="sm" disabled={savingPlace}>
-                    {savingPlace && <Loader2 className="size-3.5 animate-spin" />} Save
-                  </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditingPlace(false)}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <>
-                <p className={cn("text-[12.5px]", project.location ? "text-ink" : "text-muted")}>
-                  {project.location || "Not given"}
-                </p>
-                <p className="text-[11.5px] leading-snug text-muted">
-                  {project.category === "business"
-                    ? "The startup launch plan searches this place for incubators, grants and registration rules."
-                    : "Used for local market and compliance research."}
-                </p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="self-start"
-                  onClick={() => {
-                    setPlace(project.location ?? "");
-                    setEditingPlace(true);
-                  }}
-                >
-                  {project.location ? "Change location" : "Add location"}
-                </Button>
-              </>
-            )}
-          </Card>
-
+      <div className="flex flex-col gap-6">
+        <aside aria-label="Specification summary" className="-mb-4 gap-4 md:columns-2 xl:columns-3 [&>*]:mb-4 [&>*]:break-inside-avoid">
           {guided && structured?.user_text && (
             <Card className="flex flex-col gap-2">
               <h3 className="t-sub text-ink">Your words</h3>
@@ -932,7 +938,7 @@ export default function UnderstandPage() {
           </Card>
         )}
 
-        <section aria-label="Requirements" className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+        <section aria-label="Requirements" className="grid min-w-0 items-start gap-6 xl:grid-cols-2">
           {requirements.length === 0 ? (
             <Card className="flex flex-col items-start gap-3">
               <span className="grid size-10 place-items-center rounded-lg bg-warning-soft text-warning">
@@ -953,13 +959,13 @@ export default function UnderstandPage() {
           ) : (
             grouped.map((group) =>
               group.items.length === 0 ? null : (
-                <div key={group.type} className="flex flex-col gap-2">
-                  <div className="flex items-baseline gap-2 px-1">
+                <div key={group.type} className="flex flex-col gap-3">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1">
                     <h4 className="t-label text-muted">{group.label}</h4>
                     <span className="font-mono text-[11px] text-muted/70">{group.items.length}</span>
                     <span className="text-[11px] text-muted/70">· {group.blurb}</span>
                   </div>
-                  <ul className="flex flex-col gap-2">
+                  <ul className="flex flex-col gap-2.5">
                     {group.items.map((requirement) =>
                       editingId === requirement.id ? (
                       <li
@@ -1079,7 +1085,7 @@ export default function UnderstandPage() {
 
       </div>
 
-      <div className="sticky bottom-20 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-e1 lg:bottom-4">
+      <div className="z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-e1 lg:sticky lg:bottom-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary">
             <CheckCheck className="size-4" />

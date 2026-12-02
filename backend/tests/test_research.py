@@ -1,4 +1,4 @@
-"""Research Agent, Tavily discovery (cache, cap, fallback) and crawl compliance."""
+"""Research Agent, open-web discovery (cache, lookup counts, fallback) and crawl compliance."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from app.config import get_settings
 from app.models.scrape import CrawlPage, ScrapeJob
 from app.models.search import SearchCache, SearchUsage
 from app.services.research import discovery
-from app.services.research.discovery import SearchHit, TavilyProvider
+from app.services.research.discovery import SearchHit
+from app.services.research.openweb import OpenWebProvider
 from app.services.scrapers.crawler import Crawler, CrawlTarget
 from app.services.scrapers.fetcher import FetchResult
 from app.services.scrapers.guard import Decision
@@ -60,7 +61,7 @@ class FakeProvider:
 
     def search(self, db, query, *, max_results, category=None):
         self.queries.append(query)
-        return [SearchHit(url=u, title=u, origin="tavily") for u in self.urls]
+        return [SearchHit(url=u, title=u, origin="wikipedia") for u in self.urls]
 
 
 def _page(title, topic="tutoring"):
@@ -134,63 +135,53 @@ def test_crawler_respects_page_cap(db_session, project_row, monkeypatch):
     assert len(fetcher.calls) == 2
 
 
-# ------------------------------------------------------------------ Tavily discovery
+# ------------------------------------------------------------------ open-web discovery
 
 
-def _transport(responses, calls):
+def _wiki_transport(responses, calls):
+    """Wikipedia answers from ``responses`` (status, search titles); other sources are down."""
     def handler(request: httpx.Request):
-        calls.append(json.loads(request.content))
-        status, body = responses.pop(0) if responses else (200, {"results": []})
-        return httpx.Response(status, json=body)
+        calls.append(request.url.host)
+        if request.url.host != "en.wikipedia.org":
+            return httpx.Response(503)
+        if request.url.params.get("prop") == "extracts":
+            return httpx.Response(200, json={"query": {"pages": {}}})
+        status, titles = responses.pop(0) if responses else (200, [])
+        return httpx.Response(status, json={"query": {"search": [
+            {"title": t, "snippet": f"{t} tutoring marketplace"} for t in titles]}})
 
     return httpx.MockTransport(handler)
 
 
-@pytest.fixture
-def tavily_key(monkeypatch):
-    monkeypatch.setattr(get_settings(), "tavily_api_key", "tvly-test-key-123")
-
-
-def test_tavily_success_is_cached_and_counted(db_session, tavily_key):
+def test_discovery_is_cached_and_lookups_are_counted(db_session):
     calls = []
-    body = {"results": [{"url": "https://a.test/1", "title": "A", "content": "snippet", "score": 0.9}]}
-    provider = TavilyProvider(transport=_transport([(200, body)], calls))
+    provider = OpenWebProvider(transport=_wiki_transport([(200, ["Tutoring marketplace"])], calls))
     hits = provider.search(db_session, "tutor marketplace competitors", max_results=5)
-    assert [h.url for h in hits] == ["https://a.test/1"] and hits[0].origin == "tavily"
-    assert calls[0]["search_depth"] == "basic" and calls[0]["include_raw_content"] is False
+    assert [h.origin for h in hits] == ["wikipedia"] and hits[0].url.endswith("/Tutoring_marketplace")
+    n = len(calls)
     again = provider.search(db_session, "Tutor   marketplace COMPETITORS", max_results=5)
-    assert len(calls) == 1 and again[0].origin == "cache"  # normalised query hits the cache
-    assert discovery.credits_used_today(db_session) == 1
+    assert len(calls) == n and again[0].origin == "cache"  # normalised query hits the cache
+    assert discovery.lookups_today(db_session, "wikipedia") == 1
+    assert discovery.lookups_today(db_session) == 3  # wikipedia, hackernews, github each asked once
 
 
-def test_tavily_daily_cap_uses_fallbacks(db_session, tavily_key, monkeypatch):
-    monkeypatch.setattr(get_settings(), "tavily_daily_credit_cap", 0)
+def test_discovery_outage_falls_back_to_stale_cache_then_seeds(db_session, monkeypatch):
+    monkeypatch.setattr(get_settings(), "search_cache_ttl_hours", 0)  # everything is stale
     calls = []
-    provider = TavilyProvider(transport=_transport([], calls))
-    hits = provider.search(db_session, "laundry pickup app", max_results=5, category="business")
-    assert calls == []  # no paid call over the cap
-    assert hits and all(h.origin == "seed" for h in hits)
-
-
-def test_tavily_failure_falls_back_to_stale_cache_then_seeds(db_session, tavily_key, monkeypatch):
-    monkeypatch.setattr(get_settings(), "tavily_cache_ttl_hours", 0)  # everything is stale
-    calls = []
-    provider = TavilyProvider(transport=_transport(
-        [(200, {"results": [{"url": "https://old.test", "title": "Old"}]}), (401, {"detail": "bad key"})], calls))
+    provider = OpenWebProvider(transport=_wiki_transport(
+        [(200, ["Clinic scheduling software"])], calls))
     provider.search(db_session, "clinic scheduling software", max_results=5)
     stale = provider.search(db_session, "clinic scheduling software", max_results=5)
-    assert [h.origin for h in stale] == ["stale-cache"] and stale[0].url == "https://old.test"
+    assert [h.origin for h in stale] == ["stale-cache"]
 
-    seeds = TavilyProvider(transport=_transport([(432, {})], [])).search(
-        db_session, "never searched before", max_results=3, category="technology")
+    down = OpenWebProvider(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
+    seeds = down.search(db_session, "never searched before", max_results=3, category="technology")
     assert seeds and all(h.origin == "seed" for h in seeds)
 
 
-def test_tavily_without_key_never_calls_out(db_session, monkeypatch):
-    monkeypatch.setattr(get_settings(), "tavily_api_key", None)
-    calls = []
-    hits = TavilyProvider(transport=_transport([], calls)).search(db_session, "x y z", max_results=3)
-    assert calls == [] and all(h.origin == "seed" for h in hits)
+def test_search_provider_is_the_keyless_scraper():
+    assert isinstance(discovery.get_search_provider(), OpenWebProvider)
+    assert not hasattr(get_settings(), "tavily_api_key")
 
 
 # ------------------------------------------------------------------ Research Agent end to end
@@ -262,3 +253,14 @@ def test_research_respects_token_quota(client, auth, project, fake_llm, db_sessi
 def test_search_cache_tables_exist(db_session):
     assert db_session.scalar(select(SearchCache).limit(1)) is None
     assert db_session.scalar(select(SearchUsage).limit(1)) is None
+
+
+def test_queries_are_about_the_founders_place():
+    from app.services.research.planner import ResearchQuery, local_queries, localize
+
+    local = [q.query for q in local_queries("ClinicQueue - walk-in clinic queue app", "Karachi, Pakistan")]
+    assert local[0] == "walk in clinic queue app market in Karachi Pakistan"
+    plan = localize([ResearchQuery(query="clinic queue app competitors", intent="competitors"),
+                     ResearchQuery(query="queue app trends", intent="trends")], "Karachi, Pakistan")
+    assert [q.query for q in plan] == ["clinic queue app competitors Pakistan", "queue app trends"]
+    assert local_queries("Anything", None) == [] and localize(plan, "") == plan

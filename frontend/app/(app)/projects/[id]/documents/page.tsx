@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type { ReportsResponse } from "@/lib/types";
@@ -70,14 +71,14 @@ function DocumentsView() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex items-baseline gap-2.5">
-          <h2 className="t-title text-ink">Documents</h2>
-          <span className="font-mono text-[12px] text-muted">v{data.version_no}</span>
-        </div>
-        {data.has_evaluation && (
-          <div className="flex items-center gap-2">
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Documents"
+        title="Reports and plans"
+        meta={`v${data.version_no}`}
+        actions={
+          data.has_evaluation ? (
+            <>
             <Button variant="secondary" size="sm" onClick={rebuild} disabled={building}>
               {building ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCw className="size-3.5" />}
               {data.reports.length ? "Rebuild from evaluation" : "Build documents"}
@@ -85,11 +86,12 @@ function DocumentsView() {
             <Link href={`/projects/${id}/export`} className={buttonStyles("secondary", "sm")}>
               Export <ArrowRight className="size-3.5" />
             </Link>
-          </div>
-        )}
-      </div>
+            </>
+          ) : undefined
+        }
+      />
 
-      <Disclaimer text="Built by the Documentation Agent from the stored evaluation: no extra model call, and every citation is one the evidence validation accepted." />
+      <Disclaimer text="Built by the Documentation step from the stored evaluation: no extra model call, and every citation is one the evidence validation accepted." />
       {error && <ErrorNotice message={error} onRetry={load} />}
 
       {!data.has_evaluation ? (
@@ -163,7 +165,7 @@ function DocumentsView() {
                 </div>
               </>
             ) : (
-              <div className="p-6 text-[13px] text-muted">This document has not been built for this version.</div>
+              <div className="p-6 text-[13px] text-muted">This document is built from the evaluation of this version.</div>
             )}
           </Card>
         </div>

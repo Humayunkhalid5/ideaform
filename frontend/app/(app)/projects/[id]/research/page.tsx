@@ -26,6 +26,7 @@ import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Input, Select } from "@/components/ui/field";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -107,7 +108,7 @@ function termsFrom(text: string): string[] {
 
 function Stat({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: string; icon: ReactNode }) {
   return (
-    <Card className="flex items-start gap-3 p-4">
+    <Card className="flex h-full items-start gap-3">
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
         {icon}
       </span>
@@ -151,7 +152,7 @@ function SourceCard({
   }
 
   return (
-    <li className="if-card flex flex-col gap-3 p-4" data-testid="source-card">
+    <li className="if-card flex flex-col gap-3 p-5" data-testid="source-card">
       <div className="flex items-start gap-3">
         <span className="mt-0.5 rounded-md bg-primary-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
           E{marker}
@@ -308,24 +309,17 @@ export default function ResearchPage() {
   const [searching, setSearching] = useState(false);
   const [result, setResult] = useState<SearchResult | null>(null);
 
+  // every part loads on its own and shows as soon as it lands: no part waits for the slowest
   const load = useCallback(async () => {
     setError(null);
-    try {
-      const [project, list, runs, jobs, kstats] = await Promise.all([
-        api.project(id),
-        api.sources(id),
-        api.projectRuns(id, "research"),
-        api.crawl(id),
-        api.knowledgeStats(),
-      ]);
-      setTitle(project.title);
-      setSources(list);
-      setLastRun(runs[0] ?? null);
-      setCrawl(jobs[0] ?? null);
-      setStats(kstats);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load research.");
-    }
+    const fail = (err: unknown) => setError(err instanceof Error ? err.message : "Could not load research.");
+    await Promise.all([
+      api.project(id).then((p) => setTitle(p.title)).catch(fail),
+      api.sources(id).then(setSources).catch(fail),
+      api.projectRuns(id, "research").then((runs) => setLastRun(runs[0] ?? null)).catch(() => {}),
+      api.crawl(id).then((jobs) => setCrawl(jobs[0] ?? null)).catch(() => {}),
+      api.knowledgeStats().then(setStats).catch(() => {}),
+    ]);
   }, [id]);
 
   useEffect(() => {
@@ -337,10 +331,10 @@ export default function ResearchPage() {
 
   // a run started elsewhere (another tab, Celery) is polled until it finishes
   useEffect(() => {
-    if (!inFlight || running) return;
+    if ((!inFlight && !ctx.working) || running) return;
     const timer = window.setInterval(() => void load(), 5000);
     return () => window.clearInterval(timer);
-  }, [inFlight, running, load]);
+  }, [inFlight, ctx.working, running, load]);
 
   const busy = running || inFlight;
   const summary = (lastRun?.output ?? null) as ResearchSummary | null;
@@ -429,12 +423,12 @@ export default function ResearchPage() {
   const blocked = crawl?.pages.filter((p) => !p.robots_allowed) ?? [];
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       {error && <ErrorNotice message={error} onRetry={load} />}
       {busy && (
         <p role="status" className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary-soft/50 px-4 py-2.5 text-[13px] text-primary">
           <Loader2 className="size-4 animate-spin" />
-          Planning queries, searching with Tavily and reading the pages that allow it. This usually takes 2 to 3 minutes.
+          Planning queries, searching Wikipedia, Hacker News and GitHub, and reading the pages that allow it. This usually takes 2 to 3 minutes.
         </p>
       )}
       {notice && (
@@ -443,42 +437,39 @@ export default function ResearchPage() {
         </p>
       )}
 
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
-          <p className="t-label text-primary">Research</p>
-          <h2 className="t-section mt-0.5 text-ink">Evidence for this idea</h2>
-          <p className="t-body mt-0.5 max-w-2xl text-muted">
-            Sources found on the web with Tavily, fetched by our own scraper (robots.txt respected),
-            plus documents you upload. Every passage keeps its link and date.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".pdf,.docx,.txt,.md"
-            className="hidden"
-            onChange={onUpload}
-            data-testid="upload-input"
-          />
-          <Button variant="secondary" onClick={() => fileInput.current?.click()} disabled={uploading}>
-            {uploading ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" />}
-            Upload document
-          </Button>
-          {/* research runs as part of the analysis; a technical user can steer it with own sources */}
-          {!ctx.guided && (
-            <Button variant="secondary" onClick={() => setShowAdd((v) => !v)}>
-              <Link2 className="size-4" /> Add source
+      <PageHeader
+        eyebrow="Research"
+        title="Evidence for this idea"
+        description="Sources found on the web, fetched by our own scraper (robots.txt respected), plus documents you upload. Every passage keeps its link and date."
+        actions={
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".pdf,.docx,.txt,.md"
+              className="hidden"
+              onChange={onUpload}
+              data-testid="upload-input"
+            />
+            <Button variant="secondary" onClick={() => fileInput.current?.click()} disabled={uploading}>
+              {uploading ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" />}
+              Upload document
             </Button>
-          )}
-        </div>
-      </div>
+            {/* research runs as part of the analysis; a technical user can steer it with own sources */}
+            {!ctx.guided && (
+              <Button variant="secondary" onClick={() => setShowAdd((v) => !v)}>
+                <Link2 className="size-4" /> Add source
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* the first thing on the tab: what the knowledge says about each requirement */}
       <EvidenceForRequirements projectId={id} />
 
       {showAdd && (
-        <Card className="flex flex-col gap-3 p-4">
+        <Card className="flex flex-col gap-3">
           <p className="text-[13px] text-muted">
             Add a page you trust and/or an extra search query; both are included in the next research run.
           </p>
@@ -504,7 +495,7 @@ export default function ResearchPage() {
         </Card>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Project sources" value={sources.length} hint={`${passages} passages`} icon={<BookOpen className="size-4" />} />
         <Stat
           label="Last research"
@@ -535,7 +526,7 @@ export default function ResearchPage() {
       )}
 
       {summary && summary.unanswered_questions?.length > 0 && (
-        <Card className="flex gap-3 border-warning/30 bg-warning-soft/40 p-4">
+        <Card className="flex gap-3 border-warning/30 bg-warning-soft/40">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
           <div>
             <p className="text-[13px] font-medium text-ink">Thin evidence for some questions</p>
@@ -548,8 +539,8 @@ export default function ResearchPage() {
         </Card>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[200px_minmax(0,1fr)]">
-        <nav className="flex gap-1 overflow-x-auto lg:flex-col" aria-label="Filter sources">
+      <div className="grid gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
+        <nav className="flex gap-1 overflow-x-auto lg:sticky lg:top-28 lg:flex-col lg:self-start" aria-label="Filter sources">
           {FILTERS.map((f) => {
             const count = sources.filter((s) => matchesFilter(s, f.key)).length;
             return (
@@ -559,8 +550,8 @@ export default function ResearchPage() {
                 onClick={() => setFilter(f.key)}
                 aria-pressed={filter === f.key}
                 className={cn(
-                  "flex items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-left text-[13px] transition-colors",
-                  filter === f.key ? "bg-primary-soft font-medium text-primary" : "text-muted hover:bg-surface-soft hover:text-ink",
+                  "flex items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-left text-[13px]",
+                  filter === f.key ? "bg-primary-soft font-medium text-primary" : "if-tab text-muted",
                 )}
               >
                 {f.label}
@@ -571,7 +562,7 @@ export default function ResearchPage() {
         </nav>
 
         <div className="flex min-w-0 flex-col gap-5">
-          {visible.length === 0 ? (
+          {visible.length === 0 && sources.length === 0 && (busy || ctx.working) ? null : visible.length === 0 ? (
             <EmptyState
               title={sources.length ? "Nothing in this filter" : "No research yet"}
               body={
@@ -596,7 +587,7 @@ export default function ResearchPage() {
             />
           ) : (
             <>
-              <ul className="flex flex-col gap-3">
+              <ul className="flex flex-col gap-4">
                 {visible.filter((s) => s.relevant !== false).map((source) => (
                   <SourceCard
                     key={source.id}
@@ -630,7 +621,7 @@ export default function ResearchPage() {
             </>
           )}
 
-          <Card className="flex flex-col gap-3 p-4">
+          <Card className="flex flex-col gap-3">
             <div>
               <h3 className="t-sub text-ink">Ask the knowledge base</h3>
               <p className="text-[12.5px] text-muted">
@@ -674,7 +665,7 @@ export default function ResearchPage() {
           </Card>
 
           {summary?.queries?.length ? (
-            <details className="if-card p-4 text-[12.5px]">
+            <details className="if-card p-5 text-[12.5px]">
               <summary className="cursor-pointer font-medium text-ink">
                 Queries used in the last run ({summary.queries.length})
               </summary>
@@ -689,7 +680,7 @@ export default function ResearchPage() {
           ) : null}
 
           {crawl && crawl.pages.length > 0 && (
-            <details className="if-card p-4 text-[12.5px]">
+            <details className="if-card p-5 text-[12.5px]">
               <summary className="cursor-pointer font-medium text-ink">
                 Crawl log: {crawl.pages.length} URLs, {blocked.length} blocked by robots.txt or terms
               </summary>
@@ -718,7 +709,7 @@ export default function ResearchPage() {
             </details>
           )}
 
-          <Card className="flex items-start gap-3 border-dashed p-4">
+          <Card className="flex items-start gap-3 border-dashed">
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-soft text-muted">
               <BookOpen className="size-4" />
             </span>

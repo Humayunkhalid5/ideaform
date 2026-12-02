@@ -1,7 +1,8 @@
 """Research Agent v1 (AI_DESIGN 6.3).
 
 1. Plan 4-8 queries from the structured idea (fast tier; template fallback).
-2. Discover candidate URLs with Tavily (cached, capped; stale cache and seeds as fallback).
+2. Discover candidate URLs with IdeaForm's own scraper over official open APIs
+   (``research.sources``; cached, stale cache and seeds as fallback).
 3. Crawl permitted pages through the robots/rate-limit guard and store them as
    private project knowledge (KB-C) with provenance in ``scrape_jobs``/``crawl_pages``.
 4. Retrieve evidence per query with hybrid search across KB-A/B/C.
@@ -31,7 +32,7 @@ from app.services.knowledge.focus import build_profile, focused_text, is_relevan
 from app.services.nlp.pipeline import _fail_run, _load, _start_run, requirement_dicts
 from app.services.research.findings import suggest_requirements
 from app.services.research.discovery import SearchHit, get_search_provider
-from app.services.research.planner import ResearchQuery, plan_queries
+from app.services.research.planner import ResearchQuery, place_words, plan_queries
 from app.services.scrapers.crawler import CrawlTarget, Crawler
 
 logger = logging.getLogger(__name__)
@@ -77,7 +78,8 @@ def run_research(
         structured = version.structured_idea or {}
         req_dicts = requirement_dicts(version)
         profile = build_profile(project.title, structured, req_dicts, version.idea_text)
-        planned, plan_result = plan_queries(structured, version.idea_text, project.title, req_dicts)
+        planned, plan_result = plan_queries(structured, version.idea_text, project.title, req_dicts,
+                                            location=project.location)
         queries: list[ResearchQuery] = list(planned)
         for q in extra_queries or []:
             if q.strip():
@@ -89,7 +91,7 @@ def run_research(
         query_log = []
         for q in queries:
             hits = provider.search(
-                db, q.query, max_results=settings.tavily_max_results, category=project.category
+                db, q.query, max_results=settings.search_max_results, category=project.category
             )
             per_query.append(hits)
             query_log.append(
@@ -102,7 +104,17 @@ def run_research(
             )
         db.commit()  # keep cache/usage rows even if crawling fails later
 
-        hits = _interleave(per_query, settings.tavily_results_per_run)
+        # with a location, pages about that place come first within each query's results
+        city, country = place_words(project.location)
+        if country:
+            marks = [w.lower() for w in (city, country) if w]
+
+            def local_first(hit: SearchHit) -> int:
+                text = f"{hit.title} {hit.snippet} {hit.url}".lower()
+                return 0 if any(m in text for m in marks) else 1
+
+            per_query = [sorted(h, key=local_first) for h in per_query]
+        hits = _interleave(per_query, settings.search_results_per_run)
         targets = [CrawlTarget(url=u.strip(), discovery_source="user") for u in (extra_urls or []) if u.strip()]
         targets += [
             CrawlTarget(url=h.url, discovery_source=h.origin, title_hint=h.title) for h in hits

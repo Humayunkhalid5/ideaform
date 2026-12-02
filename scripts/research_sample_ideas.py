@@ -1,7 +1,7 @@
 """Phase 2 gate: research every sample idea and check its evidence.
 
 For each project of the demo account (``scripts/seed_demo.py``): run understanding
-(Groq) if needed, run the Research Agent (Tavily + scraper into KB-C), then ask
+(Groq) if needed, run the Research Agent (open-API discovery + scraper into KB-C), then ask
 three questions per idea with hybrid retrieval and check that passages come back
 with source links that open. Writes ``data/eval/results/sample_research_<ts>.md``.
 
@@ -118,7 +118,7 @@ def main() -> None:
     path = RESULTS / f"sample_research_{datetime.now():%Y%m%d_%H%M%S}.md"
     lines = [
         f"# Research on the sample ideas ({datetime.now():%Y-%m-%d %H:%M})", "",
-        "Each idea: Research Agent run (Tavily discovery + own scraper into KB-C), then 3 hybrid-search "
+        "Each idea: Research Agent run (open-API discovery + own scraper into KB-C), then 3 hybrid-search "
         "questions (competitors, pricing, user needs). Links = cited source URLs that open (HTTP < 400).", "",
         "| Idea | Category | Queries | Fetched | Stored | Robots-skipped | KB-C sources | Questions answered | Links open | Time (s) |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",

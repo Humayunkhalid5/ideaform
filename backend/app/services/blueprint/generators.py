@@ -97,7 +97,7 @@ class Context:
     requirements: list[dict] = field(default_factory=list)  # kind, priority, text (stored rows)
     location: str = ""  # where the founder is based (launch plan)
     local_support: list[dict] = field(default_factory=list)  # web-search passages for that place
-    local_search: str = "ok"  # ok | empty (searched, nothing found) | off (no search key)
+    local_search: str = "ok"  # ok | empty (searched, nothing found) | off (search unreachable)
     local_places: list[dict] = field(default_factory=list)  # OpenStreetMap places near the founder
 
 

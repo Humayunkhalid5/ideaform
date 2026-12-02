@@ -17,7 +17,7 @@
 5. **Asynchronous long tasks:** heavy AI work runs in background workers, never blocking the UI.
 6. **Provider independence:** LLM and search providers sit behind interfaces.
 7. **Privacy by design:** project-level isolation for private knowledge.
-8. **Local intelligence, one search API:** every model, embedding, and reranker runs locally; Tavily is used only to discover URLs, and all content is fetched by our own scraper.
+8. **No paid search API:** discovery uses IdeaForm's own scraper over official, keyless APIs (Wikipedia, Hacker News, GitHub, optionally arXiv; Wikidata for official websites; OpenStreetMap for places), and all page content is fetched by our own crawler under robots.txt.
 
 ---
 
@@ -61,7 +61,7 @@ flowchart TB
 | --- | --- | --- |
 | User Application | Idea submission, dashboard, workspace, reports | Next.js, TypeScript, Tailwind, shadcn/ui |
 | Project Understanding | Classify idea, extract requirements, structure it | spaCy, Sentence Transformers, LLM |
-| Research Engine | Live web research, competitors, market data | Tavily for discovery; self-hosted scraper (httpx + Playwright) with robots.txt guard and per-platform adapters for content |
+| Research Engine | Live web research, competitors, market data | Own open-API discovery scraper (`research/sources.py`); self-hosted scraper (httpx + Playwright) with robots.txt guard and per-platform adapters for content |
 | Knowledge Engine | Ingestion, embeddings, hybrid retrieval, reranking | PostgreSQL + pgvector, local sentence-transformers + cross-encoder |
 | Intelligence Orchestrator | Runs agent workflows, validates, synthesises evidence | LangGraph, Pydantic |
 | Evaluation Engine | Six-dimension scoring, risks, improvements | Local LLM + retrieved evidence |
@@ -82,7 +82,7 @@ flowchart LR
     Worker --> DB
     Worker --> LLM[Groq LLM API - HTTPS]
     Worker --> Scraper[Scraper - httpx + Playwright]
-    Worker --> Tavily[Tavily Search API - discovery]
+    Worker --> OpenAPIs[Official open APIs - discovery: Wikipedia, HN, GitHub, arXiv, Wikidata, OSM]
     Scraper --> Web2[Public web pages, robots.txt checked]
 ```
 
@@ -114,13 +114,11 @@ LLM_MAX_TOKENS=4096
 EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 RERANKER_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
 
-# Live discovery - the only paid external API
-SEARCH_PROVIDER=tavily        # without a key: keyless open web (Wikipedia, HN, OpenStreetMap)
-TAVILY_API_KEY=...            # optional
-TAVILY_MAX_RESULTS=10
-TAVILY_RESULTS_PER_RUN=40
-TAVILY_SEARCH_DEPTH=basic       # basic (1 credit) | advanced (2 credits)
-TAVILY_CACHE_TTL_HOURS=168
+# Live discovery - own scraper over official open APIs, no key
+SEARCH_SOURCES=wikipedia,hackernews,github   # add arxiv if your network may use its API
+SEARCH_MAX_RESULTS=10
+SEARCH_RESULTS_PER_RUN=40
+SEARCH_CACHE_TTL_HOURS=168
 
 # Self-hosted scraper
 SCRAPER_USER_AGENT="IdeaformBot/1.0 (+contact-url)"
@@ -150,7 +148,7 @@ backend/
     services/
       nlp/                   # classification, extraction
       knowledge/             # ingestion, chunking, embeddings, hybrid search, rerank
-      research/              # Tavily discovery client, crawl queue, source store, provenance
+      research/              # open-API discovery scraper (sources.py, cli.py), crawl queue, provenance
       scrapers/              # universal scraper, robots/rate-limit guard, platform adapters, text extraction
       llm/                   # LLMProvider interface over the Groq API, JSON-validated calls
       evaluation/            # scoring, risk, improvement
@@ -202,7 +200,7 @@ sequenceDiagram
 ### Steps in detail
 1. **Intake:** project and version 1 are saved.
 2. **Understanding:** NLP extracts category, problem, users, features, technologies, and requirement candidates. The user confirms.
-3. **Research:** the Research Agent plans queries, asks Tavily for candidate URLs, then crawls those pages (plus curated KB sources) with the universal scraper, respecting robots.txt and rate limits, and stores sources with provenance.
+3. **Research:** the Research Agent plans queries, asks the open-API discovery scraper for candidate URLs, then crawls those pages (plus curated KB sources) with the universal scraper, respecting robots.txt and rate limits, and stores sources with provenance.
 4. **Retrieval:** passages are chunked, embedded, and queried with hybrid search across KB-A, KB-B, and KB-C (filtered by project and user).
 5. **Evaluation:** the Evaluation Agent scores six dimensions using retrieved evidence.
 6. **Business and design:** Business and Product Design agents produce the business model, requirements, and user flows.
@@ -333,10 +331,10 @@ All endpoints except auth require a valid token and verify ownership of the proj
 - Structured logging with a run id on every log line.
 
 ### 9.4 Cost control
-- AI inference costs nothing: the only metered call is Tavily URL discovery.
+- Discovery costs nothing: it uses official, keyless open APIs, each within its published rate limit.
 - Small quantised model for extraction and drafts, larger local model for evaluation and generation.
-- Cache Tavily results per query (7-day TTL) and embeddings/pages by content hash; reuse a project's scrape corpus on re-evaluation.
-- Per-user daily limits, per-run Tavily result caps, and `search_depth=basic` by default.
+- Cache discovery results per query (7-day TTL) and embeddings/pages by content hash; reuse a project's scrape corpus on re-evaluation.
+- Per-user daily limits, per-run discovery result caps, and a cool-down for any API that answers 403/429.
 - Per-run budgets (pages, tokens, wall-clock) so one request cannot monopolise the machine.
 
 ### 9.5 Extensibility
@@ -355,7 +353,7 @@ All endpoints except auth require a valid token and verify ownership of the proj
 | NLP and RAG as shared services | Avoids duplicated logic; every agent uses the same retrieval |
 | Structured scoring instead of one success percentage | More honest and more useful |
 | Hosted Groq behind one `LLMProvider` interface | Strong reasoning without owning GPU hardware; one place to change vendor, models, timeouts, and retries |
-| Tavily for URL discovery, own scraper for content | Discovery quality of a search API, full control over fetching, rate limits, and citation metadata; only one metered call path |
+| Official open APIs for URL discovery, own scraper for content | No key, no cost, terms that allow automated use; full control over fetching, rate limits, and citation metadata (Tavily was removed in December 2026) |
 | Celery workers for AI tasks | Long LLM runs must not block the API |
 | Docker for everything | Reproducible setup for the team and the demo |
 
@@ -366,7 +364,7 @@ All endpoints except auth require a valid token and verify ownership of the proj
 | Risk | Mitigation |
 | --- | --- |
 | LLM hallucination | Retrieved evidence, citations, claim labels, evidence validation step |
-| Tavily quota exhausted or API down | Cached discovery results, curated seed URLs, and pre-scraped sample projects |
+| A discovery API busy or down | Cached discovery results, curated seed URLs, and pre-scraped sample projects |
 | Target sites block scraping, change markup, or forbid it in their terms | robots.txt and terms checks, per-domain rate limits, per-platform adapters, cached corpora, pre-scraped sample projects for the demo |
 | Local model too slow or too weak on demo hardware | Quantised models, fast/strong split, longer timeouts, cached runs, deterministic extractive fallback |
 | High API cost | Cheaper dev model, caching, daily limits |

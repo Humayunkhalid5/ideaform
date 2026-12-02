@@ -1,9 +1,17 @@
 """Full-analysis orchestrator (architecture.md 6, AI_DESIGN 6.7): one submission runs the
 whole pipeline as a LangGraph ``StateGraph`` over a shared ``ProjectState``.
 
-    understand -> research -> evaluate -> validate_evidence -+-> improve -> business -> product_design
-                                 ^                            |                    -> technical_architect
-                                 +---- retry once ------------+                    -> documentation -> finish
+    understand -> research -> evaluate -> validate_evidence -+-> improve -> build (side by side):
+                                 ^                            |               business
+                                 +---- retry once ------------+               product_design (UI/UX)
+                                                                              technical_architect
+                                                                              documentation (PRD, roadmap,
+                                                                                launch plan, then reports)
+
+* A step that needs another step's output waits for it (research needs the specification,
+  the evaluation needs the research, every document needs the evaluation). Steps that do not
+  depend on each other run side by side in ``build``, each on its own database session, and
+  each section is saved as soon as it is done, so the pages fill in while the others work.
 
 * ``improve`` runs only for non-technical projects: IdeaForm applies its own improvement plan
   (built from the NLP specification and the RAG evidence) and re-evaluates, for a few rounds,
@@ -24,9 +32,11 @@ whole pipeline as a LangGraph ``StateGraph`` over a shared ``ProjectState``.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, TypedDict
 
@@ -48,14 +58,14 @@ STEPS = (
 )
 STEP_LABELS = {
     "understanding": "Understanding",
-    "research": "Research Agent",
-    "evaluation": "Evaluation Agent",
+    "research": "Research",
+    "evaluation": "Evaluation",
     "evidence_validation": "Evidence validation",
     "improvement": "Improvement loop",
-    "business": "Business Agent",
-    "product_design": "Product Design Agent",
-    "technical_architect": "Technical Architect Agent",
-    "documentation": "Documentation Agent",
+    "business": "Business",
+    "product_design": "Product Design",
+    "technical_architect": "Technical Architect",
+    "documentation": "Documentation",
 }
 # which steps each help level runs (HELP_LEVELS in models/project.py)
 DEPTH_STEPS = {
@@ -120,6 +130,10 @@ class Orchestrator:
         self.crawler_factory = crawler_factory
         self.started = time.monotonic()
         self.settings = get_settings()
+        # side-by-side steps share one live view of the run (see ``build_side_by_side``)
+        self._live: dict | None = None
+        self._lock: threading.Lock | None = None
+        self._reports_after: threading.Event | None = None
 
     # ------------------------------------------------------------ helpers
 
@@ -154,6 +168,22 @@ class Orchestrator:
 
     def _save_progress(self, state: ProjectState) -> None:
         """Mirror the state on the parent run so GET /runs/{id} shows live progress."""
+        if self._live is not None and self._lock is not None:
+            # a side-by-side step: merge its steps into the shared view, never overwrite others'
+            with self._lock:
+                self._live["steps"].update(state.get("steps", {}))
+                for key in ("low_confidence", "notices", "errors"):
+                    for item in state.get(key, []):
+                        if item not in self._live[key]:
+                            self._live[key].append(item)
+                merged = {**state, "steps": dict(self._live["steps"])}
+                for key in ("low_confidence", "notices", "errors"):
+                    merged[key] = list(self._live[key])
+                self._write_progress(merged)
+            return
+        self._write_progress(state)
+
+    def _write_progress(self, state: ProjectState) -> None:
         parent = self.db.get(AgentRun, self.parent.id)
         parent.output_ref = {
             "steps": ordered_steps(state.get("steps", {})),
@@ -474,6 +504,10 @@ class Orchestrator:
             made: dict[str, int] = {}
             if types:
                 made.update(run_blueprint(self.db, project.id, rid, types=types, **kwargs)["sections"])
+            if self._reports_after is not None:
+                # the reports quote the business model: wait until the business step is done
+                self._reports_after.wait(timeout=self.settings.analysis_max_seconds)
+                self.db.expire_all()
             p, v = self.project_version()
             made.update(build_reports(self.db, p, v, run_id=rid))
             return {"sections": made}
@@ -610,6 +644,66 @@ class Orchestrator:
                 "evaluation_id": best["evaluation_id"], "overall_score": best["overall_score"],
                 "improvement_rounds": rounds}
 
+    # ------------------------------------------------------------ side by side
+
+    def build_side_by_side(self, state: ProjectState) -> ProjectState:
+        """Business, UI/UX, architecture and the documents need the evaluation but not each
+        other, so they run at the same time. Each works on its own session and saves its
+        section as soon as it is ready; the run's progress shows every one of them live."""
+        branches = ["business", "product_design", "technical_architect", "documentation"]
+        self.db.commit()  # everything so far must be visible to the other sessions
+        live = {"steps": dict(state.get("steps", {})), "low_confidence": list(state.get("low_confidence", [])),
+                "notices": list(state.get("notices", [])), "errors": list(state.get("errors", []))}
+        lock = threading.Lock()
+        business_done = threading.Event()
+        bind = self.db.get_bind()
+
+        def run(step: str) -> ProjectState:
+            session = Session(bind=bind, autoflush=False, expire_on_commit=False)
+            try:
+                worker = Orchestrator(session, session.get(AgentRun, self.parent.id), provider=self.provider,
+                                      search_provider=self.search_provider, crawler_factory=self.crawler_factory)
+                worker.started, worker._live, worker._lock = self.started, live, lock
+                if step == "documentation":
+                    worker._reports_after = business_done
+                return worker.guarded(step, getattr(worker, step))(state)
+            except Exception as exc:  # noqa: BLE001 - one branch failing must not stop the others
+                session.rollback()
+                logger.exception("side-by-side step %s failed", step)
+                steps = dict(state.get("steps", {}))
+                steps[step] = {"status": "failed", "label": STEP_LABELS[step], "error": str(exc)[:500]}
+                return {**state, "steps": steps,
+                        "errors": list(state.get("errors", [])) + [f"{STEP_LABELS[step]}: {exc}"],
+                        "low_confidence": list(state.get("low_confidence", [])) + [step]}
+            finally:
+                if step == "business":
+                    business_done.set()
+                session.close()
+
+        with ThreadPoolExecutor(max_workers=len(branches), thread_name_prefix="analysis") as pool:
+            results = list(pool.map(run, branches))
+
+        merged: ProjectState = dict(state)
+        merged["steps"] = dict(state.get("steps", {}))
+        for key in ("low_confidence", "notices", "errors"):
+            merged[key] = list(state.get(key, []))
+        merged["artifacts"] = dict(state.get("artifacts", {}))
+        for step, out in zip(branches, results):
+            if step in out.get("steps", {}):
+                merged["steps"][step] = out["steps"][step]
+            for key in ("low_confidence", "notices", "errors"):
+                for item in out.get(key, []):
+                    if item not in merged[key]:
+                        merged[key].append(item)
+            merged["artifacts"].update(out.get("artifacts", {}))
+            if step == "business":
+                merged["business_model"] = out.get("business_model", False)
+            if out.get("stopped") and not merged.get("stopped"):
+                merged["stopped"] = out["stopped"]
+        self.db.expire_all()
+        self._save_progress(merged)
+        return merged
+
     # ------------------------------------------------------------ graph
 
     def guarded(self, step: str, node: Callable[[ProjectState], ProjectState]):
@@ -654,22 +748,16 @@ class Orchestrator:
         graph.add_node("validate_evidence", self.guarded("evidence_validation", self.validate_evidence))
         graph.add_node("retry_evaluation", self.count_retry)
         graph.add_node("improve", self.guarded("improvement", self.auto_improve))
-        graph.add_node("business", self.guarded("business", self.business))
-        graph.add_node("product_design", self.guarded("product_design", self.product_design))
-        graph.add_node("technical_architect", self.guarded("technical_architect", self.technical_architect))
-        graph.add_node("documentation", self.guarded("documentation", self.documentation))
+        graph.add_node("build", self.build_side_by_side)
         graph.add_edge(START, "understand")
         graph.add_edge("understand", "research")
         graph.add_edge("research", "evaluate")
         graph.add_edge("evaluate", "validate_evidence")
         graph.add_conditional_edges("validate_evidence", self.after_validation,
                                     {"retry": "retry_evaluation", "continue": "improve"})
-        graph.add_edge("improve", "business")
+        graph.add_edge("improve", "build")
         graph.add_edge("retry_evaluation", "evaluate")
-        graph.add_edge("business", "product_design")
-        graph.add_edge("product_design", "technical_architect")
-        graph.add_edge("technical_architect", "documentation")
-        graph.add_edge("documentation", END)
+        graph.add_edge("build", END)
         return graph.compile()
 
 
