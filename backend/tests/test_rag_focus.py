@@ -262,3 +262,43 @@ def test_insights_show_only_authentic_excerpts_grouped_by_requirement(client, au
     assert texts and all("Rome" not in t for t in texts)  # unrelated upload never shown
     assert all(g["need"] for g in data["groups"]) and len(texts) == len(set(texts))
     assert all(i["kb"] == "C" and i["source_type"] == "upload" for g in data["groups"] for i in g["items"])
+
+
+# ---- subject words: brands, places and everyday words (research relevance)
+
+def test_brand_title_takes_its_subject_from_who_it_serves_not_the_place():
+    from app.services.knowledge.focus import build_profile
+
+    profile = build_profile("FarmLink", {
+        "problem": "Small vegetable farmers in Multan lose 30-40% of their harvest price",
+        "target_users": ["small vegetable farmers in Multan"],
+    })
+    assert profile.topic == ["vegetable", "farm"]  # no brand namesakes, no city pages
+
+
+def test_one_everyday_subject_word_is_not_enough():
+    from app.services.knowledge.focus import build_profile, match_text
+
+    profile = build_profile("Home Tiffin Service", {})
+    assert match_text("Tiffin carriers deliver lunch to offices.", profile).topic
+    assert not match_text("He returned home to Karachi in 1947.", profile).topic
+    assert match_text("Home cooks fill a tiffin each morning.", profile).topic
+
+
+def test_local_queries_search_the_sector_and_country_not_the_brand():
+    from app.services.research.planner import local_queries
+
+    queries = [q.query for q in local_queries(
+        "FarmLink", "Multan, Pakistan", {"target_users": ["small vegetable farmers in Multan"]})]
+    assert not any("FarmLink" in q for q in queries)
+    assert "small vegetable farmers market in Multan Pakistan" in queries
+    assert "agriculture Pakistan" in queries
+
+
+def test_country_overview_articles_are_kept_only_for_the_ideas_sector():
+    from app.services.research.sources import _place_overview, keywords
+
+    words = keywords("vegetable farmers Pakistan")
+    assert _place_overview("Agriculture in Pakistan", words)
+    assert not _place_overview("Sport in Pakistan", words)
+    assert not _place_overview("Agriculture in India", words)

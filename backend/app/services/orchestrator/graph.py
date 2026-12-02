@@ -63,8 +63,8 @@ STEP_LABELS = {
     "evidence_validation": "Evidence validation",
     "improvement": "Improvement loop",
     "business": "Business",
-    "product_design": "Product Design",
-    "technical_architect": "Technical Architect",
+    "product_design": "UI/UX design",
+    "technical_architect": "Architecture",
     "documentation": "Documentation",
 }
 # which steps each help level runs (HELP_LEVELS in models/project.py)

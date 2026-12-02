@@ -225,6 +225,37 @@
 }
 
 /* ---------------------------------------------------------------
+   Grids never leave a hole: the last card of a short final row
+   stretches to fill it (2 columns: an odd last card spans both;
+   3 columns: one left over spans all three, two left over -> the
+   last spans two). Later breakpoints override earlier ones.
+   Opt out with .if-grid-keep.
+   --------------------------------------------------------------- */
+@media (min-width: 640px) {
+  .sm\:grid-cols-2:not(.if-grid-keep) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 768px) {
+  .md\:grid-cols-2:not(.if-grid-keep) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  .lg\:grid-cols-2:not(.if-grid-keep) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .lg\:grid-cols-3:not(.if-grid-keep) > :last-child:nth-child(n) { grid-column: auto; }
+  .lg\:grid-cols-3:not(.if-grid-keep) > :last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
+  .lg\:grid-cols-3:not(.if-grid-keep) > :last-child:nth-child(3n + 2) { grid-column: span 2; }
+}
+@media (min-width: 1280px) {
+  .xl\:grid-cols-2:not(.if-grid-keep) > :last-child:nth-child(n) { grid-column: auto; }
+  .xl\:grid-cols-2:not(.if-grid-keep) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .xl\:grid-cols-3:not(.if-grid-keep) > :last-child:nth-child(n) { grid-column: auto; }
+  .xl\:grid-cols-3:not(.if-grid-keep) > :last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
+  .xl\:grid-cols-3:not(.if-grid-keep) > :last-child:nth-child(3n + 2) { grid-column: span 2; }
+  .xl\:grid-cols-4:not(.if-grid-keep) > :last-child:nth-child(n) { grid-column: auto; }
+  .xl\:grid-cols-4:not(.if-grid-keep) > :last-child:nth-child(4n + 1) { grid-column: 1 / -1; }
+  .xl\:grid-cols-4:not(.if-grid-keep) > :last-child:nth-child(4n + 2) { grid-column: span 3; }
+  .xl\:grid-cols-4:not(.if-grid-keep) > :last-child:nth-child(4n + 3) { grid-column: span 2; }
+}
+
+/* ---------------------------------------------------------------
    Surfaces
    --------------------------------------------------------------- */
 .if-card {

@@ -24,6 +24,7 @@ from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
 import httpx
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -68,11 +69,20 @@ def _cached(db: Session, provider: str, query: str, n: int) -> tuple[SearchCache
 
 def _store(db: Session, provider: str, query: str, n: int, payload: list[dict], row: SearchCache | None) -> None:
     if row is None:
-        db.add(SearchCache(cache_key=_key(provider, query, n), provider=provider, query=query[:1000],
-                           results=payload))
-    else:
-        row.results = payload
-        row.created_at = datetime.now(timezone.utc)
+        # another run (or the same query asked twice) may have stored this key meanwhile:
+        # insert inside a savepoint and fall back to updating that row instead of failing the run
+        try:
+            with db.begin_nested():
+                db.add(SearchCache(cache_key=_key(provider, query, n), provider=provider, query=query[:1000],
+                                   results=payload))
+                db.flush()
+            return
+        except IntegrityError:
+            row = db.get(SearchCache, _key(provider, query, n), populate_existing=True)
+            if row is None:
+                return
+    row.results = payload
+    row.created_at = datetime.now(timezone.utc)
     db.flush()
 
 

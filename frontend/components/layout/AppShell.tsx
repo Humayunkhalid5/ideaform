@@ -26,13 +26,29 @@ const NAV = [
 const SEGMENTS: { match: RegExp; crumbs: string[] }[] = [
   { match: /^\/dashboard$/, crumbs: ["Workspace", "Dashboard"] },
   { match: /^\/projects\/new$/, crumbs: ["Workspace", "New project"] },
-  { match: /^\/projects\/[^/]+\/understand$/, crumbs: ["Workspace", "Project", "Understanding"] },
-  { match: /^\/projects\/[^/]+\/run$/, crumbs: ["Workspace", "Project", "Analysis run"] },
   { match: /^\/projects\/[^/]+$/, crumbs: ["Workspace", "Project", "Overview"] },
 ];
 
+// every project tab names itself in the breadcrumb, so no tab falls back to a bare "Workspace"
+const PROJECT_TABS: Record<string, string> = {
+  understand: "Understanding",
+  research: "Research",
+  evaluation: "Evaluation",
+  missing: "Missing information",
+  compare: "Compare",
+  blueprint: "Blueprint",
+  documents: "Documents",
+  versions: "Versions",
+  export: "Export",
+  run: "Analysis run",
+};
+
 function breadcrumbFor(pathname: string): string[] {
-  return SEGMENTS.find((segment) => segment.match.test(pathname))?.crumbs ?? ["Workspace"];
+  const fixed = SEGMENTS.find((segment) => segment.match.test(pathname));
+  if (fixed) return fixed.crumbs;
+  const tab = /^\/projects\/[^/]+\/([^/]+)/.exec(pathname)?.[1];
+  if (tab && PROJECT_TABS[tab]) return ["Workspace", "Project", PROJECT_TABS[tab]];
+  return ["Workspace"];
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {

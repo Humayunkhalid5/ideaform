@@ -40,7 +40,7 @@ import type {
   Source,
   SourceDetail,
 } from "@/lib/types";
-import { cn, formatDate, formatRelative } from "@/lib/utils";
+import { cn, formatDate, formatRelative, plainText } from "@/lib/utils";
 
 type Filter = "all" | "web" | "upload" | "technical";
 
@@ -75,7 +75,8 @@ function matchesFilter(source: Source, filter: Filter): boolean {
   return source.source_type !== "upload" && !TECHNICAL_TYPES.has(source.source_type ?? "");
 }
 
-function Highlight({ text, terms }: { text: string; terms: string[] }) {
+function Highlight({ text: raw, terms }: { text: string; terms: string[] }) {
+  const text = plainText(raw);
   if (terms.length === 0) return <>{text}</>;
   const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const parts = text.split(new RegExp(`(${escaped.join("|")})`, "gi"));
@@ -499,11 +500,13 @@ export default function ResearchPage() {
         <Stat label="Project sources" value={sources.length} hint={`${passages} passages`} icon={<BookOpen className="size-4" />} />
         <Stat
           label="Last research"
-          value={lastRun ? (lastRun.status === "succeeded" ? "Done" : lastRun.status) : "—"}
+          value={lastRun ? (lastRun.status === "succeeded" ? "Done" : lastRun.status === "running" ? "Running" : lastRun.status) : busy || ctx.working ? "Running" : "—"}
           hint={
             lastRun?.finished_at
               ? `${formatRelative(lastRun.finished_at)}${summary?.seconds ? ` · ${Math.round(summary.seconds)}s` : ""}`
-              : "not run yet"
+              : busy || ctx.working
+                ? "searching now"
+                : "not run yet"
           }
           icon={<Sparkles className="size-4" />}
         />
@@ -539,8 +542,9 @@ export default function ResearchPage() {
         </Card>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-        <nav className="flex gap-1 overflow-x-auto lg:sticky lg:top-28 lg:flex-col lg:self-start" aria-label="Filter sources">
+      {/* filters as one full-width row: a side column left an empty strip below its four links */}
+      <div className="flex flex-col gap-4">
+        <nav className="flex gap-1.5 overflow-x-auto" aria-label="Filter sources">
           {FILTERS.map((f) => {
             const count = sources.filter((s) => matchesFilter(s, f.key)).length;
             return (
@@ -550,8 +554,8 @@ export default function ResearchPage() {
                 onClick={() => setFilter(f.key)}
                 aria-pressed={filter === f.key}
                 className={cn(
-                  "flex items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-left text-[13px]",
-                  filter === f.key ? "bg-primary-soft font-medium text-primary" : "if-tab text-muted",
+                  "flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-left text-[13px]",
+                  filter === f.key ? "border-primary/30 bg-primary-soft font-medium text-primary" : "if-tab border-line text-muted",
                 )}
               >
                 {f.label}

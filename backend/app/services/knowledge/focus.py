@@ -48,6 +48,18 @@ NOT_A_SUBJECT = frozenset(
     express hub portal market marketplace network space spot zone base box kit lab works
     """.split()
 )
+# words too common to show what a text is about on their own (subject candidates only)
+GENERIC_SUBJECT = frozenset(
+    """small big local new people user users customer customers lose loss price prices time day
+    daily city town area country business company service services platform app system""".split()
+)
+# "... in Multan", "... across Pakistan": where an idea happens, cut from what it is about
+PLACE_PHRASE = re.compile(r"(?<![A-Za-z])(?:in|across|around|near|from|of)\s+[A-Z]")
+# everyday subject words that need a second subject word beside them to count
+COMMON_SUBJECT = frozenset(
+    """home cook food shop care work job book pay rent ride car house office school farm health
+    learn study meal water power market store""".split()
+)
 _WORD = re.compile(r"[a-z][a-z0-9+#-]{2,}")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
 PRIORITY_WEIGHT = {"must": 3.0, "should": 2.0, "could": 1.0}
@@ -152,6 +164,17 @@ def build_profile(
             needs.append(Need(label=f"Users: {user}", terms=terms[:4], weight=1.5))
     if not needs:  # nothing extracted yet: the idea text itself is the only need
         needs.append(Need(label="The idea", terms=terms_of(idea_text)[:10], weight=1.0))
+    if len(topic) < 2 and (s.get("target_users") or s.get("problem")):
+        # a one-word title is usually a new brand ("FarmLink"): only namesakes mention it, so the
+        # subject is who the idea serves ("vegetable", "farmer") instead of the brand
+        described: list[str] = []
+        for text in [*(s.get("target_users") or [])[:1], s.get("problem") or ""]:
+            # "small vegetable farmers in Multan": the place is where, not what the idea is about
+            what = PLACE_PHRASE.split(str(text))[0]
+            for t in terms_of(what):
+                if t not in NOT_A_SUBJECT and t not in GENERIC_SUBJECT and t not in described and len(described) < 3:
+                    described.append(t)
+        topic = described or topic
     return NeedProfile(topic=topic, needs=needs, surface=surface)
 
 
@@ -182,7 +205,11 @@ def _match(present: set[str], profile: NeedProfile) -> _Match:
         hits = sum(1 for t in need.terms if t in present and t not in topic)
         if hits > best_hits or (hits and hits == best_hits and best and need.weight > best.weight):
             best, best_hits = need, hits
-    return _Match(need=best, hits=best_hits, topic=bool(topic & present))
+    # about the subject: a distinctive subject word ("tiffin"), or two of them; an everyday one
+    # alone ("home" appears in a biography) is not enough when the subject has several words
+    found = topic & present
+    about = len(found) >= 2 or len(topic) < 2 and bool(found) or bool(found - COMMON_SUBJECT)
+    return _Match(need=best, hits=best_hits, topic=about)
 
 
 def relevance(text: str, profile: NeedProfile) -> Relevance:

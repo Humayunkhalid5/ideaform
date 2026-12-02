@@ -543,7 +543,8 @@ def render_launch_plan(p: LaunchPlanResult, refs: list[dict], notes: list[str], 
         "## Banking and finance\n\n" + _bullets(p.banking_and_finance),
         "## Team and hiring\n\n" + _bullets(p.team_and_hiring),
         "## First customers\n\n" + _bullets(p.first_customers),
-        "## Next 90 days\n\n" + "\n".join(f"- [ ] {c}" for c in p.checklist if c.strip()) if p.checklist else "## Next 90 days\n\n_None stated._",
+        # plain bullets: "- [ ]" task items show as empty squares in the page, PDF and Word exports
+        "## Next 90 days\n\n" + "\n".join(f"- {c}" for c in p.checklist if c.strip()) if p.checklist else "## Next 90 days\n\n_None stated._",
         "## Assumptions\n\n" + _bullets(p.assumptions),
     ])
     used = _used_refs(body)

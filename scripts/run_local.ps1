@@ -70,6 +70,16 @@ foreach ($port in 8000, 3000) {
         Write-Host "Port $port is already in use; close whatever runs there first (Get-NetTCPConnection -LocalPort $port)." -ForegroundColor Yellow
     }
 }
+# A leftover build cache (for example from "npm run build") can keep serving old pages after a
+# pull; start every session from a clean frontend\.next so pulled changes always show.
+$nextCache = Join-Path $frontend ".next"
+if (Test-Path $nextCache) {
+    Write-Host "Clearing the web app build cache (frontend\.next) ..."
+    Remove-Item -Recurse -Force $nextCache -ErrorAction SilentlyContinue
+}
+Get-ChildItem -Path $backend -Recurse -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
 Start-Process powershell -WorkingDirectory $backend -ArgumentList @(
     "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle = 'IdeaForm API'; & '$python' -m uvicorn app.main:app --reload --port 8000"
 )

@@ -95,7 +95,7 @@ function RisksSection({ ev, evidence }: { ev: Evaluation; evidence: Map<string, 
     (a, b) => order[a.severity] - order[b.severity] || order[a.likelihood] - order[b.likelihood],
   );
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+    <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
       <Card className="flex flex-col gap-3 p-0">
         <div className="border-b border-line px-5 py-3">
           <h3 className="t-sub text-ink">Risk register</h3>

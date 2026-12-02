@@ -19,10 +19,80 @@ const PIPELINE: { step: StepName; label: string; detail: string; href: string }[
   { step: "evidence_validation", label: "Evidence validation", detail: "Every citation and claim label checked", href: "evaluation" },
   { step: "improvement", label: "Improvement loop", detail: "IdeaForm applies its own plan and evaluates again", href: "compare" },
   { step: "business", label: "Business", detail: "Customers, pricing and revenue", href: "documents" },
-  { step: "product_design", label: "Product Design", detail: "Requirements, flows and screens", href: "blueprint?section=ui_ux" },
-  { step: "technical_architect", label: "Technical Architect", detail: "Stack, architecture, schema and API", href: "blueprint?section=architecture" },
+  { step: "product_design", label: "UI/UX design", detail: "Requirements, flows and screens", href: "blueprint?section=ui_ux" },
+  { step: "technical_architect", label: "Architecture", detail: "Stack, architecture, schema and API", href: "blueprint?section=architecture" },
   { step: "documentation", label: "Documentation", detail: "PRD, roadmap, launch plan and reports", href: "documents" },
 ];
+
+const STAGES: { title: string; steps: StepName[] }[] = [
+  { title: "Understand the idea (NLP)", steps: ["understanding"] },
+  { title: "Research and knowledge (RAG)", steps: ["research"] },
+  { title: "Evaluate with evidence", steps: ["evaluation", "evidence_validation"] },
+  { title: "Improve", steps: ["improvement"] },
+  { title: "Build the blueprint", steps: ["business", "product_design", "technical_architect", "documentation"] },
+];
+
+function StepCard({
+  item,
+  step,
+  projectId,
+  lowConfidence,
+}: {
+  item: (typeof PIPELINE)[number];
+  step?: AnalysisStep;
+  projectId: string;
+  lowConfidence: boolean;
+}) {
+  const running = step?.status === "running";
+  const ready = step?.status === "succeeded";
+  const body = (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="grid size-5 shrink-0 place-items-center">
+            <StepIcon status={step?.status} />
+          </span>
+          <span className={cn("text-[13px] font-medium", step ? "text-ink" : "text-muted")}>{item.label}</span>
+        </span>
+        {step?.seconds != null && <span className="font-mono text-[11px] text-muted">{step.seconds}s</span>}
+      </div>
+      <span className="text-[11.5px] leading-snug text-muted">
+        {step?.status === "failed" ? step.error ?? "Failed" : item.detail}
+      </span>
+      {(step?.attempt ?? 0) > 1 || lowConfidence ? (
+        <span className="flex flex-wrap gap-1.5">
+          {(step?.attempt ?? 0) > 1 && (
+            <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10.5px] font-medium text-warning">retried</span>
+          )}
+          {lowConfidence && (
+            <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10.5px] font-medium text-warning">low confidence</span>
+          )}
+        </span>
+      ) : null}
+      {(step?.rounds ?? []).length > 0 && (
+        <ul className="flex flex-wrap gap-1.5">
+          {step!.rounds!.map((r) => (
+            <li key={r.round} className="rounded-md bg-surface-soft px-2 py-0.5 font-mono text-[11px] tabular text-ink">
+              v{r.version_no}: {r.from ?? "—"} → {r.to ?? "—"}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+  const cls = cn(
+    "flex min-h-[86px] flex-col gap-1.5 rounded-lg border p-3 transition-colors duration-150",
+    running ? "border-primary/40 bg-primary/5" : ready ? "border-success/30 bg-success-soft/40" : "border-line bg-surface",
+    step?.status === "failed" && "border-danger/30 bg-danger-soft/40",
+  );
+  return ready ? (
+    <Link href={`/projects/${projectId}/${item.href}`} className={cn(cls, "hover:border-primary/40 hover:bg-primary/5")}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
 
 function StepIcon({ status }: { status?: AnalysisStep["status"] }) {
   if (status === "succeeded") return <Check className="size-4 text-success" />;
@@ -61,80 +131,108 @@ export function AnalysisProgress({ runId, projectId }: { runId: string; projectI
   const failed = run?.status === "failed";
   const seconds = output?.seconds ?? run?.duration_seconds ?? null;
 
+  const stats: { label: string; value: string }[] = [
+    { label: "Status", value: run?.status ?? "connecting" },
+    { label: "Help level", value: output?.depth ?? String(run?.input?.depth ?? "—") },
+    { label: "Time", value: seconds != null ? `${Math.round(seconds)} s` : "—" },
+    { label: "Tokens", value: (output?.tokens ?? 0).toLocaleString() },
+    { label: "Overall score", value: output?.overall_score != null ? String(output.overall_score) : "—" },
+    { label: "Sources stored", value: output?.sources != null ? String(output.sources) : "—" },
+  ];
+
   return (
     <div className="flex flex-col gap-4">
       {error && <ErrorNotice message={error} onRetry={load} />}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Card className="flex flex-col gap-5">
-          <div className="flex flex-col gap-1.5">
+      <Card className="flex flex-col gap-6">
+        {/* one full-width view: a side panel of six numbers left most of its column empty */}
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+          <RadialGauge value={progress} size={116} stroke={9} label="progress" suffix="%" />
+          <div className="flex min-w-[260px] flex-1 flex-col gap-1.5">
             <span className="t-label text-primary">Full analysis</span>
             <h3 className="t-section text-ink">
               {failed ? "The analysis stopped." : run?.status === "succeeded" ? "Analysis complete." : "Analysing your idea."}
             </h3>
-            <p className="max-w-xl text-[12.5px] leading-relaxed text-muted">
+            <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted">
               {failed
                 ? "Understanding failed, so nothing after it could run. Fix the idea text or try again; finished work is kept."
-                : "Each step that needs another one waits for it; business, UI/UX, architecture and the documents then run side by side. Every result is checked, and a failing step is retried once; if it fails again the analysis continues and marks it low confidence."}
+                : `${finished} of ${PIPELINE.length} sections ready. Each stage waits for the one it needs; the sections inside a stage run side by side, and each fills in here and on its own tab the moment it lands.`}
             </p>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-start gap-6">
-            <RadialGauge value={progress} size={112} stroke={9} label="progress" suffix="%" />
-            <ol className="flex min-w-0 flex-1 flex-col">
-              {PIPELINE.map((p) => {
-                const s = steps[p.step];
-                const canOpen = s?.status === "succeeded";
-                return (
-                  <li key={p.step} className="flex items-start gap-3 border-b border-line/70 py-2.5 last:border-0">
-                    <span className="mt-0.5 grid size-5 place-items-center">
-                      <StepIcon status={s?.status} />
-                    </span>
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={cn("text-[13px] font-medium", s ? "text-ink" : "text-muted")}>{p.label}</span>
-                        {s?.attempt && s.attempt > 1 && (
-                          <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10.5px] font-medium text-warning">retried</span>
-                        )}
-                        {output?.low_confidence.includes(p.step) && (
-                          <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10.5px] font-medium text-warning">low confidence</span>
-                        )}
-                      </div>
-                      <span className="text-[11.5px] text-muted">
-                        {s?.status === "skipped"
-                          ? `Skipped: ${s.reason}`
-                          : s?.status === "failed"
-                            ? s.error ?? "Failed"
-                            : p.detail}
-                      </span>
-                      {(s?.rounds ?? []).length > 0 && (
-                        <ul className="mt-1 flex flex-wrap gap-1.5">
-                          {s!.rounds!.map((r) => (
-                            <li
-                              key={r.round}
-                              className="rounded-md bg-surface-soft px-2 py-0.5 font-mono text-[11px] tabular text-ink"
-                            >
-                              v{r.version_no}: {r.from ?? "—"} → {r.to ?? "—"}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                    <span className="flex items-center gap-2 font-mono text-[11px] text-muted">
-                      {s?.seconds != null && `${s.seconds}s`}
-                      {canOpen && (
-                        <Link href={`/projects/${projectId}/${p.href}`} className="text-primary hover:underline">
-                          open
-                        </Link>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 xl:grid-cols-6">
+          {stats.map((item) => (
+            <div key={item.label} className="flex flex-col gap-0.5 bg-surface px-4 py-3">
+              <dt className="t-label text-muted">{item.label}</dt>
+              <dd
+                className={cn(
+                  "font-mono text-[14px] text-ink",
+                  item.label === "Status" && (failed ? "text-danger" : run?.status === "succeeded" ? "text-success" : "text-primary"),
+                )}
+              >
+                {item.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
 
-          {run?.status === "succeeded" && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+        {/* stages in order; the sections inside a stage run at the same time and show live, side by side */}
+        <ol className="flex flex-col gap-5">
+          {STAGES.map((stage) => ({
+            stage,
+            items: PIPELINE.filter((p) => stage.steps.includes(p.step) && steps[p.step]?.status !== "skipped"),
+          }))
+            .filter(({ items }) => items.length > 0)
+            .map(({ stage, items }, index) => {
+            return (
+              <li key={stage.title} className="flex flex-col gap-2">
+                <p className="t-label text-muted">
+                  {index + 1}. {stage.title}
+                  {items.length > 1 && <span className="normal-case tracking-normal"> · side by side</span>}
+                </p>
+                <div
+                  className={cn(
+                    "grid gap-2.5",
+                    items.length === 2 && "sm:grid-cols-2",
+                    items.length > 2 && "sm:grid-cols-2 xl:grid-cols-4",
+                  )}
+                >
+                  {items.map((p) => (
+                    <StepCard
+                      key={p.step}
+                      item={p}
+                      step={steps[p.step]}
+                      projectId={projectId}
+                      lowConfidence={output?.low_confidence.includes(p.step) ?? false}
+                    />
+                  ))}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+
+        {((output?.notices ?? []).length > 0 || (output?.errors ?? []).length > 0 || output?.stopped) && (
+          <ul className="flex flex-col gap-1.5">
+            {output?.stopped && (
+              <li className="rounded-lg bg-warning-soft px-3 py-2 text-[12px] text-ink">Stopped early: {output.stopped}</li>
+            )}
+            {(output?.notices ?? []).map((n) => (
+              <li key={n} className="rounded-lg bg-surface-soft px-3 py-2 text-[12px] text-muted">
+                {n}
+              </li>
+            ))}
+            {(output?.errors ?? []).map((e) => (
+              <li key={e} className="rounded-lg bg-danger-soft px-3 py-2 text-[12px] text-danger">
+                {e}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+          {run?.status === "succeeded" ? (
+            <div className="flex flex-wrap items-center gap-2">
               <Link href={`/projects/${projectId}/documents`} className={buttonStyles("primary", "md")}>
                 Open the reports <ArrowRight className="size-4" />
               </Link>
@@ -142,61 +240,15 @@ export function AnalysisProgress({ runId, projectId }: { runId: string; projectI
                 <Download className="size-4" /> Export PDF or ZIP
               </Link>
             </div>
+          ) : (
+            <span />
           )}
-        </Card>
-
-        <Card className="flex flex-col gap-4">
-          <div className="flex items-center justify-between">
-            <p className="text-[12px] font-semibold text-ink">Run</p>
-            <span
-              className={cn(
-                "flex items-center gap-1.5 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-medium",
-                failed ? "bg-danger-soft text-danger" : run?.status === "succeeded" ? "bg-success-soft text-success" : "bg-accent-soft text-accent",
-              )}
-            >
-              <span className={cn("size-1.5 rounded-full bg-current", !done && "animate-pulse")} />
-              {run?.status ?? "connecting"}
-            </span>
-          </div>
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-[12px]">
-            <dt className="text-muted">Help level</dt>
-            <dd className="text-right text-ink">{output?.depth ?? String(run?.input?.depth ?? "—")}</dd>
-            <dt className="text-muted">Time</dt>
-            <dd className="text-right font-mono text-ink">{seconds != null ? `${Math.round(seconds)} s` : "—"}</dd>
-            <dt className="text-muted">Tokens</dt>
-            <dd className="text-right font-mono text-ink">{(output?.tokens ?? 0).toLocaleString()}</dd>
-            <dt className="text-muted">Overall score</dt>
-            <dd className="text-right font-mono text-ink">{output?.overall_score ?? "—"}</dd>
-            <dt className="text-muted">Sources stored</dt>
-            <dd className="text-right font-mono text-ink">{output?.sources ?? "—"}</dd>
-          </dl>
-          {output?.stopped && (
-            <p className="rounded-lg bg-warning-soft px-3 py-2 text-[12px] text-ink">Stopped early: {output.stopped}</p>
-          )}
-          {(output?.notices ?? []).length > 0 && (
-            <ul className="flex flex-col gap-1.5">
-              {output!.notices.map((n) => (
-                <li key={n} className="rounded-lg bg-surface-soft px-3 py-2 text-[11.5px] text-muted">
-                  {n}
-                </li>
-              ))}
-            </ul>
-          )}
-          {(output?.errors ?? []).length > 0 && (
-            <ul className="flex flex-col gap-1.5">
-              {output!.errors.map((e) => (
-                <li key={e} className="rounded-lg bg-danger-soft px-3 py-2 text-[11.5px] text-danger">
-                  {e}
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-auto flex items-center gap-1.5 border-t border-line pt-3 text-[11px] text-muted">
+          <p className="flex items-center gap-1.5 text-[11.5px] text-muted">
             <Clock className="size-3.5" />
             {done ? "Finished. Every step is listed on the Versions tab." : "Updates every few seconds. You can leave this page; the run continues."}
           </p>
-        </Card>
-      </div>
+        </div>
+      </Card>
     </div>
   );
 }
