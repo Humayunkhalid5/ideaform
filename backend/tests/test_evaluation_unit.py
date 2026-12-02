@@ -350,3 +350,31 @@ def test_groq_retries_when_json_mode_output_did_not_parse(monkeypatch):
                                               "code": "json_validate_failed"}})
     p, sent = _groq_with(monkeypatch, lambda n, model: bad if n == 1 else _ok())
     assert p.complete([ChatMessage.user("hi")], json_mode=True).text == "{}" and len(sent) == 2
+
+
+def test_a_daily_cap_on_one_key_moves_to_the_next_key(monkeypatch):
+    import httpx
+
+    from app.config import get_settings
+    from app.services.llm import groq
+    from app.services.llm.base import ChatMessage, LLMTier
+
+    monkeypatch.setattr(groq, "_BLOCKED_UNTIL", {})
+    used: list[str] = []
+
+    def handler(request):
+        key = request.headers["authorization"].removeprefix("Bearer ")
+        used.append(key)
+        return _tpd_429() if key == "key-one" else _ok()
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    p = groq.GroqProvider(get_settings())
+    p._keys, p._api_key = ["key-one", "key-two"], "key-one"
+    monkeypatch.setattr(groq, "_ROTATION", [-1])  # the first call starts at key-one
+    assert p.complete([ChatMessage.user("hi")], tier=LLMTier.STRONG).text == "{}"
+    assert used == ["key-one", "key-two"]
+    # key-one stays blocked for that model: the next call goes straight to key-two
+    used.clear()
+    p.complete([ChatMessage.user("hi")], tier=LLMTier.STRONG)
+    assert used == ["key-two"]

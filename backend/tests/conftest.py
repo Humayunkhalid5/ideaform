@@ -16,7 +16,7 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ["JOBS_INLINE"] = "true"
 os.environ["JWT_SECRET"] = "test-secret-not-for-production"
 os.environ["GROQ_API_KEY"] = ""  # never call the real LLM from tests
-os.environ["TAVILY_API_KEY"] = ""  # never call the real search API from tests
+os.environ["SEARCH_SOURCES"] = "wikipedia,hackernews,github"  # mocked per test; never the real APIs
 os.environ["EMBEDDING_BACKEND"] = "hashing"  # no model download in tests
 os.environ["RERANKER_ENABLED"] = "false"
 os.environ["SCRAPER_MIN_DELAY_SECONDS"] = "0"
@@ -53,6 +53,17 @@ EMBEDDINGS_FALLBACK = (
     " chunk_id UUID PRIMARY KEY REFERENCES research_chunks (id) ON DELETE CASCADE,"
     " model_name TEXT NOT NULL, embedding REAL[] NOT NULL)"
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_api_waits(monkeypatch):
+    """The discovery scraper spaces out API calls; tests use mocked transports, so skip the waits."""
+    from app.services.research import sources
+
+    sources.reset_politeness()
+    monkeypatch.setattr(sources, "_sleep", lambda s: None)
+    yield
+    sources.reset_politeness()
 
 
 @pytest.fixture(scope="session")

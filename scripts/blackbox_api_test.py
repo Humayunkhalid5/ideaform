@@ -1,7 +1,7 @@
 """Black-box test of the running API (no imports from the backend; HTTP only).
 
 Exercises every endpoint the way the frontend does, including the real Groq
-extraction and a real Tavily research run, plus negative cases (auth, ownership,
+extraction and a real research run (open discovery APIs), plus negative cases (auth, ownership,
 validation, isolation). Writes a Markdown report to ``data/eval/results/``.
 
     backend/.venv/Scripts/python scripts/blackbox_api_test.py [--api http://localhost:8000] [--skip-research]
@@ -52,7 +52,7 @@ class Report:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--api", default="http://localhost:8000")
-    parser.add_argument("--skip-research", action="store_true", help="skip the paid Tavily run")
+    parser.add_argument("--skip-research", action="store_true", help="skip the live research run")
     args = parser.parse_args()
     api = httpx.Client(base_url=args.api, timeout=900)
     rep = Report()
@@ -133,7 +133,7 @@ def main() -> None:
     rep.check("ownership", "other user cannot upload (404)",
               api.post(f"/projects/{pid}/documents", files={"file": ("n.md", io.BytesIO(NOTES), "text/markdown")}, headers=B).status_code == 404)
 
-    # ---------------------------------------------------------------- Phase 2: research (real Tavily)
+    # ---------------------------------------------------------------- Phase 2: research (live open-web discovery)
     if not args.skip_research:
         started = time.perf_counter()
         r = api.post(f"/projects/{pid}/research", json={"queries": ["peer tutoring app Pakistan"]}, headers=A)

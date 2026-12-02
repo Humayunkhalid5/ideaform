@@ -444,7 +444,7 @@ export function PlanAdvisor({ projectId, compact = false }: { projectId: string;
           </ul>
 
           {open.length > 0 && (
-            <div className="sticky bottom-20 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-e1 lg:bottom-4">
+            <div className="z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-e1 lg:sticky lg:bottom-4">
               <p className="text-[12px] text-muted">
                 {chosen} of {open.length} decided.
                 {ideaChosen

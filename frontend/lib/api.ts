@@ -13,6 +13,7 @@ import type {
   Decision,
   Expertise,
   Insights,
+  Coverage,
   AnalysisMode,
   Evaluation,
   Project,
@@ -210,6 +211,7 @@ export const api = {
     }),
   sources: (id: string) => request<Source[]>(`/projects/${id}/sources`),
   insights: (id: string) => request<Insights>(`/projects/${id}/insights`),
+  coverage: (id: string) => request<Coverage>(`/projects/${id}/coverage`),
   source: (id: string, sourceId: string) =>
     request<SourceDetail>(`/projects/${id}/sources/${sourceId}`),
   deleteSource: (id: string, sourceId: string) =>

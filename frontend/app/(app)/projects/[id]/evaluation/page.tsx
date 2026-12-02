@@ -36,6 +36,7 @@ import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Select, Textarea } from "@/components/ui/field";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -611,45 +612,42 @@ function EvaluationView() {
   if (!loaded) return <PageSkeleton cards={6} />;
 
   const header = (
-    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="t-title text-ink">Evaluation</h2>
-        {versions.length > 1 && (
-          <Select
-            aria-label="Version"
-            className="h-9 w-auto py-1 text-[13px]"
-            value={shownVersion ?? ""}
-            onChange={(e) => router.push(`/projects/${id}/evaluation?version=${e.target.value}`)}
-          >
-            {versions.map((v) => (
-              <option key={v.id} value={v.version_no}>
-                v{v.version_no}
-                {v.is_current ? " (current)" : ""}
-              </option>
-            ))}
-          </Select>
-        )}
-        {evaluation && (
-          <span className="text-[12px] text-muted">
-            v{evaluation.version_no} · {formatRelative(evaluation.created_at)}
-            {evaluation.model_name ? ` · ${evaluation.model_name}` : ""}
-          </span>
-        )}
-      </div>
-      <div className="flex gap-2">
-        {versions.length > 1 && (
-          <Link href={`/projects/${id}/compare`} className={buttonStyles("secondary", "md")}>
-            <GitCompare className="size-4" /> Compare versions
-          </Link>
-        )}
-        {/* no per-phase button: the header's single analysis action re-evaluates when needed */}
-      </div>
-    </div>
+    <PageHeader
+      eyebrow="Evaluation"
+      title="Evaluation scores"
+      meta={
+        evaluation
+          ? `v${evaluation.version_no} · ${formatRelative(evaluation.created_at)}${evaluation.model_name ? ` · ${evaluation.model_name}` : ""}`
+          : undefined
+      }
+      actions={
+        versions.length > 1 ? (
+          <>
+            <Select
+              aria-label="Version"
+              className="h-9 w-auto py-1 text-[13px]"
+              value={shownVersion ?? ""}
+              onChange={(e) => router.push(`/projects/${id}/evaluation?version=${e.target.value}`)}
+            >
+              {versions.map((v) => (
+                <option key={v.id} value={v.version_no}>
+                  v{v.version_no}
+                  {v.is_current ? " (current)" : ""}
+                </option>
+              ))}
+            </Select>
+            <Link href={`/projects/${id}/compare`} className={buttonStyles("secondary", "md")}>
+              <GitCompare className="size-4" /> Compare versions
+            </Link>
+          </>
+        ) : undefined
+      }
+    />
   );
 
   if (!evaluation) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-6">
         {header}
         <Disclaimer />
         {error && <ErrorNotice message={error} onRetry={load} />}
@@ -702,7 +700,7 @@ function EvaluationView() {
   const lowCount = evaluation.dimensions.filter((d) => d.confidence === "low").length;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       {header}
       <Disclaimer text={evaluation.disclaimer} />
       {error && <ErrorNotice message={error} onRetry={load} />}
@@ -837,7 +835,7 @@ function EvaluationView() {
               onClick={() => setSection(s.key)}
               className={cn(
                 "relative inline-flex h-10 items-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium",
-                section === s.key ? "text-primary" : "text-muted hover:text-ink",
+                section === s.key ? "text-primary" : "if-tab rounded-lg text-muted",
               )}
             >
               {s.icon}

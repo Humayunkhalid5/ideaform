@@ -52,7 +52,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="Ideaform API",
     version="0.5.0",
-    description="AI idea analysis platform: provider-agnostic LLM, self-hosted scraper, keyless or Tavily discovery.",
+    description="AI idea analysis platform: provider-agnostic LLM, self-hosted scraper, own keyless web discovery over official open APIs.",
 )
 
 # JSON API responses: never rendered as a page, never framed, never sniffed as another type

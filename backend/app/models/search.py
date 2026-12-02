@@ -1,4 +1,4 @@
-"""Discovery (Tavily) result cache and daily credit usage."""
+"""Discovery result cache and daily lookup counts per source."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ class SearchCache(Base):
 
 
 class SearchUsage(Base):
-    """Credits spent per provider per UTC day (the spend cap reads this)."""
+    """Lookups per discovery source per UTC day (``credits`` is unused since discovery is free)."""
 
     __tablename__ = "search_usage"
 

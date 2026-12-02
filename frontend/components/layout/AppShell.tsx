@@ -150,10 +150,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors",
+                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium",
                   active
                     ? "bg-primary-soft text-primary"
-                    : "text-muted hover:bg-surface-soft hover:text-ink",
+                    : "if-tab text-muted",
                 )}
               >
                 <item.icon className="size-4" />
@@ -184,10 +184,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       title={`${project.title} (${STATUS_LABEL[project.status]})`}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
+                        "flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px]",
                         active
                           ? "bg-primary-soft font-medium text-primary"
-                          : "text-muted hover:bg-surface-soft hover:text-ink",
+                          : "if-tab text-muted",
                       )}
                     >
                       <FolderClosed className="size-4 shrink-0" />

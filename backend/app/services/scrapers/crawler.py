@@ -33,7 +33,7 @@ def _utcnow() -> datetime:
 @dataclass
 class CrawlTarget:
     url: str
-    discovery_source: str = "seed"  # tavily | seed | user | cache
+    discovery_source: str = "seed"  # wikipedia | hackernews | github | arxiv | seed | user | cache
     title_hint: str | None = None
     published_hint: str | None = None
 

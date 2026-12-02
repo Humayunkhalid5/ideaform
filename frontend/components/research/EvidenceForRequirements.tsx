@@ -1,13 +1,14 @@
 "use client";
 
-import { ArrowUpRight, BookOpenCheck, Loader2 } from "lucide-react";
+import { ArrowUpRight, BookOpenCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { SectionTitle } from "@/components/ui/page-header";
 import { api } from "@/lib/api";
 import type { Insights } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const ORIGIN: Record<string, string> = {
   A: "Shared business knowledge",
@@ -18,6 +19,28 @@ const ORIGIN: Record<string, string> = {
 function origin(kb: string, sourceType: string | null): string {
   if (kb === "C" && sourceType === "upload") return "Your upload";
   return ORIGIN[kb] ?? "Knowledge";
+}
+
+/** A long excerpt shows four lines first; the rest is one click away. */
+function Quote({ text: raw }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const text = raw.trim().replace(/^["“”']+|["“”']+$/g, "");
+  const long = text.length > 260;
+  return (
+    <div className="border-l-2 border-accent pl-3">
+      <p className={cn("text-[13px] leading-relaxed text-ink/90", long && !open && "line-clamp-4")}>“{text}”</p>
+      {long && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="mt-1 text-[12px] font-medium text-primary hover:underline"
+        >
+          {open ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -45,55 +68,38 @@ export function EvidenceForRequirements({ projectId }: { projectId: string }) {
   useWhenAnalysisFinishes(load);
 
   if (error) return null;
-  if (!data) {
-    return (
-      <Card className="flex items-center gap-2 text-[13px] text-muted">
-        <Loader2 className="size-4 animate-spin" /> Reading the knowledge for your requirements…
-      </Card>
-    );
-  }
+  // nothing is reserved while the knowledge is read: the section appears when it has excerpts
+  if (!data || data.groups.length === 0) return null;
 
   const total = Object.values(data.knowledge_size).reduce((a, b) => a + b, 0);
   const shown = data.groups.reduce((n, g) => n + g.items.length, 0);
 
   return (
-    <Card className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <p className="t-label flex items-center gap-1.5 text-accent">
-          <BookOpenCheck className="size-3.5" /> Evidence for your requirements
-        </p>
-        <h3 className="t-title text-ink">What the knowledge says about this project</h3>
-        <p className="max-w-3xl text-[12.5px] leading-relaxed text-muted">
-          Searched {total.toLocaleString()} passages from the shared knowledge bases and this
-          project&apos;s sources. Only excerpts that are about this project are shown ({shown}),
-          each next to the requirement it supports.
-        </p>
-      </div>
+    <section aria-label="Evidence for your requirements" className="flex flex-col gap-3">
+      <SectionTitle
+        icon={<BookOpenCheck className="size-5 text-accent" />}
+        title="What the knowledge says about this project"
+        description={`Searched ${total.toLocaleString()} passages from the shared knowledge bases and this project's sources. Only excerpts about this project are shown (${shown}), each under the requirement it supports.`}
+      />
 
-      {data.groups.length === 0 ? (
-        <p className="rounded-lg bg-surface-soft px-3 py-2.5 text-[12.5px] leading-relaxed text-muted">
-          Nothing in the knowledge is about this project yet. Research adds sources as the analysis
-          runs, and documents you upload here are used too.
-        </p>
-      ) : (
-        <ul className="grid gap-3 lg:grid-cols-2">
+        <ul className="-mb-4 gap-4 lg:columns-2 [&>li]:mb-4 [&>li]:break-inside-avoid">
           {data.groups.map((group) => (
-            <li key={group.need} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
-              <p className="text-[12.5px] font-medium leading-snug text-ink">{group.need}</p>
-              <ul className="flex flex-col gap-2">
+            <li key={group.need} className="if-card flex flex-col gap-3 p-5">
+              <p className="t-sub leading-snug text-ink">{group.need}</p>
+              <ul className="flex flex-col divide-y divide-line">
                 {group.items.map((item, i) => (
-                  <li key={i} className="rounded-lg border-l-2 border-accent bg-surface-soft px-3 py-2">
-                    <p className="text-[12.5px] leading-relaxed text-ink/90">“{item.text}”</p>
-                    <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted">
+                  <li key={i} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
+                    <Quote text={item.text} />
+                    <p className="flex flex-wrap items-center gap-1.5 pl-3 text-[12px] text-muted">
                       <Badge tone={item.kb === "C" ? "accent" : "neutral"}>{origin(item.kb, item.source_type)}</Badge>
                       {item.url ? (
                         <a
                           href={item.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-0.5 text-primary hover:underline"
+                          className="inline-flex min-w-0 items-center gap-0.5 text-primary hover:underline"
                         >
-                          {item.title || "source"} <ArrowUpRight className="size-3" />
+                          <span className="truncate">{item.title || "source"}</span> <ArrowUpRight className="size-3 shrink-0" />
                         </a>
                       ) : (
                         <span>{item.title}</span>
@@ -105,7 +111,6 @@ export function EvidenceForRequirements({ projectId }: { projectId: string }) {
             </li>
           ))}
         </ul>
-      )}
-    </Card>
+    </section>
   );
 }

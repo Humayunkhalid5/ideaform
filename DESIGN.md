@@ -101,6 +101,16 @@ cursor; it never sits as a strong gradient directly behind tables or paragraphs 
   Project pages live inside `projects/[id]/layout.tsx` with `ProjectTabs`. A new project tab
   (Blueprint, Documents, Export) is added to `ProjectTabs.tsx` and unlocked there; do not build
   a second tab bar.
+- Every project tab opens with `PageHeader` (`components/ui/page-header.tsx`: eyebrow, `t-section`
+  title, mono meta, description, actions on the right) and uses `SectionTitle` for sections inside
+  it. Tab roots use `flex flex-col gap-6`; card grids use `gap-4`. This keeps the title in the
+  same place on every tab, so a tab change only cross-fades the content.
+- Summary bands with cards of different heights use CSS columns (masonry), not a grid with
+  `items-start`, so there are no empty holes (see the Understanding tab).
+- Technical projects have a **Missing information** tab (`projects/[id]/missing`): gaps from the
+  text analysis, requirements the knowledge does not support (`GET /projects/{id}/coverage`),
+  research questions left open, evaluation risks, weak scores, hidden assumptions and suggested
+  improvements. Non-technical projects never show missing information anywhere.
 - Use the primitives: `Button` / `buttonStyles` (one primary per view), `Card`, `Badge`,
   `Field` / `Input` / `Select`, `PageSkeleton`, `EmptyState`, `ErrorNotice`, `RadialGauge`,
   `ConfidenceBadge`, `ClaimChip`, `DeltaChip`, `Disclaimer`. Extend them instead of restyling.
@@ -177,7 +187,7 @@ layout), so new pages get it by using the normal primitives.
 | Landing only | scroll scenes (§7) |
 
 Rules: animate `transform`, `opacity`, `filter`, colours and `stroke-dashoffset` only; easing
-`ease-out-soft` / `var(--if-ease)`; feedback 150–250ms, entrances 550–800ms; no bounce. Do not
+`ease-out-soft` / `var(--if-ease)`; feedback 150–250ms, entrances 400–550ms (page 400ms, cards 550ms, no blur on the page itself); no bounce. Do not
 hand-write per-page keyframes: use the classes above so every page stays the same.
 **Reduced motion:** `MotionFX` does nothing, `motion.css` and the global rule in `globals.css`
 show everything in its final state, and scroll scenes switch to a static layout. Nothing may stay
