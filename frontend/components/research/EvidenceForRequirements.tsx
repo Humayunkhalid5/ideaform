@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import { Badge } from "@/components/ui/badge";
+import { BalancedColumns } from "@/components/ui/balanced-columns";
 import { SectionTitle } from "@/components/ui/page-header";
 import { api } from "@/lib/api";
 import type { Insights } from "@/lib/types";
@@ -43,12 +44,44 @@ function Quote({ text: raw }: { text: string }) {
   );
 }
 
+type Group = Insights["groups"][number];
+
+function GroupCard({ group }: { group: Group }) {
+  return (
+    <article className="if-card flex flex-col gap-3 p-5">
+      <p className="t-sub leading-snug text-ink">{group.need}</p>
+      <ul className="flex flex-col divide-y divide-line">
+        {group.items.map((item, i) => (
+          <li key={i} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
+            <Quote text={item.text} />
+            <p className="flex flex-wrap items-center gap-1.5 pl-3 text-[12px] text-muted">
+              <Badge tone={item.kb === "C" ? "accent" : "neutral"}>{origin(item.kb, item.source_type)}</Badge>
+              {item.url ? (
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-w-0 items-center gap-0.5 text-primary hover:underline"
+                >
+                  <span className="truncate">{item.title || "source"}</span> <ArrowUpRight className="size-3 shrink-0" />
+                </a>
+              ) : (
+                <span>{item.title}</span>
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
+
 /**
  * What the whole knowledge (shared datasets and guides plus this project's own sources) says
  * about each requirement. Only excerpts that are about THIS project are shown, cut down to the
  * sentences that serve the requirement, each with its source. Read-only: the same for both users.
  */
-export function EvidenceForRequirements({ projectId }: { projectId: string }) {
+export function EvidenceForRequirements({ projectId, refreshKey }: { projectId: string; refreshKey?: string | null }) {
   const [data, setData] = useState<Insights | null>(null);
   const [error, setError] = useState(false);
 
@@ -62,10 +95,12 @@ export function EvidenceForRequirements({ projectId }: { projectId: string }) {
       .catch(() => setError(true));
   }, [projectId]);
 
+  // read once, again when the page says research has new results, and when the analysis ends:
+  // the section shows complete, in its final layout, instead of reshuffling as steps land
   useEffect(() => {
     load();
-  }, [load]);
-  useWhenAnalysisFinishes(load);
+  }, [load, refreshKey]);
+  useWhenAnalysisFinishes(load, { steps: false });
 
   if (error) return null;
   // nothing is reserved while the knowledge is read: the section appears when it has excerpts
@@ -82,35 +117,12 @@ export function EvidenceForRequirements({ projectId }: { projectId: string }) {
         description={`Searched ${total.toLocaleString()} passages from the shared knowledge bases and this project's sources. Only excerpts about this project are shown (${shown}), each under the requirement it supports.`}
       />
 
-        <ul className="-mb-4 gap-4 lg:columns-2 [&>li]:mb-4 [&>li]:break-inside-avoid">
-          {data.groups.map((group) => (
-            <li key={group.need} className="if-card flex flex-col gap-3 p-5">
-              <p className="t-sub leading-snug text-ink">{group.need}</p>
-              <ul className="flex flex-col divide-y divide-line">
-                {group.items.map((item, i) => (
-                  <li key={i} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-                    <Quote text={item.text} />
-                    <p className="flex flex-wrap items-center gap-1.5 pl-3 text-[12px] text-muted">
-                      <Badge tone={item.kb === "C" ? "accent" : "neutral"}>{origin(item.kb, item.source_type)}</Badge>
-                      {item.url ? (
-                        <a
-                          href={item.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex min-w-0 items-center gap-0.5 text-primary hover:underline"
-                        >
-                          <span className="truncate">{item.title || "source"}</span> <ArrowUpRight className="size-3 shrink-0" />
-                        </a>
-                      ) : (
-                        <span>{item.title}</span>
-                      )}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
+      {/* two columns that end level (one column on narrow screens), in the order given */}
+      <BalancedColumns>
+        {data.groups.map((group) => (
+          <GroupCard key={group.need} group={group} />
+        ))}
+      </BalancedColumns>
     </section>
   );
 }

@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Input, Select } from "@/components/ui/field";
-import { PageSkeleton } from "@/components/ui/skeleton";
+import { PageSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type {
   KnowledgeStats,
@@ -254,6 +254,35 @@ function SourceCard({
   );
 }
 
+/** While research works: the final layout's shape, so nothing jumps when the results arrive. */
+function ResearchPending() {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-4">
+      <div className="flex gap-1.5">
+        {["w-24", "w-28", "w-24", "w-24"].map((w, i) => (
+          <Skeleton key={i} className={cn("h-8 rounded-lg", w)} />
+        ))}
+      </div>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="if-card flex flex-col gap-3 p-5">
+          <div className="flex items-start gap-3">
+            <Skeleton className="h-5 w-8 rounded-md" />
+            <div className="flex flex-1 flex-col gap-2">
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-1/3" />
+            </div>
+          </div>
+          <Skeleton className="h-14 w-full" />
+          <div className="flex gap-1.5">
+            <Skeleton className="h-5 w-12 rounded-full" />
+            <Skeleton className="h-5 w-20 rounded-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function PassageRow({ passage, index, terms }: { passage: Passage; index: number; terms: string[] }) {
   const when = passage.published_at ?? passage.retrieved_at;
   return (
@@ -326,18 +355,33 @@ export default function ResearchPage() {
   useEffect(() => {
     void load();
   }, [load]);
-  useWhenAnalysisFinishes(load);  // the page fills in by itself when the analysis ends
+  // the page shows research complete, never piece by piece: no reload per analysis step
+  useWhenAnalysisFinishes(load, { steps: false });
 
   const inFlight = lastRun?.status === "running" || lastRun?.status === "queued";
+  const researchDone = lastRun?.status === "succeeded" || lastRun?.status === "failed";
+  // research of this analysis has not finished yet (it may not have started: understanding first)
+  // research started elsewhere (the analysis, another tab) that this page waits for
+  const elsewhere = inFlight || (ctx.working && !researchDone && (sources?.length ?? 0) === 0);
+  const researching = running || elsewhere;
 
-  // a run started elsewhere (another tab, Celery) is polled until it finishes
+  // while it works, only its run status is polled; the sources are read once, when it ends
   useEffect(() => {
-    if ((!inFlight && !ctx.working) || running) return;
-    const timer = window.setInterval(() => void load(), 5000);
+    if (!elsewhere || running) return;
+    const timer = window.setInterval(() => {
+      api.projectRuns(id, "research").then((runs) => setLastRun(runs[0] ?? null)).catch(() => {});
+    }, 5000);
     return () => window.clearInterval(timer);
-  }, [inFlight, ctx.working, running, load]);
+  }, [elsewhere, running, id]);
 
-  const busy = running || inFlight;
+  // (a run started on this page reads its own results; see runResearch)
+  const wasElsewhere = useRef(elsewhere);
+  useEffect(() => {
+    if (wasElsewhere.current && !elsewhere) void load();
+    wasElsewhere.current = elsewhere;
+  }, [elsewhere, load]);
+
+  const busy = researching;
   const summary = (lastRun?.output ?? null) as ResearchSummary | null;
   const visible = useMemo(
     () => (sources ?? []).filter((s) => matchesFilter(s, filter)),
@@ -428,8 +472,11 @@ export default function ResearchPage() {
       {error && <ErrorNotice message={error} onRetry={load} />}
       {busy && (
         <p role="status" className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary-soft/50 px-4 py-2.5 text-[13px] text-primary">
-          <Loader2 className="size-4 animate-spin" />
-          Planning queries, searching Wikipedia, Hacker News and GitHub, and reading the pages that allow it. This usually takes 2 to 3 minutes.
+          <Loader2 className="size-4 shrink-0 animate-spin" />
+          {inFlight || running
+            ? "Planning queries, searching Wikipedia, Hacker News and GitHub, and reading the pages that allow it. This usually takes 2 to 3 minutes."
+            : "Research starts as soon as IdeaForm has read your idea."}
+          <span className="hidden text-primary/80 md:inline">The results appear here together when it finishes.</span>
         </p>
       )}
       {notice && (
@@ -467,7 +514,7 @@ export default function ResearchPage() {
       />
 
       {/* the first thing on the tab: what the knowledge says about each requirement */}
-      <EvidenceForRequirements projectId={id} />
+      {!researching && <EvidenceForRequirements projectId={id} refreshKey={lastRun?.finished_at ?? null} />}
 
       {showAdd && (
         <Card className="flex flex-col gap-3">
@@ -544,6 +591,9 @@ export default function ResearchPage() {
 
       {/* filters as one full-width row: a side column left an empty strip below its four links */}
       <div className="flex flex-col gap-4">
+        {researching ? (
+          <ResearchPending />
+        ) : (
         <nav className="flex gap-1.5 overflow-x-auto" aria-label="Filter sources">
           {FILTERS.map((f) => {
             const count = sources.filter((s) => matchesFilter(s, f.key)).length;
@@ -564,9 +614,10 @@ export default function ResearchPage() {
             );
           })}
         </nav>
+        )}
 
         <div className="flex min-w-0 flex-col gap-5">
-          {visible.length === 0 && sources.length === 0 && (busy || ctx.working) ? null : visible.length === 0 ? (
+          {researching ? null : visible.length === 0 ? (
             <EmptyState
               title={sources.length ? "Nothing in this filter" : "No research yet"}
               body={
@@ -668,7 +719,7 @@ export default function ResearchPage() {
             )}
           </Card>
 
-          {summary?.queries?.length ? (
+          {!researching && summary?.queries?.length ? (
             <details className="if-card p-5 text-[12.5px]">
               <summary className="cursor-pointer font-medium text-ink">
                 Queries used in the last run ({summary.queries.length})
@@ -683,7 +734,7 @@ export default function ResearchPage() {
             </details>
           ) : null}
 
-          {crawl && crawl.pages.length > 0 && (
+          {!researching && crawl && crawl.pages.length > 0 && (
             <details className="if-card p-5 text-[12.5px]">
               <summary className="cursor-pointer font-medium text-ink">
                 Crawl log: {crawl.pages.length} URLs, {blocked.length} blocked by robots.txt or terms
