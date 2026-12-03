@@ -35,8 +35,12 @@ export function useProject(): ProjectContextValue {
  * Run ``reload`` when a running analysis finishes, and each time one of its steps lands
  * (a research source, the evaluation, a blueprint section), so an open page fills in step by
  * step, side by side with the work, instead of only at the end.
+ *
+ * With ``{ steps: false }`` the page reloads only when the run ends: for a page whose content
+ * should appear complete, in its final layout, rather than reshuffle while work lands.
  */
-export function useWhenAnalysisFinishes(reload: () => void): void {
+export function useWhenAnalysisFinishes(reload: () => void, options: { steps?: boolean } = {}): void {
+  const steps = options.steps ?? true;
   const { working, project } = useProject();
   const progress = project?.analysis?.progress_at ?? null;
   const was = useRef({ working, progress });
@@ -53,7 +57,7 @@ export function useWhenAnalysisFinishes(reload: () => void): void {
       reload();
       return;
     }
-    if (!working || progress === null || progress === before.progress || pending.current) return;
+    if (!steps || !working || progress === null || progress === before.progress || pending.current) return;
     // a step landed: refresh, at most once per STEP_RELOAD_MS (research adds sources in bursts)
     const wait = Math.max(0, STEP_RELOAD_MS - (Date.now() - lastReload.current));
     pending.current = setTimeout(() => {
@@ -61,7 +65,7 @@ export function useWhenAnalysisFinishes(reload: () => void): void {
       lastReload.current = Date.now();
       reload();
     }, wait);
-  }, [working, progress, reload]);
+  }, [working, progress, reload, steps]);
   useEffect(() => () => {
     if (pending.current) clearTimeout(pending.current);
   }, []);
