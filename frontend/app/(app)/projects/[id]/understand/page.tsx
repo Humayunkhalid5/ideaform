@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select, Textarea } from "@/components/ui/field";
+import { BalancedColumns } from "@/components/ui/balanced-columns";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { PRIORITY_LABEL, readStructured, REQUIREMENT_GROUPS } from "@/lib/idea";
@@ -243,6 +244,8 @@ function SuggestionCard({
       )}
       <p className="text-[12.5px] leading-snug text-ink">{item.description}</p>
       {item.rationale && <p className="text-[11.5px] leading-snug text-muted">{item.rationale}</p>}
+      {/* tags and actions sit on the card's bottom edge, level across a row of cards */}
+      <div className="mt-auto flex flex-col gap-2 pt-1">
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge tone="neutral" className="px-2 py-[1px] text-[10.5px]">
           {TYPE_LABEL[item.req_type] ?? item.req_type}
@@ -261,6 +264,7 @@ function SuggestionCard({
         <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy} className="h-8 px-2.5 text-[12px]">
           <X className="size-3.5" /> Dismiss
         </Button>
+      </div>
       </div>
     </li>
   );
@@ -736,16 +740,18 @@ export default function UnderstandPage() {
       </section>
 
       <div className="flex flex-col gap-6">
-        <aside aria-label="Specification summary" className="-mb-4 gap-4 empty:hidden md:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid">
+        {/* two columns that end level; CSS columns clipped a tall card and let the next one overlap it */}
+        <aside aria-label="Specification summary" className="empty:hidden">
+          <BalancedColumns from="md">
           {guided && structured?.user_text && (
-            <Card className="flex flex-col gap-2">
+            <Card key="words" className="flex flex-col gap-2">
               <h3 className="t-sub text-ink">Your words</h3>
               <p className="whitespace-pre-line text-[12.5px] leading-relaxed text-muted">{structured.user_text}</p>
             </Card>
           )}
 
           {guided && (structured?.auto_completed?.decisions ?? []).length > 0 && (
-            <Card className="flex flex-col gap-2">
+            <Card key="decisions" className="flex flex-col gap-2">
               <h3 className="t-sub text-ink">Decisions IdeaForm made</h3>
               <ul className="flex flex-col gap-1.5">
                 {structured?.auto_completed?.decisions.map((item) => (
@@ -759,7 +765,7 @@ export default function UnderstandPage() {
           )}
 
           {guided && (structured?.auto_completed?.answers ?? []).length > 0 && (
-            <Card className="flex flex-col gap-2.5">
+            <Card key="answers" className="flex flex-col gap-2.5">
               <h3 className="t-sub text-ink">Questions answered for you</h3>
               <dl className="flex flex-col gap-2.5">
                 {structured?.auto_completed?.answers.map((row) => (
@@ -774,13 +780,14 @@ export default function UnderstandPage() {
 
           {!guided && structured?.clarity?.vague && project?.version && (
             <ClarifyCard
+              key="clarify"
               projectId={id}
               ideaText={project.version.idea_text}
               versionNo={project.version.version_no}
               clarity={structured.clarity}
             />
           )}
-
+          </BalancedColumns>
         </aside>
 
         {/* full width, content in columns: a narrow card in a 3-column flow left most of the row empty */}
@@ -859,7 +866,7 @@ export default function UnderstandPage() {
             </div>
 
             {suggestions.length > 0 ? (
-              <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+              <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {suggestions.map((item) => (
                   <SuggestionCard
                     key={item.id}
@@ -965,13 +972,23 @@ export default function UnderstandPage() {
           ) : (
             grouped.map((group) =>
               group.items.length === 0 ? null : (
-                <div key={group.type} className="flex flex-col gap-3">
+                // a long group takes the full width with its items in two columns; short ones pair
+                // up side by side, so a long list never sits next to an empty column
+                <div
+                  key={group.type}
+                  className={cn("flex flex-col gap-3", group.items.length > 2 && "xl:col-span-2")}
+                >
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1">
                     <h4 className="t-label text-muted">{group.label}</h4>
                     <span className="font-mono text-[11px] text-muted/70">{group.items.length}</span>
                     <span className="text-[11px] text-muted/70">· {group.blurb}</span>
                   </div>
-                  <ul className="flex flex-col gap-2.5">
+                  <ul
+                    className={cn(
+                      "if-grid-keep grid gap-2.5",
+                      group.items.length > 2 && "md:grid-cols-2",
+                    )}
+                  >
                     {group.items.map((requirement) =>
                       editingId === requirement.id ? (
                       <li
