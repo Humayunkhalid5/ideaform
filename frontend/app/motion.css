@@ -263,6 +263,25 @@
   stroke-dashoffset: 1;
   animation: mark-draw 2.2s var(--if-ease) infinite;
 }
+/* sign-in panel art: the near dune's light edge draws once; stars twinkle slowly */
+.if-ridge-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: mark-draw-once 2.4s var(--if-ease) 0.3s forwards;
+}
+.if-twinkle circle {
+  animation: twinkle 4.5s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -0.7s);
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 0.25; }
+}
+@keyframes mark-draw-once {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
 @keyframes mark-draw {
   0% {
     stroke-dashoffset: 1;
@@ -284,6 +303,12 @@
   color: transparent;
   -webkit-text-stroke: 1.5px color-mix(in srgb, var(--if-ink) 14%, transparent);
   user-select: none;
+}
+/* words of a statement rising in one by one (sign-in punch line); same keyframe as the outlined name */
+.if-word-rise span span {
+  display: inline-block;
+  animation: letter-rise 0.9s var(--if-ease) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 150ms);
 }
 .if-outline-display span {
   display: inline-block;
@@ -320,8 +345,12 @@
     color: var(--if-ink);
     background: none;
   }
-  .if-mark-draw path {
+  .if-mark-draw path,
+  .if-ridge-draw {
     stroke-dashoffset: 0;
+    animation: none;
+  }
+  .if-twinkle circle {
     animation: none;
   }
 }

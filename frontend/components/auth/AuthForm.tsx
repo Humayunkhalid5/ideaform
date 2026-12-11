@@ -1,18 +1,22 @@
 "use client";
 
-import { ArrowRight, Check, Eye, EyeOff, Loader2, Lock } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { AuthArt } from "@/components/auth/AuthArt";
+import { AuthCards } from "@/components/auth/AuthCards";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { api, setToken } from "@/lib/api";
-import { APP_NAME, BRAND_LINE, TAGLINE } from "@/lib/constants";
-import { cn } from "@/lib/utils";
 
 type Mode = "login" | "register";
+
+// Same promise as the landing hero, split into its two beats.
+const PUNCH_LINE = ["Describe it once.", "Leave with evidence, scores and a plan."] as const;
 
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
@@ -53,114 +57,77 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   return (
-    <main className="grid min-h-screen lg:grid-cols-[1fr_1fr]">
-      {/* ---------------- Brand panel ---------------- */}
-      <section data-fx className="if-brand-stage relative hidden flex-col justify-between overflow-hidden border-r border-line p-10 lg:flex">
-        <div className="pointer-events-none absolute inset-0 opacity-[0.08] if-grid" aria-hidden="true" />
-        {/* the landing page's name, as a quiet outlined backdrop that rises in letter by letter */}
-        <p
-          aria-hidden="true"
-          className="if-outline-display pointer-events-none absolute -bottom-6 left-6 right-6 text-[min(11vw,170px)] [-webkit-text-stroke-color:rgba(255,255,255,0.09)]"
-        >
-          {APP_NAME.toUpperCase().split("").map((ch, i) => (
-            <span key={i} style={{ "--i": i } as React.CSSProperties}>
-              {ch}
-            </span>
-          ))}
-        </p>
-        <div className="relative z-10">
+    <main className="grid min-h-screen bg-canvas lg:grid-cols-[1.05fr_1fr]">
+      {/* ---------------- Brand panel: the whole left half, edge to edge ---------------- */}
+      <div className="hidden lg:block">
+      <section className="sticky top-0 flex h-screen flex-col overflow-hidden bg-brand-navy p-8 text-white">
+        <AuthArt />
+
+        <div className="relative z-10 flex items-center justify-between">
           <Logo href="/" className="text-white" size="size-10" />
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[12px] font-medium text-white/90 backdrop-blur-sm transition-colors hover:bg-white/20 hover:text-white"
+          >
+            Back to website <ArrowRight className="size-3.5" />
+          </Link>
         </div>
 
-        <div className="relative z-10 mx-auto flex w-full max-w-md flex-col gap-7">
-          <div className="flex flex-col gap-3">
-            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11.5px] text-white/80">
-              <span className="size-1.5 rounded-full bg-brand-teal" />
-              {BRAND_LINE}
-            </span>
-            <h2 className="text-[32px] font-semibold leading-[1.15] tracking-[-0.025em]">
-              A rough idea, turned into something precise.
-            </h2>
-            <p className="max-w-sm text-[14px] leading-relaxed text-white/70">
-              {APP_NAME} reads what you actually wrote, researches it and scores it on six
-              dimensions, with every claim pointing at its source.
-            </p>
-          </div>
+        <div className="flex flex-1 items-center py-6">
+          <AuthCards />
+        </div>
 
-          <ul className="flex flex-col gap-3">
-            {[
-              "Structure extracted from your own words",
-              "Scores backed by cited evidence",
-              "Every project private to your account",
-            ].map((item) => (
-              <li key={item} className="flex items-center gap-2.5 text-[13px] text-white/85">
-                <span className="grid size-5 place-items-center rounded-full bg-white/10 text-brand-teal">
-                  <Check className="size-3" />
-                </span>
-                {item}
-              </li>
+        {/* the punch line, and nothing else: each word rises in */}
+        <h2 className="if-word-rise relative z-10 mx-auto mb-2 max-w-md text-balance text-center text-[clamp(1.4rem,2vw,1.9rem)] font-bold leading-[1.15] tracking-[-0.03em]">
+          <span className="block">
+            {PUNCH_LINE[0].split(" ").map((word, i) => (
+              <span key={i} style={{ "--i": i } as React.CSSProperties}>
+                {word}&nbsp;
+              </span>
             ))}
-          </ul>
-
-          <div className="rounded-xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
-            <p className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-white/60">
-              Example output
-            </p>
-            <div className="mt-2 flex flex-col gap-1.5 text-[12.5px] text-white/90">
-              <p className="flex items-center justify-between">
-                <span className="text-white/60">Category</span> Software project
-              </p>
-              <p className="flex items-center justify-between">
-                <span className="text-white/60">Requirements</span> 11 typed
-              </p>
-              <p className="flex items-center justify-between">
-                <span className="text-white/60">Open gaps</span> 3 flagged
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <p className="relative z-10 text-[12px] text-white/50">
-          {TAGLINE}
-        </p>
+          </span>
+          {/* copper to teal, word by word (a clipped gradient breaks once the words animate) */}
+          <span className="block">
+            {PUNCH_LINE[1].split(" ").map((word, i, words) => (
+              <span
+                key={i}
+                style={
+                  {
+                    "--i": i + 3,
+                    color: `color-mix(in oklab, var(--if-brand-copper), var(--if-brand-teal) ${Math.round(
+                      (i / (words.length - 1)) * 100,
+                    )}%)`,
+                  } as React.CSSProperties
+                }
+              >
+                {word}&nbsp;
+              </span>
+            ))}
+          </span>
+        </h2>
       </section>
+      </div>
 
       {/* ---------------- Form panel ---------------- */}
-      <section className="flex flex-col justify-center bg-canvas px-5 py-10 sm:px-10">
+      <section className="flex flex-col justify-center px-5 py-10 sm:px-12">
         <div data-reveal className="mx-auto w-full max-w-[400px]">
           <div className="mb-8 lg:hidden">
             <Logo href="/" />
           </div>
 
-          <div className="mb-6 flex flex-col gap-1.5">
-            <p className="t-label text-primary">
-              {isLogin ? "Welcome back" : "Create your workspace"}
-            </p>
-            <h1 className="text-[clamp(1.75rem,3vw,2.4rem)] font-semibold leading-[1.08] tracking-[-0.035em]">
-              <span className="if-heading">{isLogin ? `Sign in to ${APP_NAME}` : "Start understanding ideas"}</span>
+          <div className="mb-7 flex flex-col gap-2">
+            <h1 className="text-[clamp(1.9rem,3vw,2.5rem)] font-semibold leading-[1.08] tracking-[-0.035em]">
+              <span className="if-heading">{isLogin ? "Welcome back" : "Create an account"}</span>
             </h1>
             <p className="t-body text-muted">
-              {isLogin
-                ? "Pick up where your last idea left off."
-                : "Your ideas stay private to your account."}
-            </p>
-          </div>
-
-          <div className="mb-6 grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface p-1">
-            {(["login", "register"] as const).map((tab) => (
+              {isLogin ? "New here? " : "Already have an account? "}
               <Link
-                key={tab}
-                href={tab === "login" ? "/login" : "/register"}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-center text-[13px] font-medium transition-colors",
-                  mode === tab
-                    ? "bg-primary-soft text-primary shadow-sm"
-                    : "text-muted hover:text-ink",
-                )}
+                href={isLogin ? "/register" : "/login"}
+                className="font-medium text-primary underline-offset-4 hover:underline"
               >
-                {tab === "login" ? "Sign in" : "Create account"}
+                {isLogin ? "Create an account" : "Sign in"}
               </Link>
-            ))}
+            </p>
           </div>
 
           <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
@@ -211,6 +178,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
+              {!isLogin && <PasswordStrength password={password} />}
             </Field>
 
             {error && (
