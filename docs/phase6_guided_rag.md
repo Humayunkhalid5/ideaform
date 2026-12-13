@@ -196,22 +196,31 @@ Editing the specification updates everything built on it, with no button to pres
 only pages that repeat its words ("barber shop" finds only "barber shop"). The chain keeps the
 existing retriever and widens and then checks what comes back:
 
-1. **Query expansion** (fast tier, JSON): the prompt becomes five search angles (the domain;
-an adjacent industry that solves the same job; the workflow and tools; pricing, cost and
-compliance; growth and retention) plus a three-sentence hypothetical document (HyDE) in
-standard industry words. If the call fails, the prompt itself is searched.
+1. **Query expansion** (fast tier, JSON): the planner first states `core_intent` (what the
+user really asks for), then five search angles (the direct domain; an adjacent or broader
+category that solves the same job; the tools, workflow or architecture; costs, business model
+and compliance; growth and execution) plus a three-to-four-sentence hypothetical document
+(HyDE) in standard industry words. Nothing is tied to one industry: the angles are the same
+for a barber shop, a clinic or a clothing brand. If the call fails, short queries are built
+from the prompt instead.
 2. **Retrieval** (the existing `knowledge.retrieval`, no new store): every angle and the HyDE
-passage run as their own search over KB-A/B and the project's KB-C, five passages each, and
-the hits are de-duplicated by chunk id in round-robin order, so one query cannot fill the pool.
+passage run as their own search over KB-A/B and the project's KB-C, five passages each (up to
+30 candidates), **at the same time, one database session per search**. The hits are
+de-duplicated by chunk id in round-robin order, so one query cannot fill the pool.
+`retrieval.search_many(..., parallel=True)` gives exactly the ranking of the one-after-the-
+other run (a test checks this); it falls back to one after the other on SQLite or when a
+session cannot be opened.
 3. **Reranking** (the existing local cross-encoder, no API key): every candidate is scored
 against the original prompt and only the best eight reach the model. Each keeps its exact
 metadata: chunk id, title, URL, KB, chunk index, publisher and date. `RERANKER_MODEL`
 selects the model (e.g. `BAAI/bge-reranker-base`); `RERANKER_ENABLED=false` keeps the fused
 order.
-4. **Verified extraction** (strong tier, JSON): `verified_references` (ref id plus an exact
-quote), `extracted_insights` (each citing references, with `cross_domain` when a passage from
-another industry was adapted), `project_improvements` (title, change, dimension, the
-requirement sentences it adds) and `missing_data`.
+4. **Verified extraction** (strong tier, JSON): the prompt asks the model to filter ruthlessly
+against the core intent, to bridge adjacent concepts into this project, to stay grounded and
+to name the gaps. The answer holds `verified_references` (ref id plus an exact quote),
+`extracted_insights` (each with `ref_ids` and `citations` such as `[R1]`, `cross_domain` when a
+passage from another industry was adapted), `project_improvements` (title, change, dimension,
+the requirement sentences it adds, and its citations) and `missing_data`.
 
 **Grounding rules, applied in code, not by the prompt alone:** a citation to a passage that
 was not retrieved is dropped; a quote that is not found word for word in its passage is

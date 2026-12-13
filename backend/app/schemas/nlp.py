@@ -72,6 +72,7 @@ class SuggestedRequirementList(BaseModel):
 class QueryExpansion(BaseModel):
     """A dynamic prompt turned into several search angles plus a hypothetical document."""
 
+    core_intent: str = Field(default="", max_length=600)  # what the user really asks for
     sub_queries: list[str] = Field(default_factory=list, max_length=8)
     hyde_passage: str = Field(default="", max_length=2_000)
 
@@ -87,6 +88,8 @@ class VerifiedReference(BaseModel):
 class ExtractedInsight(BaseModel):
     insight: str = Field(min_length=3, max_length=600)
     ref_ids: list[str] = Field(default_factory=list, max_length=8)
+    # "[R1]" markers, added by the code from the references that passed the checks
+    citations: list[str] = Field(default_factory=list, max_length=8)
     requirement: str = Field(default="", max_length=400)  # the need it serves
     cross_domain: bool = False  # taken from an adjacent industry and mapped to this project
 
@@ -97,6 +100,8 @@ class ProjectImprovement(BaseModel):
     title: str = Field(default="", max_length=200)
     change: str = Field(min_length=3, max_length=800)
     ref_ids: list[str] = Field(default_factory=list, max_length=8)
+    # "[R1]" markers, added by the code from the references that passed the checks
+    citations: list[str] = Field(default_factory=list, max_length=8)
     dimension: str = Field(default="", max_length=80)
     requirements: list[str] = Field(default_factory=list, max_length=10)
 
@@ -128,6 +133,7 @@ class EnrichmentReferenceOut(BaseModel):
 
 class EnrichmentOut(BaseModel):
     prompt: str
+    core_intent: str = ""
     sub_queries: list[str]
     hyde_passage: str
     verified_references: list[EnrichmentReferenceOut]

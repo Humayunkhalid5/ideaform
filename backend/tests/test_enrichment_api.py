@@ -53,7 +53,8 @@ class FakeEnrichmentProvider:
         hint = messages[-1].content
         if '"title":"QueryExpansion"' in hint:
             name = "QueryExpansion"
-            body = {"sub_queries": SUB_QUERIES,
+            body = {"core_intent": "Open a barber shop that takes online bookings and deposits",
+                    "sub_queries": SUB_QUERIES,
                     "hyde_passage": "Barber shops sell appointment slots. Booking software "
                                     "records the deposit and reminds the customer."}
         else:
@@ -117,7 +118,8 @@ def test_enrichment_returns_only_verified_references(client, auth, project, db_s
     assert response.status_code == 200, response.text
     body = response.json()
 
-    # the prompt was widened into five angles plus the hypothetical passage
+    # the prompt was widened into five angles plus the hypothetical passage, with its intent
+    assert body["core_intent"] == "Open a barber shop that takes online bookings and deposits"
     assert body["sub_queries"] == SUB_QUERIES
     assert body["hyde_passage"].startswith("Barber shops sell appointment slots.")
 
@@ -138,14 +140,32 @@ def test_enrichment_returns_only_verified_references(client, auth, project, db_s
     # an insight or improvement with no verified reference is not reported
     assert [i["insight"] for i in body["extracted_insights"]] == ["A deposit at booking reduces no-shows."]
     assert body["extracted_insights"][0]["ref_ids"] == ["R1"]
+    assert body["extracted_insights"][0]["citations"] == ["[R1]"]  # every point cites its source
     assert body["extracted_insights"][0]["cross_domain"] is True
     assert [i["title"] for i in body["project_improvements"]] == ["Charge a small deposit"]
+    assert body["project_improvements"][0]["citations"] == ["[R1]"]
     assert body["project_improvements"][0]["requirements"] == ["The app takes a deposit at booking."]
 
     # what the evidence does not cover is listed, not invented
     assert "Payment processor fees" in body["missing_data"]
     assert fake.calls == ["QueryExpansion", "EnrichmentResult"]
     assert body["retrieval"]["candidates"] >= 1
+
+
+def test_parallel_searches_return_the_same_ranking(client, auth, project, db_session):
+    """Step 2: the five angles are searched at the same time, and the ranking is unchanged."""
+    from app.services.knowledge import retrieval
+
+    _seed_document(db_session, project)
+    user = db_session.scalar(select(User).where(User.email == "alice@example.com"))
+    scope = retrieval.Scope(user_id=user.id, project_id=uuid.UUID(project["id"]))
+    queries = [*SUB_QUERIES, "deposit at booking"]
+
+    sequential = retrieval.search_many(db_session, queries, scope=scope, k=5, rerank=False)
+    parallel = retrieval.search_many(db_session, queries, scope=scope, k=5, rerank=False, parallel=True)
+
+    assert [[p.chunk_id for p in row] for row in sequential] == [[p.chunk_id for p in row] for row in parallel]
+    assert all(row for row in parallel)  # every angle found the document
 
 
 def test_enrichment_without_knowledge_says_so(client, auth, project, monkeypatch):
@@ -157,6 +177,7 @@ def test_enrichment_without_knowledge_says_so(client, auth, project, monkeypatch
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["prompt"] == "An app for booking barber shop appointments"
+    assert body["core_intent"]  # the intent is always there, even without knowledge
     assert body["verified_references"] == []
     assert body["extracted_insights"] == []
     assert any("No knowledge was found" in line for line in body["missing_data"])

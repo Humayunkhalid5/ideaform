@@ -7,8 +7,10 @@ project. Callers cannot turn it off; without a scope only KB-A/B is visible.
 
 from __future__ import annotations
 
+import logging
 import re
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -20,6 +22,8 @@ from app.services.knowledge.embeddings import embed_query, embed_texts
 from app.services.knowledge.rerank import get_reranker
 from app.services.knowledge.text import ENGLISH_STOPWORDS, jaccard, shingles, words
 from app.services.knowledge.vector_store import semantic_search
+
+logger = logging.getLogger(__name__)
 
 MODES = ("hybrid", "vector", "keyword")
 RRF_K = 60
@@ -254,6 +258,18 @@ def search(
     return _diversify(ordered, settings.retrieval_max_per_source, k)
 
 
+MAX_SEARCH_WORKERS = 4
+
+
+def _parallel_sessions(db: Session) -> tuple[object, bool]:
+    """(engine to open one session per query on, whether it is safe to do so)."""
+    bind = db.get_bind()
+    engine = getattr(bind, "engine", None) or bind
+    dialect = getattr(getattr(engine, "dialect", None), "name", "")
+    safe = engine is not None and dialect not in ("", "sqlite") and hasattr(engine, "connect")
+    return engine, safe
+
+
 def search_many(
     db: Session,
     queries: list[str],
@@ -263,6 +279,7 @@ def search_many(
     mode: str = "hybrid",
     rerank: bool = True,
     k: int | None = None,
+    parallel: bool = False,
 ) -> list[list[Passage]]:
     """Several queries in one call: the embedder runs once for all of them.
 
@@ -270,6 +287,10 @@ def search_many(
     ``search`` for it), so accuracy does not change; only the repeated model work goes.
     A requirement view (insights, coverage) asks about the same requirements on every
     request, so this is where the saving is.
+
+    With ``parallel`` the searches run at the same time, one session each (a session is not
+    thread-safe). That is only used when every row the search needs is already committed;
+    it falls back to one after the other on SQLite or when a session cannot be opened.
     """
     texts = [(q or "").strip() for q in queries]
     vectors: list[list[float] | None] = [None] * len(texts)
@@ -278,11 +299,27 @@ def search_many(
         if wanted:
             for i, vector in zip(wanted, embed_texts([texts[i] for i in wanted])):
                 vectors[i] = vector
-    return [
-        search(db, text, scope=scope, filters=filters, mode=mode, rerank=rerank, k=k,
-               query_vector=vectors[i])
-        for i, text in enumerate(texts)
-    ]
+
+    def one(session: Session, i: int) -> list[Passage]:
+        return search(session, texts[i], scope=scope, filters=filters, mode=mode,
+                      rerank=rerank, k=k, query_vector=vectors[i])
+
+    engine, safe = _parallel_sessions(db)
+    if parallel and safe and len([t for t in texts if t]) > 1:
+        def work(i: int) -> list[Passage]:
+            session = Session(bind=engine, autoflush=False, expire_on_commit=False)
+            try:
+                return one(session, i)
+            finally:
+                session.close()
+
+        try:
+            with ThreadPoolExecutor(max_workers=min(MAX_SEARCH_WORKERS, len(texts)),
+                                    thread_name_prefix="search") as pool:
+                return list(pool.map(work, range(len(texts))))
+        except Exception as exc:  # noqa: BLE001 - one after the other always works
+            logger.warning("parallel search failed (%s); searching one after the other", exc)
+    return [one(db, i) for i in range(len(texts))]
 
 
 def format_evidence(passages: list[Passage], max_chars: int = 900) -> str:
