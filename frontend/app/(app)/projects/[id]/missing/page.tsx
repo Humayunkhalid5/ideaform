@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useProject, useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
+import { BalancedColumns } from "@/components/ui/balanced-columns";
 import { Card } from "@/components/ui/card";
 import { PageHeader, SectionTitle } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/skeleton";
@@ -192,11 +193,11 @@ export default function MissingInformationPage() {
         {gaps.length === 0 && clarifying.length === 0 ? (
           <Nothing>Your description answers everything the analysis looks for.</Nothing>
         ) : (
-          <ul className="grid gap-4 md:grid-cols-2">
+          <BalancedColumns from="md" gap="gap-4">
             {gaps.map((gap) => {
               const suggestion = suggestionFor(gap);
               return (
-                <li key={gap} className="if-card flex flex-col gap-3 p-5">
+                <div key={gap} className="if-card flex flex-col gap-3 p-5">
                   <p className="flex items-start gap-2 text-[13.5px] leading-snug text-ink">
                     <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
                     {gap}
@@ -213,11 +214,11 @@ export default function MissingInformationPage() {
                   >
                     Answer it <ArrowUpRight className="size-3.5" />
                   </Link>
-                </li>
+                </div>
               );
             })}
             {clarifying.length > 0 && (
-              <li className="if-card flex flex-col gap-3 p-5 md:col-span-2">
+              <div className="if-card flex flex-col gap-3 p-5">
                 <p className="flex items-center gap-2 t-sub text-ink">
                   <CircleHelp className="size-4 text-info" /> Questions that would make the idea specific
                 </p>
@@ -228,9 +229,9 @@ export default function MissingInformationPage() {
                     </li>
                   ))}
                 </ul>
-              </li>
+              </div>
             )}
-          </ul>
+          </BalancedColumns>
         )}
       </Section>
 
@@ -252,9 +253,9 @@ export default function MissingInformationPage() {
         ) : unsupported.length === 0 ? (
           <Nothing>All {coverage.checked} key requirements are backed by at least one excerpt.</Nothing>
         ) : (
-          <ul className="grid gap-4 md:grid-cols-2">
+          <BalancedColumns from="md" gap="gap-4">
             {unsupported.map((row) => (
-              <li key={row.description} className="if-card flex flex-col gap-2.5 p-5">
+              <div key={row.description} className="if-card flex flex-col gap-2.5 p-5">
                 <p className="text-[13.5px] leading-snug text-ink">{row.description}</p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {row.priority && (
@@ -262,9 +263,9 @@ export default function MissingInformationPage() {
                   )}
                   <Badge tone="warning">No supporting excerpt</Badge>
                 </div>
-              </li>
+              </div>
             ))}
-          </ul>
+          </BalancedColumns>
         )}
         {coverage && coverage.total > coverage.checked && (
           <p className="text-[12px] text-muted">
@@ -311,9 +312,9 @@ export default function MissingInformationPage() {
         ) : (
           <div className="flex flex-col gap-4">
             {risks.length > 0 && (
-              <ul className="grid gap-4 md:grid-cols-2">
+              <BalancedColumns from="md" gap="gap-4">
                 {risks.map((risk) => (
-                  <li key={risk.id} className="if-card flex flex-col gap-2.5 p-5">
+                  <div key={risk.id} className="if-card flex flex-col gap-2.5 p-5">
                     <div className="flex items-start justify-between gap-3">
                       <p className="t-sub leading-snug text-ink">{risk.title}</p>
                       <Badge tone={SEVERITY_TONE[risk.severity]}>{risk.severity} severity</Badge>
@@ -325,12 +326,12 @@ export default function MissingInformationPage() {
                         {risk.mitigation}
                       </p>
                     )}
-                  </li>
+                  </div>
                 ))}
-              </ul>
+              </BalancedColumns>
             )}
             {(weak.length > 0 || assumptions.length > 0) && (
-              <div className="grid gap-4 md:grid-cols-2">
+              <BalancedColumns from="md" gap="gap-4">
                 {weak.length > 0 && (
                   <Card className="flex flex-col gap-3">
                     <p className="t-sub text-ink">Weak or uncertain scores</p>
@@ -364,7 +365,7 @@ export default function MissingInformationPage() {
                     </ul>
                   </Card>
                 )}
-              </div>
+              </BalancedColumns>
             )}
           </div>
         )}
@@ -378,9 +379,9 @@ export default function MissingInformationPage() {
         {suggestions.length + improvements.length + fromResearch.length === 0 ? (
           <Nothing>No open suggestions for this version.</Nothing>
         ) : (
-          <ul className="grid gap-4 md:grid-cols-2">
+          <BalancedColumns from="md" gap="gap-4">
             {improvements.map((item) => (
-              <li key={item.id} className="if-card flex flex-col gap-2.5 p-5">
+              <div key={item.id} className="if-card flex flex-col gap-2.5 p-5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge tone="info">Evaluation</Badge>
                   {item.dimension_label && <Badge tone="neutral">{item.dimension_label}</Badge>}
@@ -393,10 +394,10 @@ export default function MissingInformationPage() {
                 >
                   Review the plan <ArrowUpRight className="size-3.5" />
                 </Link>
-              </li>
+              </div>
             ))}
             {suggestions.map((item) => (
-              <li key={item.id} className="if-card flex flex-col gap-2.5 p-5">
+              <div key={item.id} className="if-card flex flex-col gap-2.5 p-5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge tone="warning">From a gap</Badge>
                   <Badge tone={item.priority === "must" ? "primary" : "neutral"}>{PRIORITY_LABEL[item.priority]}</Badge>
@@ -409,10 +410,10 @@ export default function MissingInformationPage() {
                 >
                   Add it <ArrowUpRight className="size-3.5" />
                 </Link>
-              </li>
+              </div>
             ))}
             {fromResearch.map((item) => (
-              <li key={item.id} className="if-card flex flex-col gap-2.5 p-5">
+              <div key={item.id} className="if-card flex flex-col gap-2.5 p-5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge tone="accent">From research</Badge>
                 </div>
@@ -424,9 +425,9 @@ export default function MissingInformationPage() {
                 >
                   Review it <ArrowUpRight className="size-3.5" />
                 </Link>
-              </li>
+              </div>
             ))}
-          </ul>
+          </BalancedColumns>
         )}
       </Section>
     </div>

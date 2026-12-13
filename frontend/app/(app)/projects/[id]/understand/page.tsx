@@ -101,9 +101,9 @@ function ResearchSuggestions({
           dismiss it. Nothing here is part of the specification until you add it.
         </p>
       </div>
-      <ul className="grid gap-3 lg:grid-cols-2">
+      <BalancedColumns from="lg" gap="gap-3">
         {items.map((item) => (
-          <li key={item.id} className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3.5">
+          <div key={item.id} className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3.5">
             {editing === item.id ? (
               <Textarea
                 rows={3}
@@ -146,9 +146,9 @@ function ResearchSuggestions({
                 </>
               )}
             </div>
-          </li>
+          </div>
         ))}
-      </ul>
+      </BalancedColumns>
     </Card>
   );
 }

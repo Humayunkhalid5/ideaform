@@ -34,6 +34,7 @@ import { RadialGauge } from "@/components/scores/RadialGauge";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
+import { BalancedColumns } from "@/components/ui/balanced-columns";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -745,7 +746,7 @@ function EvaluationView() {
       </div>
 
       {/* what matters most, without opening a tab */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <BalancedColumns from="lg" gap="gap-4">
         <Card className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="t-sub flex items-center gap-1.5 text-ink">
@@ -803,7 +804,7 @@ function EvaluationView() {
             </ul>
           )}
         </Card>
-      </div>
+      </BalancedColumns>
 
       {evaluation.notices.length > 0 && (
         <details className="rounded-xl border border-line bg-surface px-4 py-3 text-[12.5px]">

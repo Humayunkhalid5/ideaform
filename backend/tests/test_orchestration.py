@@ -77,9 +77,13 @@ def test_one_submission_runs_every_agent_and_exports(client, auth, project, fake
     # every step is its own tracked run under the analysis run
     children = run["steps"]
     names = [c["agent_name"] for c in children]
-    # dependent steps run in order; business, UI/UX, architecture and documents side by side
-    side_by_side = {"business", "product_design", "technical_architect", "documentation"}
-    assert names[:4] == TECH_RUN[:4] and set(names[4:]) == side_by_side and len(names) == len(TECH_RUN)
+    # understanding first; research and the UI/UX section start together, so their order varies.
+    # The evaluation waits for the research; business and the documents follow the evaluation.
+    assert names[0] == "understanding"
+    assert set(names) == set(TECH_RUN) and len(names) == len(TECH_RUN)
+    assert names.index("research") < names.index("evaluation") < names.index("evidence_validation")
+    assert names.index("product_design") < names.index("technical_architect")
+    assert names.index("evaluation") < names.index("documentation")
     assert all(c["parent_run_id"] == run["id"] and c["status"] == "succeeded" for c in children)
     assert run["tokens_in"] == sum(c["tokens_in"] or 0 for c in children) > 0
     assert run["output"]["sources"] == 2 and run["output"]["overall_score"] is not None

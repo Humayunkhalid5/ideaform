@@ -474,9 +474,9 @@ export default function ResearchPage() {
         <p role="status" className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary-soft/50 px-4 py-2.5 text-[13px] text-primary">
           <Loader2 className="size-4 shrink-0 animate-spin" />
           {inFlight || running
-            ? "Planning queries, searching Wikipedia, Hacker News and GitHub, and reading the pages that allow it. This usually takes 2 to 3 minutes."
+            ? "Planning queries, searching Wikipedia, Hacker News and GitHub, and reading the pages that allow it. Each page appears below as it is stored."
             : "Research starts as soon as IdeaForm has read your idea."}
-          <span className="hidden text-primary/80 md:inline">The results appear here together when it finishes.</span>
+          <span className="hidden text-primary/80 md:inline">The UI/UX and architecture sections build at the same time.</span>
         </p>
       )}
       {notice && (

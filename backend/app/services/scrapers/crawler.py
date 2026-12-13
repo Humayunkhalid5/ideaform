@@ -123,6 +123,25 @@ class Crawler:
         seen: set[str] = set()
         self.job.status = "running"
         self.job.started_at = self.job.started_at or _utcnow()
+        # counters were set by an earlier crawl of this job; keep adding to them
+        base = {
+            "requested": self.job.pages_requested or 0,
+            "fetched": self.job.pages_fetched or 0,
+            "robots": self.job.pages_skipped_robots or 0,
+            "rejected": self.job.pages_rejected or 0,
+        }
+
+        def publish() -> None:
+            """Save each stored page and the crawl counters now, so the Research tab fills in
+            while the crawl runs instead of only when it ends."""
+            self.job.pages_requested = base["requested"] + stats.requested
+            self.job.pages_fetched = base["fetched"] + stats.fetched
+            self.job.pages_skipped_robots = base["robots"] + stats.skipped_robots
+            self.job.pages_rejected = base["rejected"] + stats.rejected
+            try:
+                self.db.commit()
+            except Exception:  # noqa: BLE001 - progress must never stop the crawl
+                self.db.rollback()
 
         for target in targets:
             if target.url in seen:
@@ -135,11 +154,9 @@ class Crawler:
                 break
             stats.requested += 1
             self._crawl_one(target, stats)
+            publish()
 
-        self.job.pages_requested = (self.job.pages_requested or 0) + stats.requested
-        self.job.pages_fetched = (self.job.pages_fetched or 0) + stats.fetched
-        self.job.pages_skipped_robots = (self.job.pages_skipped_robots or 0) + stats.skipped_robots
-        self.job.pages_rejected = (self.job.pages_rejected or 0) + stats.rejected
+        publish()
         return stats
 
     def _crawl_one(self, target: CrawlTarget, stats: CrawlStats) -> None:

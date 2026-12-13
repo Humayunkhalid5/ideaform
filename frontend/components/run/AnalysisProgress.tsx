@@ -155,7 +155,7 @@ export function AnalysisProgress({ runId, projectId }: { runId: string; projectI
             <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted">
               {failed
                 ? "Understanding failed, so nothing after it could run. Fix the idea text or try again; finished work is kept."
-                : `${finished} of ${PIPELINE.length} sections ready. Each stage waits for the one it needs; the sections inside a stage run side by side, and each fills in here and on its own tab the moment it lands.`}
+                : `${finished} of ${PIPELINE.length} sections ready. Each stage starts as soon as its inputs exist: the UI/UX and architecture sections build while research runs, and every section fills in here and on its own tab the moment it lands.`}
             </p>
           </div>
         </div>

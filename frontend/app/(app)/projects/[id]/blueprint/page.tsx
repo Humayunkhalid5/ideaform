@@ -212,7 +212,7 @@ function BlueprintView() {
             <p className="t-sub text-ink">Generating the blueprint</p>
           </div>
           <p className="text-[12.5px] text-muted">
-            {order.length} sections, each built on the ones before it. This takes two to five minutes on the free Groq tier.
+            {order.length} sections, each built on the ones before it. The UI/UX and architecture sections start while research runs; the rest follow the evaluation.
           </p>
           <ol className="grid gap-2 sm:grid-cols-3">
             {order.map((type, i) => {

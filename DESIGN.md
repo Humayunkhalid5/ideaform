@@ -105,9 +105,12 @@ cursor; it never sits as a strong gradient directly behind tables or paragraphs 
   title, mono meta, description, actions on the right) and uses `SectionTitle` for sections inside
   it. Tab roots use `flex flex-col gap-6`; card grids use `gap-4`. This keeps the title in the
   same place on every tab, so a tab change only cross-fades the content.
-- Summary bands with cards of different heights use CSS columns (masonry), not a grid with
-  `items-start`, so there are no empty holes (see the Understanding tab). A single summary card
-  goes full width with its content in columns ("What we understood"), never alone in a 3-column row.
+- Cards of different heights in a two-column band use `BalancedColumns`
+  (`components/ui/balanced-columns.tsx`), not CSS columns (they clip animated cards in Chrome)
+  and not a grid (a short card leaves an empty gap under it). It splits the cards by their real
+  heights, so both columns end level. Use it for every card band: Understanding, Evaluation,
+  Missing information, the suggested requirements. A single summary card goes full width with
+  its content in columns ("What we understood"), never alone in a 3-column row.
 - No empty space anywhere: in every `sm|md|lg|xl:grid-cols-2`, `lg|xl:grid-cols-3` and
   `xl:grid-cols-4` grid, the last card of a short final row stretches to fill it (`globals.css`,
   "Grids never leave a hole"). Opt a grid out with `.if-grid-keep`. Grid children that hold tables
@@ -167,6 +170,11 @@ cursor; it never sits as a strong gradient directly behind tables or paragraphs 
 - **Results appear as they land.** Pages use `useWhenAnalysisFinishes(reload)` so each section
   (research sources, evaluation, schema, architecture, launch plan) shows up while the run
   works, not only at the end. Never add a manual "refresh" button for this.
+- **Sections that need no score start with research.** Research saves each page as it is stored
+  (the Research tab fills line by line), and the UI/UX and architecture sections build in
+  parallel with it (`Orchestrator.start_early_design`), because they need the specification,
+  not the scores. Only when the run keeps its version: the improvement loop makes a new one.
+  The evaluation still waits for evidence, which is the only honest order.
 - **Technical-only tools stay technical.** Gap suggestions ("Suggested next requirements"),
   inline add/edit/remove of requirements and the plan advisor render only when
   `expertise === "technical"`; the non-technical view shows IdeaForm's decisions instead.

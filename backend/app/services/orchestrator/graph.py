@@ -36,7 +36,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, TypedDict
 
@@ -134,6 +134,10 @@ class Orchestrator:
         self._live: dict | None = None
         self._lock: threading.Lock | None = None
         self._reports_after: threading.Event | None = None
+        # the design sections that need no scores are built while research runs (see
+        # ``start_early_design``); the run waits for them before the final build
+        self._design_pool: ThreadPoolExecutor | None = None
+        self._design: Future | None = None
 
     # ------------------------------------------------------------ helpers
 
@@ -293,6 +297,8 @@ class Orchestrator:
         project, version = self.project_version()
         self.db.refresh(version)
         s = version.structured_idea or {}
+        if state.get("stopped"):
+            return state
         if (s.get("clarity") or {}).get("vague"):
             state = {
                 **state,
@@ -302,11 +308,13 @@ class Orchestrator:
                     "questions on the Understanding tab and run the analysis again."
                 ],
             }
-        return {
+        out: ProjectState = {
             **state,
             "category": s.get("category") or project.category,
             "idea_summary": (s.get("problem") or version.idea_text)[:300],
         }
+        # the design sections wait for no score: start them now, while research runs
+        return self.start_early_design(out)
 
     def research(self, state: ProjectState) -> ProjectState:
         from app.models.research import ResearchSource
@@ -460,6 +468,11 @@ class Orchestrator:
             types = [t for t in types if not (t in have and have[t].edited_by_user)]
             if not types:
                 return self.skip(state, step, "edited by you, kept as it is")
+        # a section built or attempted earlier in this same run is not redone (early design)
+        built_now = set((state.get("artifacts") or {}).keys())
+        types = [t for t in types if t not in built_now]
+        if not types or (state.get("steps") or {}).get(step, {}).get("status") in ("succeeded", "failed"):
+            return self.skip(state, step, "already built in this run")
 
         def check(out) -> list[str]:
             latest = latest_artifacts(self.db, version.id)
@@ -644,12 +657,98 @@ class Orchestrator:
                 "evaluation_id": best["evaluation_id"], "overall_score": best["overall_score"],
                 "improvement_rounds": rounds}
 
+    # ------------------------------------------------------------ early design
+
+    def can_build_early(self, project: Project) -> bool:
+        """UI/UX and the architecture need the specification, not the scores, so they can be
+        written while research runs. That is only safe when this run keeps its version: the
+        improvement loop makes a new version, and artifacts of the old one would not show."""
+        return project.expertise != "non_technical" or self.settings.auto_improve_rounds <= 0
+
+    def start_early_design(self, state: ProjectState) -> ProjectState:
+        """Start building the sections that need no evaluation, without waiting for research.
+
+        They run in their own session and thread; every section is saved as soon as it lands,
+        so the Blueprint tab fills in side by side with the Research tab.
+        """
+        from app.schemas.blueprint import applicable_types
+
+        if state.get("stopped") or self._design is not None:
+            return state
+        allowed = DEPTH_STEPS.get(state.get("depth", "everything"), set(STEPS))
+        if "product_design" not in allowed:
+            return state
+        # SQLite (the tests) shares one connection between threads: keep the run in order there
+        if self.db.get_bind().dialect.name == "sqlite":
+            return state
+        project, _ = self.project_version()
+        if not self.can_build_early(project):
+            return state
+        early = [t for t in ("ui_ux", "architecture", "database_schema", "api_spec")
+                 if t in applicable_types(project.category)]
+        if not early:
+            return state
+
+        self.db.commit()  # everything so far must be visible to the other session
+        self._live = {"steps": dict(state.get("steps", {})), "low_confidence": list(state.get("low_confidence", [])),
+                      "notices": list(state.get("notices", [])), "errors": list(state.get("errors", []))}
+        self._lock = threading.Lock()
+        bind = self.db.get_bind()
+
+        def work() -> ProjectState:
+            session = Session(bind=bind, autoflush=False, expire_on_commit=False)
+            try:
+                worker = Orchestrator(session, session.get(AgentRun, self.parent.id), provider=self.provider,
+                                      search_provider=self.search_provider, crawler_factory=self.crawler_factory)
+                worker.started, worker._live, worker._lock = self.started, self._live, self._lock
+                out = worker.guarded("product_design", worker.product_design)(state)
+                out = worker.guarded("technical_architect", worker.technical_architect)(out)
+                # the run as a whole is still working
+                row = session.get(Project, self.parent.project_id)
+                if row is not None and row.status == "ready":
+                    row.status = "analysing"
+                    session.commit()
+                return out
+            except Exception as exc:  # noqa: BLE001 - the final build retries whatever failed
+                session.rollback()
+                logger.exception("early design failed")
+                return {**state, "errors": list(state.get("errors", [])) + [f"Design: {exc}"]}
+            finally:
+                session.close()
+
+        self._design_pool = self._design_pool or ThreadPoolExecutor(max_workers=1, thread_name_prefix="design")
+        self._design = self._design_pool.submit(work)
+        return state
+
+    def finish_early_design(self, state: ProjectState) -> ProjectState:
+        """Wait for the early design and merge its steps, sections and notices into the run."""
+        if self._design is None:
+            return state
+        future, self._design = self._design, None
+        try:
+            out = future.result(timeout=self.settings.analysis_max_seconds)
+        except Exception as exc:  # noqa: BLE001 - the build below still runs
+            logger.exception("early design did not finish")
+            return {**state, "errors": list(state.get("errors", [])) + [f"Design: {exc}"]}
+        merged = {**state}
+        merged["steps"] = {**state.get("steps", {}), **out.get("steps", {})}
+        merged["artifacts"] = {**state.get("artifacts", {}), **out.get("artifacts", {})}
+        for key in ("low_confidence", "notices", "errors"):
+            merged[key] = list(state.get(key, [])) + [i for i in out.get(key, []) if i not in state.get(key, [])]
+        return merged
+
+    def close(self) -> None:
+        if self._design_pool is not None:
+            self._design_pool.shutdown(wait=True)
+            self._design_pool = None
+
     # ------------------------------------------------------------ side by side
 
     def build_side_by_side(self, state: ProjectState) -> ProjectState:
         """Business, UI/UX, architecture and the documents need the evaluation but not each
         other, so they run at the same time. Each works on its own session and saves its
         section as soon as it is ready; the run's progress shows every one of them live."""
+        state = self.finish_early_design(state)  # sections already built during research
         branches = ["business", "product_design", "technical_architect", "documentation"]
         self.db.commit()  # everything so far must be visible to the other sessions
         live = {"steps": dict(state.get("steps", {})), "low_confidence": list(state.get("low_confidence", [])),
@@ -689,8 +788,13 @@ class Orchestrator:
             merged[key] = list(state.get(key, []))
         merged["artifacts"] = dict(state.get("artifacts", {}))
         for step, out in zip(branches, results):
-            if step in out.get("steps", {}):
-                merged["steps"][step] = out["steps"][step]
+            fresh = out.get("steps", {}).get(step)
+            before = merged["steps"].get(step)
+            # a step that already ran early in this run keeps its own record (success or failure),
+            # instead of turning into "already built in this run"
+            if fresh is not None and not (before and before.get("status") in ("succeeded", "failed")
+                                         and fresh.get("status") == "skipped"):
+                merged["steps"][step] = fresh
             for key in ("low_confidence", "notices", "errors"):
                 for item in out.get(key, []):
                     if item not in merged[key]:
@@ -804,6 +908,7 @@ def run_analysis(
     try:
         final: ProjectState = orchestrator.build().invoke(state, {"recursion_limit": 40})
     except Exception as exc:  # noqa: BLE001 - unexpected graph error: record it, keep finished work
+        orchestrator.close()
         logger.exception("analysis failed for %s", project_id)
         db.rollback()
         parent = db.get(AgentRun, run_id)
@@ -813,6 +918,8 @@ def run_analysis(
         project.status = "ready" if project.status == "analysing" else project.status
         db.commit()
         raise
+    finally:
+        orchestrator.close()
 
     tokens_in, tokens_out = db.execute(
         select(func.coalesce(func.sum(AgentRun.tokens_in), 0), func.coalesce(func.sum(AgentRun.tokens_out), 0))
