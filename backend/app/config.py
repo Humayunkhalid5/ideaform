@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     llm_model_fast: str = "openai/gpt-oss-20b"
     llm_model_strong: str = "openai/gpt-oss-120b"
     llm_context_window: int = 8192
+    # calls to Groq that may be in flight at once; parallel steps share the per-minute budget,
+    # so a burst is capped here instead of tripping the rate limit
+    llm_max_concurrency: int = 4
     llm_request_timeout: int = 180
     llm_temperature: float = 0.2
     llm_max_tokens: int = 4096

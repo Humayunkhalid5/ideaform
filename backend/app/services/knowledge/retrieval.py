@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.services.knowledge.embeddings import embed_query
+from app.services.knowledge.embeddings import embed_query, embed_texts
 from app.services.knowledge.rerank import get_reranker
 from app.services.knowledge.text import ENGLISH_STOPWORDS, jaccard, shingles, words
 from app.services.knowledge.vector_store import semantic_search
@@ -202,8 +202,13 @@ def search(
     mode: str = "hybrid",
     rerank: bool = True,
     k: int | None = None,
+    query_vector: list[float] | None = None,
 ) -> list[Passage]:
-    """Return the top passages for ``query`` with source metadata for citations."""
+    """Return the top passages for ``query`` with source metadata for citations.
+
+    ``query_vector`` lets a caller that embeds several queries in one batch reuse the vector;
+    the ranking is exactly the same as asking the embedder for ``query`` here.
+    """
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}")
     settings = get_settings()
@@ -219,9 +224,8 @@ def search(
     ranks: dict[uuid.UUID, dict] = {}
 
     if mode in ("hybrid", "vector"):
-        semantic = semantic_search(
-            db, embed_query(query), where_sql, params, settings.retrieval_semantic_k
-        )
+        vector = query_vector if query_vector is not None else embed_query(query)
+        semantic = semantic_search(db, vector, where_sql, params, settings.retrieval_semantic_k)
         lists.append([cid for cid, _ in semantic])
         for pos, (cid, sim) in enumerate(semantic, start=1):
             ranks.setdefault(cid, {})["vector"] = pos
@@ -248,6 +252,37 @@ def search(
         ordered.sort(key=lambda p: p.score, reverse=True)
 
     return _diversify(ordered, settings.retrieval_max_per_source, k)
+
+
+def search_many(
+    db: Session,
+    queries: list[str],
+    *,
+    scope: Scope | None = None,
+    filters: Filters | None = None,
+    mode: str = "hybrid",
+    rerank: bool = True,
+    k: int | None = None,
+) -> list[list[Passage]]:
+    """Several queries in one call: the embedder runs once for all of them.
+
+    Each query keeps its own search and its own ranking (the same result as calling
+    ``search`` for it), so accuracy does not change; only the repeated model work goes.
+    A requirement view (insights, coverage) asks about the same requirements on every
+    request, so this is where the saving is.
+    """
+    texts = [(q or "").strip() for q in queries]
+    vectors: list[list[float] | None] = [None] * len(texts)
+    if mode in ("hybrid", "vector"):
+        wanted = [i for i, text in enumerate(texts) if text]
+        if wanted:
+            for i, vector in zip(wanted, embed_texts([texts[i] for i in wanted])):
+                vectors[i] = vector
+    return [
+        search(db, text, scope=scope, filters=filters, mode=mode, rerank=rerank, k=k,
+               query_vector=vectors[i])
+        for i, text in enumerate(texts)
+    ]
 
 
 def format_evidence(passages: list[Passage], max_chars: int = 900) -> str:

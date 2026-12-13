@@ -9,11 +9,12 @@ from __future__ import annotations
 import logging
 import random
 import re
+import threading
 import time
 
 import httpx
 
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.services.llm.base import (
     ChatMessage,
     LLMError,
@@ -91,6 +92,22 @@ def _daily_cap(response: httpx.Response) -> bool:
 _BLOCKED_UNTIL: dict[tuple[str, str], float] = {}
 _ROTATION = [0]
 DAILY_BLOCK_SECONDS = 6 * 3600  # Groq's daily window rolls; check the key again after a while
+
+
+# Parallel steps (side-by-side blueprint sections, one evaluation) may call Groq at the same
+# time. The free tier counts tokens per minute per key, so the number of calls in flight is
+# capped; the backoff below still handles whatever limit is left.
+_SLOTS: threading.BoundedSemaphore | None = None
+_SLOTS_LOCK = threading.Lock()
+
+
+def _slots() -> threading.BoundedSemaphore:
+    global _SLOTS
+    if _SLOTS is None:
+        with _SLOTS_LOCK:
+            if _SLOTS is None:
+                _SLOTS = threading.BoundedSemaphore(max(1, get_settings().llm_max_concurrency))
+    return _SLOTS
 
 
 def _all_keys(settings: Settings) -> list[str]:
@@ -202,7 +219,7 @@ class GroqProvider(LLMProvider):
             usable = _usable_keys(self._keys, payload["model"])
             key = usable[0] if usable else self._api_key
             try:
-                with httpx.Client(timeout=self._timeout) as client:
+                with _slots(), httpx.Client(timeout=self._timeout) as client:
                     response = client.post(url, headers=self._headers(key), json=payload)
             except httpx.HTTPError as exc:
                 last_error = f"{type(exc).__name__}: {exc}"

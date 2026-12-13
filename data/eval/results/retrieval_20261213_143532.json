@@ -1,0 +1,1124 @@
+{
+  "meta": {
+    "queries": 40,
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "reranker_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "semantic_k": 30,
+    "keyword_k": 30,
+    "max_per_source": 3
+  },
+  "summary": {
+    "keyword": {
+      "p@5": 0.345,
+      "r@10": 0.619,
+      "mrr": 0.703,
+      "ndcg@10": 0.445
+    },
+    "vector": {
+      "p@5": 0.485,
+      "r@10": 0.717,
+      "mrr": 0.889,
+      "ndcg@10": 0.597
+    },
+    "hybrid": {
+      "p@5": 0.48,
+      "r@10": 0.718,
+      "mrr": 0.923,
+      "ndcg@10": 0.596
+    },
+    "hybrid+rerank": {
+      "p@5": 0.47,
+      "r@10": 0.723,
+      "mrr": 0.975,
+      "ndcg@10": 0.614
+    }
+  },
+  "ms_per_query": {
+    "keyword": 69.31209750000562,
+    "vector": 1668.5218449999866,
+    "hybrid": 1089.2852475000154,
+    "hybrid+rerank": 4816.023070000006
+  },
+  "per_query": {
+    "q01": {
+      "query": "how should a web API sign in users with expiring bearer tokens",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 0.2,
+        "mrr": 1.0,
+        "ndcg@10": 0.4690000933206748
+      },
+      "vector": {
+        "p@5": 1.0,
+        "r@10": 0.6,
+        "mrr": 1.0,
+        "ndcg@10": 0.8701249883466593
+      },
+      "hybrid": {
+        "p@5": 0.8,
+        "r@10": 0.6,
+        "mrr": 1.0,
+        "ndcg@10": 0.7753366239771086
+      },
+      "hybrid+rerank": {
+        "p@5": 0.8,
+        "r@10": 0.6,
+        "mrr": 1.0,
+        "ndcg@10": 0.7849818707050383
+      }
+    },
+    "q02": {
+      "query": "OAuth2 password flow JWT hashing FastAPI",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 0.3333333333333333,
+        "mrr": 1.0,
+        "ndcg@10": 0.5008655546918772
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.3333333333333333,
+        "mrr": 1.0,
+        "ndcg@10": 0.5008655546918772
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.3333333333333333,
+        "mrr": 1.0,
+        "ndcg@10": 0.5008655546918772
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 0.3333333333333333,
+        "mrr": 1.0,
+        "ndcg@10": 0.5008655546918772
+      }
+    },
+    "q03": {
+      "query": "PostgreSQL full text search tsvector tsquery",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "vector": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 0.5,
+        "ndcg@10": 0.6978817289434457
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 0.5,
+        "ndcg@10": 0.7328286204777911
+      }
+    },
+    "q04": {
+      "query": "matching documents to a natural language question inside the database without a separate search engine",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "vector": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.561692774772731
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      }
+    },
+    "q05": {
+      "query": "store configuration in environment variables not in code",
+      "keyword": {
+        "p@5": 0.2,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.3936948167222715
+      },
+      "vector": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.4935232796777481
+      },
+      "hybrid": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.4539036202482202
+      },
+      "hybrid+rerank": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.4935232796777481
+      }
+    },
+    "q06": {
+      "query": "letting a browser page call an API on another domain",
+      "keyword": {
+        "p@5": 0.0,
+        "r@10": 1.0,
+        "mrr": 0.1,
+        "ndcg@10": 0.13565197343244778
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.8854598815714874
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.9469024295259745
+      }
+    },
+    "q07": {
+      "query": "Cache-Control max-age ETag revalidation",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      }
+    },
+    "q08": {
+      "query": "split one big application into independently deployable services",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 0.2,
+        "mrr": 1.0,
+        "ndcg@10": 0.5606114592078373
+      },
+      "vector": {
+        "p@5": 0.4,
+        "r@10": 0.4,
+        "mrr": 0.25,
+        "ndcg@10": 0.4673791184803734
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.3,
+        "mrr": 1.0,
+        "ndcg@10": 0.6569815082938864
+      },
+      "hybrid+rerank": {
+        "p@5": 1.0,
+        "r@10": 0.4,
+        "mrr": 1.0,
+        "ndcg@10": 0.7909506325094737
+      }
+    },
+    "q09": {
+      "query": "each microservice keeps its own private database",
+      "keyword": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.9217868789962071
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.9674679834891693
+      },
+      "hybrid+rerank": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.9325210919548239
+      }
+    },
+    "q10": {
+      "query": "single entry point that routes client requests to backend services",
+      "keyword": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.6713860725233041
+      },
+      "vector": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.9010126104210695
+      },
+      "hybrid": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.8070380459557518
+      },
+      "hybrid+rerank": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.8451850618939637
+      }
+    },
+    "q11": {
+      "query": "separate the read model from the write model",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.9674679834891693
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      }
+    },
+    "q12": {
+      "query": "handle transient failures by trying the request again with backoff",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 0.5,
+        "ndcg@10": 0.7122630665145961
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      }
+    },
+    "q13": {
+      "query": "REST resource naming, versioning and pagination guidelines",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      }
+    },
+    "q14": {
+      "query": "run work after returning the HTTP response",
+      "keyword": {
+        "p@5": 0.0,
+        "r@10": 0.5,
+        "mrr": 0.1111111111111111,
+        "ndcg@10": 0.09109240322345806
+      },
+      "vector": {
+        "p@5": 0.2,
+        "r@10": 0.5,
+        "mrr": 0.5,
+        "ndcg@10": 0.19092086617893467
+      },
+      "hybrid": {
+        "p@5": 0.2,
+        "r@10": 0.5,
+        "mrr": 0.5,
+        "ndcg@10": 0.19092086617893467
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.30260241349881345
+      }
+    },
+    "q15": {
+      "query": "distributed task queue with workers and a message broker",
+      "keyword": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "vector": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 0.5,
+        "ndcg@10": 0.2960819109658652
+      },
+      "hybrid": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      }
+    },
+    "q16": {
+      "query": "restrict which rows a database user can see",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.5709662133861837
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.5842273861585908
+      }
+    },
+    "q17": {
+      "query": "vector similarity search inside Postgres with HNSW",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      }
+    },
+    "q18": {
+      "query": "open source speech recognition model trained on large weakly supervised audio",
+      "keyword": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 0.25,
+        "ndcg@10": 0.3551755135728451
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.6238470455881188
+      }
+    },
+    "q19": {
+      "query": "real-time object detection model for counting people in camera feeds",
+      "keyword": {
+        "p@5": 0.2,
+        "r@10": 0.25,
+        "mrr": 1.0,
+        "ndcg@10": 0.22009176629808017
+      },
+      "vector": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.4818998405251556
+      },
+      "hybrid": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.3843113526044082
+      },
+      "hybrid+rerank": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.47479014188018454
+      }
+    },
+    "q20": {
+      "query": "LoRaWAN network server for IoT sensors",
+      "keyword": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.4539036202482202
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "hybrid": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.601312434202259
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.6238470455881188
+      }
+    },
+    "q21": {
+      "query": "booking appointments and calendar scheduling open source",
+      "keyword": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 0.25,
+        "ndcg@10": 0.33485807314974236
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.6238470455881188
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.6238470455881188
+      }
+    },
+    "q22": {
+      "query": "electronic medical records and practice management for clinics",
+      "keyword": {
+        "p@5": 0.6,
+        "r@10": 0.6666666666666666,
+        "mrr": 1.0,
+        "ndcg@10": 0.4845713881969346
+      },
+      "vector": {
+        "p@5": 1.0,
+        "r@10": 0.6666666666666666,
+        "mrr": 1.0,
+        "ndcg@10": 0.6930221935231562
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.6666666666666666,
+        "mrr": 1.0,
+        "ndcg@10": 0.6457699306980323
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 0.6666666666666666,
+        "mrr": 1.0,
+        "ndcg@10": 0.5821955163800782
+      }
+    },
+    "q23": {
+      "query": "track how much time I spend in each application automatically",
+      "keyword": {
+        "p@5": 0.2,
+        "r@10": 0.5,
+        "mrr": 0.5,
+        "ndcg@10": 0.19092086617893467
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.644824486427155
+      },
+      "hybrid": {
+        "p@5": 0.2,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.5112590391895955
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.5014839712467825
+      }
+    },
+    "q24": {
+      "query": "browser add-on that can block websites",
+      "keyword": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.4935232796777481
+      },
+      "vector": {
+        "p@5": 0.2,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.4034698846650846
+      },
+      "hybrid": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.4539036202482202
+      },
+      "hybrid+rerank": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.4935232796777481
+      }
+    },
+    "q25": {
+      "query": "how should I price my SaaS product per seat or by usage",
+      "keyword": {
+        "p@5": 0.0,
+        "r@10": 0.1,
+        "mrr": 0.16666666666666666,
+        "ndcg@10": 0.07839826897867533
+      },
+      "vector": {
+        "p@5": 0.8,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.642186726668901
+      },
+      "hybrid": {
+        "p@5": 0.8,
+        "r@10": 0.4,
+        "mrr": 1.0,
+        "ndcg@10": 0.5388856921828065
+      },
+      "hybrid+rerank": {
+        "p@5": 0.8,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.6172839611614819
+      }
+    },
+    "q26": {
+      "query": "what to do after getting the first paying customer",
+      "keyword": {
+        "p@5": 0.0,
+        "r@10": 0.0,
+        "mrr": 0.0,
+        "ndcg@10": 0.0
+      },
+      "vector": {
+        "p@5": 0.4,
+        "r@10": 0.6666666666666666,
+        "mrr": 1.0,
+        "ndcg@10": 0.38334277998463445
+      },
+      "hybrid": {
+        "p@5": 0.4,
+        "r@10": 0.6666666666666666,
+        "mrr": 0.5,
+        "ndcg@10": 0.26582000527739175
+      },
+      "hybrid+rerank": {
+        "p@5": 0.4,
+        "r@10": 0.6666666666666666,
+        "mrr": 1.0,
+        "ndcg@10": 0.38334277998463445
+      }
+    },
+    "q27": {
+      "query": "predicting whether a startup will succeed with machine learning",
+      "keyword": {
+        "p@5": 0.8,
+        "r@10": 0.8,
+        "mrr": 1.0,
+        "ndcg@10": 0.5637884576902256
+      },
+      "vector": {
+        "p@5": 0.8,
+        "r@10": 0.8,
+        "mrr": 1.0,
+        "ndcg@10": 0.5637884576902256
+      },
+      "hybrid": {
+        "p@5": 0.8,
+        "r@10": 0.8,
+        "mrr": 1.0,
+        "ndcg@10": 0.5637884576902256
+      },
+      "hybrid+rerank": {
+        "p@5": 0.8,
+        "r@10": 0.8,
+        "mrr": 1.0,
+        "ndcg@10": 0.5637884576902256
+      }
+    },
+    "q28": {
+      "query": "two-sided marketplace economics and matching buyers with sellers",
+      "keyword": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 0.3333333333333333,
+        "ndcg@10": 0.28323251649726616
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 0.5,
+        "ndcg@10": 0.3340514446642156
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.4690000933206748
+      },
+      "hybrid+rerank": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 0.5,
+        "ndcg@10": 0.31204907722178066
+      }
+    },
+    "q29": {
+      "query": "share of people using the internet in Pakistan",
+      "keyword": {
+        "p@5": 0.0,
+        "r@10": 0.0,
+        "mrr": 0.0,
+        "ndcg@10": 0.0
+      },
+      "vector": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "hybrid": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 0.5,
+        "ndcg@10": 0.2960819109658652
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      }
+    },
+    "q30": {
+      "query": "mobile phone subscriptions per 100 people",
+      "keyword": {
+        "p@5": 0.0,
+        "r@10": 1.0,
+        "mrr": 0.1,
+        "ndcg@10": 0.13565197343244778
+      },
+      "vector": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "hybrid": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      }
+    },
+    "q31": {
+      "query": "how many young people are unemployed",
+      "keyword": {
+        "p@5": 0.0,
+        "r@10": 0.0,
+        "mrr": 0.0,
+        "ndcg@10": 0.0
+      },
+      "vector": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "hybrid": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      }
+    },
+    "q32": {
+      "query": "funding amounts for Indian startups by industry and city",
+      "keyword": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 0.3333333333333333,
+        "ndcg@10": 0.23463936301137822
+      },
+      "vector": {
+        "p@5": 0.0,
+        "r@10": 1.0,
+        "mrr": 0.1111111111111111,
+        "ndcg@10": 0.14126697285982898
+      },
+      "hybrid": {
+        "p@5": 0.0,
+        "r@10": 1.0,
+        "mrr": 0.16666666666666666,
+        "ndcg@10": 0.16716045496620227
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      }
+    },
+    "q33": {
+      "query": "student discounts on software subscriptions",
+      "keyword": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "vector": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 0.2,
+        "ndcg@10": 0.18154179253735267
+      },
+      "hybrid": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 0.25,
+        "ndcg@10": 0.20210734650054757
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      }
+    },
+    "q34": {
+      "query": "how to validate an idea before building it",
+      "keyword": {
+        "p@5": 0.2,
+        "r@10": 0.2,
+        "mrr": 0.3333333333333333,
+        "ndcg@10": 0.11004588314904008
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.2,
+        "mrr": 1.0,
+        "ndcg@10": 0.4690000933206748
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.2,
+        "mrr": 1.0,
+        "ndcg@10": 0.41528076708874123
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 0.2,
+        "mrr": 1.0,
+        "ndcg@10": 0.3531437764338092
+      }
+    },
+    "q35": {
+      "query": "compare competitors on pricing, target customers and differentiation",
+      "keyword": {
+        "p@5": 0.0,
+        "r@10": 0.25,
+        "mrr": 0.125,
+        "ndcg@10": 0.06943122193677727
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.25,
+        "mrr": 1.0,
+        "ndcg@10": 0.4690000933206748
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 0.25,
+        "mrr": 1.0,
+        "ndcg@10": 0.424926013816671
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 0.25,
+        "mrr": 1.0,
+        "ndcg@10": 0.4690000933206748
+      }
+    },
+    "q36": {
+      "query": "functional versus non-functional requirements",
+      "keyword": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.7653606369886217
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      },
+      "hybrid+rerank": {
+        "p@5": 0.6,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 1.0
+      }
+    },
+    "q37": {
+      "query": "risks that make startups fail",
+      "keyword": {
+        "p@5": 0.4,
+        "r@10": 0.25,
+        "mrr": 1.0,
+        "ndcg@10": 0.33013764944712026
+      },
+      "vector": {
+        "p@5": 0.6,
+        "r@10": 0.25,
+        "mrr": 1.0,
+        "ndcg@10": 0.4690000933206748
+      },
+      "hybrid": {
+        "p@5": 0.8,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.6325414799409712
+      },
+      "hybrid+rerank": {
+        "p@5": 0.4,
+        "r@10": 0.5,
+        "mrr": 1.0,
+        "ndcg@10": 0.467122359745432
+      }
+    },
+    "q38": {
+      "query": "legal entity identifier record for Airbnb",
+      "keyword": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "vector": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "hybrid": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      }
+    },
+    "q39": {
+      "query": "evaluate a retrieval augmented generation pipeline automatically",
+      "keyword": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "vector": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "hybrid": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      },
+      "hybrid+rerank": {
+        "p@5": 0.2,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.46927872602275644
+      }
+    },
+    "q40": {
+      "query": "combining BM25 lexical ranking with dense retrieval",
+      "keyword": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.4935232796777481
+      },
+      "vector": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.4935232796777481
+      },
+      "hybrid": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.4935232796777481
+      },
+      "hybrid+rerank": {
+        "p@5": 0.4,
+        "r@10": 1.0,
+        "mrr": 1.0,
+        "ndcg@10": 0.4935232796777481
+      }
+    }
+  }
+}

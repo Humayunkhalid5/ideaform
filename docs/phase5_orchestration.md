@@ -91,7 +91,24 @@ from `data/test_ideas/sample_ideas.md` ("WashRun Lahore", help level *everything
   browser, including a real PDF download ("ideaform-tutor-match-v1.pdf · 130 KB").
 - Frontend: `npx tsc --noEmit` and `npm run build` pass.
 
-## 6. Known limits
+## 6. Latency work (December 2026)
+
+The same prompts, the same evidence and the same models: only waiting overlapped.
+
+| Phase | What was slow | What it does now |
+| --- | --- | --- |
+| Research discovery | The four open APIs (Wikipedia, Hacker News, GitHub, arXiv) were asked one after the other for every query | They run at the same time (`sources.search_all`); the per-host interval, cool-down and User-Agent rules still apply to each request |
+| Research crawl | Pages downloaded one by one (robots.txt, fetch, extract, quality) | Up to eight pages download at the same time (`Crawler._prepare`); ingest, chunks and embeddings stay on one thread, in planned order, and each stored page is still committed at once. The near-duplicate check also runs in planned order, so results do not depend on which download finished first |
+| Evaluation | Five model calls in a row (two score batches, critique, competitors, business model) | The critique, the competitors and the business model need only the scores, so the three run at the same time; the two score batches stay in order (a batch is retried with the dimensions the model skipped) |
+| Improvement rounds | Each round re-embeds every requirement query separately | `retrieval.search_many` embeds all of them in one model call; each query keeps its own search and ranking |
+| Requirement views (insights, coverage, findings, KB-B references) | One embedder call plus one catalog lookup per query | One batched embedding call and the column type read once per database |
+| Groq | Parallel steps could all call at once and trip the per-minute limit | `LLM_MAX_CONCURRENCY` (default 4) caps the calls in flight; the 429 backoff and key rotation are unchanged |
+
+Telemetry: every step still has its own `agent_runs` row and its own `seconds`, also when steps run
+side by side; the research run summary adds `timings_ms` (plan, discover, crawl, evidence,
+findings) for the last run.
+
+## 7. Known limits
 
 - KB-A and KB-B are empty until `make seed-kb` runs; most evidence then comes from research and
   uploads, so confidence is usually low.

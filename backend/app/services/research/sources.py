@@ -42,6 +42,7 @@ import re
 import threading
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import quote, urlparse
@@ -432,9 +433,18 @@ def run_source(name: str, client: httpx.Client, words: list[str], limit: int) ->
     return [], False
 
 
+# one API per host, each with its own minimum interval, so several sources answer at the same
+# time: a query costs one round trip instead of one per source
+MAX_CONCURRENT_SOURCES = 4
+
+
 def search_all(client: httpx.Client, query: str, max_results: int,
                sources: list[str] | None = None) -> tuple[list[Found], dict[str, int], bool]:
-    """Search every enabled source and interleave them.
+    """Search every enabled source at the same time and interleave the results.
+
+    The sources are independent API hosts, so they run concurrently; the politeness rules
+    (per-host interval, cool-down, User-Agent) still apply to each request. The order of
+    the answer is unchanged, so results and ranking are the same as a serial run.
 
     Returns (results, results per source, whether any source answered).
     """
@@ -443,11 +453,20 @@ def search_all(client: httpx.Client, query: str, max_results: int,
     total = sum(WEIGHT.get(n, 1) for n in names) or 1
     per_source: dict[str, list[Found]] = {}
     answered = False
-    for name in names:
-        share = max(2, -(-max_results * WEIGHT.get(name, 1) // total))  # ceiling
-        found, ok = run_source(name, client, words, share)
-        per_source[name] = found
-        answered = answered or ok
+    shares = {name: max(2, -(-max_results * WEIGHT.get(name, 1) // total)) for name in names}
+    if not names:
+        return [], {}, False
+    with ThreadPoolExecutor(max_workers=min(MAX_CONCURRENT_SOURCES, len(names)),
+                            thread_name_prefix="source") as pool:
+        futures = {name: pool.submit(run_source, name, client, words, shares[name]) for name in names}
+        for name in names:  # collected in plan order, so the mix is the same every run
+            try:
+                found, ok = futures[name].result()
+            except Exception as exc:  # noqa: BLE001 - one source must not lose the others
+                logger.info("%s search failed: %s", name, exc)
+                found, ok = [], False
+            per_source[name] = found
+            answered = answered or ok
     out: list[Found] = []
     seen: set[str] = set()
     for i in range(max((len(v) for v in per_source.values()), default=0)):

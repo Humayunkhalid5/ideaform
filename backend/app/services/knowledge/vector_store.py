@@ -16,8 +16,17 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 
+# the column type never changes while the app runs, so the catalog is read once per database
+# instead of on every search
+_COLUMN_TYPES: dict[str, str] = {}
+
+
 def _column_type(conn: Connection) -> str:
-    return (
+    key = str(conn.engine.url)
+    cached = _COLUMN_TYPES.get(key)
+    if cached is not None:
+        return cached
+    value = (
         conn.execute(
             text(
                 "SELECT format_type(atttypid, atttypmod) FROM pg_attribute "
@@ -26,10 +35,12 @@ def _column_type(conn: Connection) -> str:
         ).scalar()
         or ""
     )
+    _COLUMN_TYPES[key] = value
+    return value
 
 
 def uses_pgvector(db: Session) -> bool:
-    """True when ``embeddings.embedding`` is a pgvector column (one catalog lookup)."""
+    """True when ``embeddings.embedding`` is a pgvector column (one catalog lookup per database)."""
     return _column_type(db.connection()).startswith("vector")
 
 

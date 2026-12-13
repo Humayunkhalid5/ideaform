@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project, ProjectRequirement, ProjectVersion
+from app.services.knowledge.embeddings import embed_texts
 from app.services.knowledge.focus import (
     STRONG_HITS,
     NeedProfile,
@@ -101,9 +102,14 @@ def gather_findings(db: Session, project: Project, version: ProjectVersion, requ
     queries = [" ".join(profile.words(profile.topic[:3]))] + [
         " ".join(profile.words(profile.topic[:2] + need.terms[:6])) for need in profile.top_needs(8)
     ]
-    for query in [q for q in queries if q.strip()]:
+    wanted = [q for q in queries if q.strip()]
+    # one model call for every need's query; each search still stops the loop as soon as the
+    # findings are full, so no extra retrieval is done
+    vectors = dict(zip(wanted, embed_texts(wanted))) if wanted else {}
+    for query in wanted:
         try:
-            passages = search(db, query, scope=scope, k=PASSAGES_PER_NEED * 2)
+            passages = search(db, query, scope=scope, k=PASSAGES_PER_NEED * 2,
+                              query_vector=vectors.get(query))
         except Exception as exc:  # noqa: BLE001 - retrieval problems never block research
             logger.warning("findings search failed (%s)", exc)
             db.rollback()

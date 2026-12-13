@@ -33,7 +33,7 @@ from app.services.blueprint.generators import Context, Upstream, Usage
 from app.services.blueprint.prompts import PROMPT_VERSION
 from app.services.evaluation.agent import _understand_first, latest_evaluation
 from app.services.knowledge.focus import build_profile, focused_text
-from app.services.knowledge.retrieval import Filters, Scope, search
+from app.services.knowledge.retrieval import Filters, Scope, search, search_many
 from app.services.llm import get_llm
 from app.services.nlp.pipeline import _fail_run, _load, _start_run
 from app.services.research import discovery, openweb
@@ -161,12 +161,13 @@ def gather_references(db: Session, project: Project, structured: dict | None) ->
     scope = Scope(user_id=project.user_id, project_id=project.id)
     seen: set[uuid.UUID] = set()
     refs: list[dict] = []
-    for query in queries:
-        try:
-            passages = search(db, query, scope=scope, filters=Filters(kbs=["B"]), k=REFS_PER_QUERY)
-        except Exception as exc:  # noqa: BLE001 - references are optional
-            logger.warning("KB-B search failed (%s); continuing without references", exc)
-            return refs
+    try:
+        # the four reference questions in one call (one embedding run)
+        batches = search_many(db, queries, scope=scope, filters=Filters(kbs=["B"]), k=REFS_PER_QUERY)
+    except Exception as exc:  # noqa: BLE001 - references are optional
+        logger.warning("KB-B search failed (%s); continuing without references", exc)
+        return refs
+    for passages in batches:
         for p in passages:
             if p.chunk_id in seen or len(refs) >= MAX_REFERENCES:
                 continue
@@ -276,13 +277,13 @@ def knowledge_support(db: Session, project: Project, structured: dict | None, *,
     ]
     scope = Scope(user_id=project.user_id, project_id=project.id)
     out: list[dict] = []
-    for query in queries:
-        try:
-            passages = search(db, query, scope=scope, filters=Filters(kbs=["C", "A"]), k=KB_SUPPORT)
-        except Exception as exc:  # noqa: BLE001 - knowledge is optional
-            logger.warning("knowledge support search failed (%s)", exc)
-            db.rollback()
-            return out
+    try:
+        batches = search_many(db, queries, scope=scope, filters=Filters(kbs=["C", "A"]), k=KB_SUPPORT)
+    except Exception as exc:  # noqa: BLE001 - knowledge is optional
+        logger.warning("knowledge support search failed (%s)", exc)
+        db.rollback()
+        return out
+    for passages in batches:
         for p in passages:
             key = p.url or str(p.chunk_id)
             if key in seen or len(out) >= KB_SUPPORT:

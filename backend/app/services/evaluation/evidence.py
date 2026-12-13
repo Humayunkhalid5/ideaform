@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass, field
 from sqlalchemy.orm import Session
 
 from app.schemas.evaluation import DIMENSION_LABELS, Claim, DimensionResult, normalise_ids
+from app.services.knowledge.embeddings import embed_texts
 from app.services.knowledge.focus import NeedProfile, build_profile, focused_text, is_authentic
 from app.services.knowledge.retrieval import Filters, Passage, Scope, search
 
@@ -181,13 +182,22 @@ def gather_evidence(
     scope = Scope(user_id=user_id, project_id=project_id)
     profile = build_profile(title, structured, requirements or [], idea_text)
     results: dict[str, list[Passage]] = {}
-    for key, (query, kbs) in build_queries(title, structured, idea_text, profile).items():
-        found = search(db, query, scope=scope, filters=Filters(kbs=kbs), k=per_query * 2)
+    plan = build_queries(title, structured, idea_text, profile)
+    # every dimension query is embedded in one model call; each search then uses its own vector,
+    # so the retrieval and the ranking are exactly those of asking per the query
+    keys = list(plan)
+    vectors: dict[str, list[float]] = {}
+    if keys:
+        vectors = dict(zip(keys, embed_texts([plan[k][0] for k in keys])))
+    for key, (query, kbs) in plan.items():
+        found = search(db, query, scope=scope, filters=Filters(kbs=kbs), k=per_query * 2,
+                       query_vector=vectors.get(key))
         if key in KB_A_KEYS:
             # KB-A (curated business datasets) is outranked by a project's own pages; always
             # look there too, then keep only what is about THIS project
             try:
-                business = search(db, query, scope=scope, filters=Filters(kbs=["A"]), k=KB_A_PER_QUERY * 2)
+                business = search(db, query, scope=scope, filters=Filters(kbs=["A"]), k=KB_A_PER_QUERY * 2,
+                                  query_vector=vectors.get(key))
             except Exception:  # noqa: BLE001 - an empty KB-A must not stop the evaluation
                 business = []
         else:

@@ -343,14 +343,16 @@ def project_insights(
     scope = retrieval.Scope(user_id=project.user_id, project_id=project.id)
     seen: set[str] = set()
     groups: dict[str, list[InsightItem]] = {}
-    for need in profile.top_needs(INSIGHT_NEEDS):
-        query = " ".join(profile.words(profile.topic[:2] + need.terms[:6]))
-        try:
-            # no cross-encoder here: ~4 s per search on CPU; is_authentic + focus give the precision
-            passages = retrieval.search(db, query, scope=scope, k=8, rerank=False)
-        except Exception:  # noqa: BLE001 - an empty or unavailable index shows nothing
-            db.rollback()
-            break
+    needs = profile.top_needs(INSIGHT_NEEDS)
+    queries = [" ".join(profile.words(profile.topic[:2] + need.terms[:6])) for need in needs]
+    try:
+        # one call embeds every requirement query at once; no cross-encoder here (is_authentic
+        # and focus give the precision), so the page is quick
+        found = retrieval.search_many(db, queries, scope=scope, k=8, rerank=False)
+    except Exception:  # noqa: BLE001 - an empty or unavailable index shows nothing
+        db.rollback()
+        found = [[] for _ in queries]
+    for need, passages in zip(needs, found):
         for p in passages:
             if not is_authentic(p.content, profile, p.kb, p.source_type):
                 continue
@@ -398,16 +400,19 @@ def requirement_coverage(
     # passage, and file each excerpt under the requirement it serves best (whichever
     # search found it). A requirement with nothing filed under it has no evidence yet.
     found: dict[str, InsightItem] = {}
-    searched = 0
-    for req in checked:
+    queries = [
+        " ".join(profile.words(profile.topic[:2] + terms_of(req.get("description") or "")[:6]))
+        for req in checked
+    ]
+    try:
+        # every requirement query in one call: the embedder runs once for all of them
+        batches = retrieval.search_many(db, queries, scope=scope, k=8, rerank=False)
+    except Exception:  # noqa: BLE001 - an empty or unavailable index: report what was checked
+        db.rollback()
+        batches = []
+    searched = len(batches)
+    for req, passages in zip(checked, batches):
         description = req.get("description") or ""
-        query = " ".join(profile.words(profile.topic[:2] + terms_of(description)[:6]))
-        try:
-            passages = retrieval.search(db, query, scope=scope, k=8, rerank=False)
-        except Exception:  # noqa: BLE001 - an empty or unavailable index: report what was checked
-            db.rollback()
-            break
-        searched += 1
         for p in passages:
             if not is_authentic(p.content, profile, p.kb, p.source_type):
                 continue

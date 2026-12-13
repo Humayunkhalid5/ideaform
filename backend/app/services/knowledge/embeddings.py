@@ -84,6 +84,7 @@ class HashingEmbedder:
 
 @lru_cache
 def get_embedder() -> Embedder:
+    """One model for the whole process: loading it per request cost seconds each time."""
     settings = get_settings()
     if settings.embedding_backend == "hashing":
         return HashingEmbedder()
@@ -95,5 +96,12 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     return get_embedder().embed(texts)
 
 
+@lru_cache(maxsize=512)
+def _embed_cached(text: str) -> tuple[float, ...]:
+    return tuple(get_embedder().embed([text])[0])
+
+
 def embed_query(text: str) -> list[float]:
-    return get_embedder().embed([text])[0]
+    """The vector of one query; the same text (a requirement view asks again and again)
+    is encoded once, which also makes the model's per-call overhead go away."""
+    return list(_embed_cached(text))

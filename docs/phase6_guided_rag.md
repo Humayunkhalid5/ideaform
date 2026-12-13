@@ -118,6 +118,7 @@ checklist.
 | `AUTO_IMPROVE_MIN_GAIN` | 2 | Stop when a round gains less |
 | `AUTO_IMPROVE_TOKEN_BUDGET` | 120000 | Extra tokens a non-technical run may spend on rounds |
 | `DAILY_TOKEN_LIMIT_PER_USER` | 200000 | A non-technical full analysis uses about 90k |
+| `LLM_MAX_CONCURRENCY` | 4 | Groq calls in flight at once: parallel steps such as the side-by-side blueprint sections share the per-minute budget |
 
 ## 9. Tests
 
@@ -175,6 +176,10 @@ Editing the specification updates everything built on it, with no button to pres
   - shared guides (KB-A/KB-B notes) count when they are about the subject or cover a
     requirement closely; dataset profiles (mostly column names) only when about the subject.
   It is used by evaluation evidence, research findings, the sources list and the panel below.
+* **One embedding call for every requirement** (`retrieval.search_many`): the requirement
+  views (insights, coverage, research findings, KB-B references) ask about all their needs in
+  one call, so the model runs once; each need keeps its own search and ranking, so the
+  excerpts and their order do not change.
 * **Evidence for your requirements** (Research tab, both users; `GET /projects/{id}/insights`):
   the whole knowledge (shared KB-A/KB-B plus the project's KB-C) is searched once per
   requirement, and only authentic excerpts are shown, cut to the sentences that serve the

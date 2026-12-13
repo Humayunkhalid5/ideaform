@@ -3,15 +3,20 @@
 One evaluation is four structured calls (each JSON-validated with one repair):
 
 1. dimensions, in two batches of three (strong tier) so each request stays inside
-   the free tier's per-request token budget;
+   the free tier's per-request token budget (one after the other: a batch is retried
+   with the dimensions the model skipped);
 2. critique: risks, Devil's Advocate, improvements, alternatives (strong tier);
 3. competitors from the competition evidence (fast tier, like the Research Agent);
 4. business model (strong tier).
+
+Calls 2 to 4 need only the scores, so they run at the same time.
 """
 
 from __future__ import annotations
 
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from app.models.evaluation import DIMENSIONS
@@ -45,12 +50,15 @@ class Usage:
     tokens_out: int = 0
     calls: int = 0
     model: str | None = None
+    # several calls of one evaluation may run at the same time
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def add(self, result: LLMResult) -> None:
-        self.tokens_in += result.tokens_in
-        self.tokens_out += result.tokens_out
-        self.calls += 1
-        self.model = self.model or result.model
+        with self._lock:
+            self.tokens_in += result.tokens_in
+            self.tokens_out += result.tokens_out
+            self.calls += 1
+            self.model = self.model or result.model
 
 
 @dataclass
@@ -235,18 +243,26 @@ def evaluate(
     usage = Usage()
     idea = idea_block(title, structured, idea_text, requirements)
     summary, dimensions = score_dimensions(provider, idea, evidence, usage, baseline)
-    crit = critique(provider, idea, dimensions, evidence, usage)
     notices: list[str] = []
-    try:
-        competitors = extract_competitors(provider, idea, evidence, usage)
-    except LLMError as exc:
-        competitors = []
-        notices.append(f"Competitor extraction failed and was skipped ({str(exc)[:120]}).")
-    try:
-        business = analyse_business(provider, idea, evidence, usage)
-    except LLMError as exc:
-        business = None
-        notices.append(f"Business model analysis failed and was skipped ({str(exc)[:120]}).")
+    # The critique, the competitors and the business model all read the finished scores and
+    # nothing from each other, so the three calls run at the same time. Each gets exactly the
+    # prompt and the evidence it got before, so the answers are the same; only the waiting
+    # changes from three calls to one.
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="evaluate") as pool:
+        critique_future = pool.submit(critique, provider, idea, dimensions, evidence, usage)
+        competitors_future = pool.submit(extract_competitors, provider, idea, evidence, usage)
+        business_future = pool.submit(analyse_business, provider, idea, evidence, usage)
+        crit = critique_future.result()  # a failed critique still fails the evaluation
+        try:
+            competitors = competitors_future.result()
+        except LLMError as exc:
+            competitors = []
+            notices.append(f"Competitor extraction failed and was skipped ({str(exc)[:120]}).")
+        try:
+            business = business_future.result()
+        except LLMError as exc:
+            business = None
+            notices.append(f"Business model analysis failed and was skipped ({str(exc)[:120]}).")
 
     weakest = min(dimensions, key=lambda d: d.score).dimension
     for item in crit.improvements:

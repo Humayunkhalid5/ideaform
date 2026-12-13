@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -36,6 +37,32 @@ class CrawlTarget:
     discovery_source: str = "seed"  # wikipedia | hackernews | github | arxiv | seed | user | cache
     title_hint: str | None = None
     published_hint: str | None = None
+
+
+# pages fetched at the same time; the database work stays on the calling thread, so this is
+# network latency that overlaps, not extra load
+FETCH_CONCURRENCY = 8
+
+
+@dataclass
+class _Prepared:
+    """One target after the network half of the crawl (guard, robots, fetch, extract, quality).
+
+    Nothing here touches the database, so several pages can be prepared at the same time and
+    stored one by one in the original order.
+    """
+
+    target: "CrawlTarget"
+    outcome: str  # robots | rejected | page
+    fetched: bool = False
+    skip_reason: str | None = None
+    error_message: str | None = None
+    common: dict = field(default_factory=dict)
+    text: str | None = None
+    digest: str | None = None
+    extracted: object | None = None
+    adapter: object | None = None
+    domain: str | None = None
 
 
 @dataclass
@@ -119,8 +146,22 @@ class Crawler:
         return page
 
     def crawl(self, targets: list[CrawlTarget]) -> CrawlStats:
+        """Read the pages in windows of ``FETCH_CONCURRENCY``.
+
+        The network half of a page (robots, fetch, extract, quality) runs in its own thread,
+        so up to eight pages download at the same time; the database half (ingest, chunks,
+        embeddings, crawl note) stays on this thread, one page after another, in the order
+        the pages were planned. Each stored page is committed at once, so the Research tab
+        still fills page by page.
+        """
         stats = CrawlStats()
         seen: set[str] = set()
+        queue: list[CrawlTarget] = []
+        for target in targets:
+            if target.url in seen:
+                continue
+            seen.add(target.url)
+            queue.append(target)
         self.job.status = "running"
         self.job.started_at = self.job.started_at or _utcnow()
         # counters were set by an earlier crawl of this job; keep adding to them
@@ -143,46 +184,56 @@ class Crawler:
             except Exception:  # noqa: BLE001 - progress must never stop the crawl
                 self.db.rollback()
 
-        for target in targets:
-            if target.url in seen:
-                continue
-            seen.add(target.url)
-            if stats.fetched >= self.max_pages:
-                break
+        position = 0
+        while position < len(queue):
             if self.deadline is not None and time.monotonic() > self.deadline:
                 logger.info("crawl deadline reached; stopping with partial results")
                 break
-            stats.requested += 1
-            self._crawl_one(target, stats)
-            publish()
+            room = self.max_pages - stats.fetched
+            if room <= 0:
+                break
+            window = queue[position:position + min(FETCH_CONCURRENCY, room)]
+            position += len(window)
+            with ThreadPoolExecutor(max_workers=len(window), thread_name_prefix="crawl") as pool:
+                prepared = list(pool.map(self._prepare, window))
+            for item in prepared:
+                stats.requested += 1
+                self._store(item, stats)
+                publish()
 
         publish()
         return stats
 
-    def _crawl_one(self, target: CrawlTarget, stats: CrawlStats) -> None:
+    def _prepare(self, target: CrawlTarget) -> _Prepared:
+        """The network half of one page: guard, robots.txt, fetch, extract, quality, dedupe.
+
+        No database access, so this runs in a worker thread. The robots check, the per-domain
+        interval and the SSRF guard are the same calls, in the same order, as before.
+        """
         adapter = adapters.select(target.url)
         fetch_url = adapter.fetch_url(target.url)
         domain = domain_of(fetch_url)
+        item = _Prepared(target=target, outcome="rejected", adapter=adapter, domain=domain)
 
         blocked = netguard.blocked_reason(fetch_url)  # SSRF: the public web only
         if blocked:
-            stats.rejected += 1
-            self._log(target, robots_allowed=False, skip_reason=f"blocked: {blocked}")
-            return
+            item.outcome = "robots"
+            item.skip_reason = f"blocked: {blocked}"
+            return item
 
         decision = self.robots.check(fetch_url)
         if not decision.allowed and (self.respect_robots or decision.reason != "disallowed by robots.txt"):
-            stats.skipped_robots += 1
-            self._log(target, robots_allowed=False, skip_reason=decision.reason)
-            return
+            item.outcome = "robots"
+            item.skip_reason = decision.reason
+            return item
 
         self.limiter.wait(domain, decision.crawl_delay)
         result = self.fetch(fetch_url)
-        stats.fetched += 1
+        item.fetched = True
         if result.ok and result.content_type in (None, "text/html") and len(result.body) < 3_000:
             result = _maybe_render(fetch_url, result)
 
-        common = dict(
+        item.common = dict(
             robots_allowed=True,
             final_url=result.final_url,
             http_status=result.status,
@@ -190,9 +241,9 @@ class Crawler:
             fetch_ms=result.fetch_ms,
         )
         if not result.ok:
-            stats.rejected += 1
-            self._log(target, skip_reason="fetch failed", error_message=result.error, **common)
-            return
+            item.skip_reason = "fetch failed"
+            item.error_message = result.error
+            return item
 
         try:
             extracted = adapter.extract(target.url, result.body, result.content_type)
@@ -200,34 +251,61 @@ class Crawler:
             extracted = None
             logger.info("extract failed for %s: %s", target.url, exc)
         if extracted is None:
-            stats.rejected += 1
-            self._log(target, skip_reason="no main text", **common)
-            return
+            item.skip_reason = "no main text"
+            return item
 
         text = clean_text(extracted.text)
         digest = content_hash(text)
         reason = check_quality(
             text, raw_size=len(result.body), min_words=self.min_words, topic_terms=self.topic_terms
         )
-        if reason is None:
-            sig = shingles(text[:20_000])
-            seen_sigs = self._domain_sigs.setdefault(domain, [])
-            if any(jaccard(sig, other) > 0.8 for other in seen_sigs):
-                reason = "near-duplicate of another page on this domain"
-            else:
-                seen_sigs.append(sig)
         if reason:
+            item.skip_reason = reason
+            item.digest = digest
+            return item
+
+        item.outcome = "page"
+        item.text = text
+        item.digest = digest
+        item.extracted = extracted
+        item.common["final_url"] = result.final_url
+        return item
+
+    def _store(self, item: _Prepared, stats: CrawlStats) -> None:
+        """The database half of one page: the crawl note, then ingest and its chunks.
+
+        The near-duplicate check happens here, on the calling thread and in the planned order,
+        so which of two similar pages is kept does not depend on which download finished first.
+        """
+        target = item.target
+        if item.fetched:
+            stats.fetched += 1
+        if item.outcome == "robots":
+            stats.skipped_robots += 1
+            self._log(target, robots_allowed=False, skip_reason=item.skip_reason)
+            return
+        if item.outcome == "rejected":
             stats.rejected += 1
-            self._log(target, skip_reason=reason, content_hash=digest, **common)
+            self._log(target, skip_reason=item.skip_reason, error_message=item.error_message,
+                      content_hash=item.digest, **item.common)
             return
 
+        extracted, adapter, domain = item.extracted, item.adapter, item.domain
+        sig = shingles(item.text[:20_000])
+        seen_sigs = self._domain_sigs.setdefault(domain, [])
+        if any(jaccard(sig, other) > 0.8 for other in seen_sigs):
+            stats.rejected += 1
+            self._log(target, skip_reason="near-duplicate of another page on this domain",
+                      content_hash=item.digest, **item.common)
+            return
+        seen_sigs.append(sig)
         outcome = ingest_document(
             self.db,
             DocumentIn(
                 title=extracted.title or target.title_hint or target.url,
-                text=text,
+                text=item.text,
                 kb=self.kb,
-                url=result.final_url or target.url,
+                url=item.common.get("final_url") or target.url,
                 source_type=extracted.source_type,
                 publisher=extracted.publisher,
                 published_at=extracted.published_at,
@@ -244,7 +322,7 @@ class Crawler:
             stats.duplicates += 1
         if outcome.status == "rejected":
             stats.rejected += 1
-            self._log(target, skip_reason=outcome.reason, content_hash=digest, **common)
+            self._log(target, skip_reason=outcome.reason, content_hash=item.digest, **item.common)
             return
         if outcome.status == "created":
             stats.stored += 1
@@ -252,8 +330,8 @@ class Crawler:
             stats.source_ids.append(outcome.source_id)
         self._log(
             target,
-            content_hash=digest,
+            content_hash=item.digest,
             source_id=outcome.source_id,
             skip_reason="duplicate content" if outcome.status == "duplicate" else None,
-            **common,
+            **item.common,
         )

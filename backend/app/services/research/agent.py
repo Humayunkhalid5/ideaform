@@ -73,6 +73,13 @@ def run_research(
     status_on_failure = project.status if project.status in ("ready", "draft") else "ready"
     run = _start_run(db, run_id)
     started = time.monotonic()
+    marks: dict[str, int] = {}  # per-phase milliseconds, for the run summary and /runs/{id}
+    last = [started]
+
+    def mark(phase: str) -> None:
+        now = time.monotonic()
+        marks[phase] = int((now - last[0]) * 1000)
+        last[0] = now
 
     try:
         structured = version.structured_idea or {}
@@ -85,6 +92,7 @@ def run_research(
             if q.strip():
                 queries.insert(0, ResearchQuery(query=q.strip()[:300], intent="competitors"))
         queries = queries[: settings.research_max_queries + len(extra_queries or [])]
+        mark("plan")
 
         provider = provider or get_search_provider()
         per_query: list[list[SearchHit]] = []
@@ -103,6 +111,7 @@ def run_research(
                 }
             )
         db.commit()  # keep cache/usage rows even if crawling fails later
+        mark("discover")
 
         # with a location, pages about that place come first within each query's results
         city, country = place_words(project.location)
@@ -151,6 +160,7 @@ def run_research(
         job.status = "succeeded"
         job.finished_at = _utcnow()
         db.commit()
+        mark("crawl")
 
         scope = Scope(user_id=project.user_id, project_id=project.id)
         evidence = []
@@ -170,11 +180,13 @@ def run_research(
             )
             if len(passages) < MIN_EVIDENCE:
                 unanswered.append(q.query)
+        mark("evidence")
 
         suggested, findings_result, findings_used = [], None, 0
         if version.structured_idea is not None:
             suggested, findings_result, findings_used = suggest_requirements(db, project, version)
             db.commit()
+        mark("findings")
 
         summary = {
             "requirements_suggested": len(suggested),
@@ -191,6 +203,7 @@ def run_research(
             "scrape_job_id": str(job.id),
             "unanswered_questions": unanswered,
             "evidence": evidence,
+            "timings_ms": marks,
             "seconds": round(time.monotonic() - started, 1),
         }
         project.status = "ready"
