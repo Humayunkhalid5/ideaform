@@ -84,7 +84,7 @@ checklist.
 * **Location** comes from the new-project form, the Understanding tab, or NLP, and is only
   kept when the founder actually wrote it (`pipeline.adopt_location`).
 * **Sources.** A web search for the place (IdeaForm's keyless open-web scraper;
-  section 13) plus focused passages from the knowledge bases
+  section 14) plus focused passages from the knowledge bases
   (`blueprint.agent.knowledge_support`). IdeaForm does not scrape Google or Reddit: it uses
   official search APIs and the polite crawler (robots.txt, rate limits).
 * **Places near the founder.** Coworking spaces, shared offices, incubators and technology
@@ -111,7 +111,7 @@ checklist.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `SEARCH_SOURCES` | wikipedia,hackernews,github | Discovery sources of the keyless scraper (section 13); `arxiv` is opt-in |
+| `SEARCH_SOURCES` | wikipedia,hackernews,github | Discovery sources of the keyless scraper (section 14); `arxiv` is opt-in |
 | `SCRAPER_CONTACT` | empty | Email or URL added to the crawler and open-data User-Agent (Wikipedia asks for one) |
 | `AUTO_IMPROVE_ROUNDS` | 2 | Self-improvement rounds per non-technical analysis |
 | `AUTO_IMPROVE_TARGET_SCORE` | 80 | Stop when the overall score reaches this |
@@ -190,7 +190,40 @@ Editing the specification updates everything built on it, with no button to pres
   no network). `collect.py` adds the large web corpus (Wikipedia, World Bank, arXiv, …) and
   needs `SCRAPER_CONTACT`; the more is loaded, the more the panel and the agents can cite.
 
-## 13. Keyless discovery, live updates and request safety
+## 13. Knowledge enrichment: verified references and improvements
+
+`services/nlp/enrichment.py`, `POST /projects/{id}/enrichment`. A narrow prompt used to find
+only pages that repeat its words ("barber shop" finds only "barber shop"). The chain keeps the
+existing retriever and widens and then checks what comes back:
+
+1. **Query expansion** (fast tier, JSON): the prompt becomes five search angles (the domain;
+an adjacent industry that solves the same job; the workflow and tools; pricing, cost and
+compliance; growth and retention) plus a three-sentence hypothetical document (HyDE) in
+standard industry words. If the call fails, the prompt itself is searched.
+2. **Retrieval** (the existing `knowledge.retrieval`, no new store): every angle and the HyDE
+passage run as their own search over KB-A/B and the project's KB-C, five passages each, and
+the hits are de-duplicated by chunk id in round-robin order, so one query cannot fill the pool.
+3. **Reranking** (the existing local cross-encoder, no API key): every candidate is scored
+against the original prompt and only the best eight reach the model. Each keeps its exact
+metadata: chunk id, title, URL, KB, chunk index, publisher and date. `RERANKER_MODEL`
+selects the model (e.g. `BAAI/bge-reranker-base`); `RERANKER_ENABLED=false` keeps the fused
+order.
+4. **Verified extraction** (strong tier, JSON): `verified_references` (ref id plus an exact
+quote), `extracted_insights` (each citing references, with `cross_domain` when a passage from
+another industry was adapted), `project_improvements` (title, change, dimension, the
+requirement sentences it adds) and `missing_data`.
+
+**Grounding rules, applied in code, not by the prompt alone:** a citation to a passage that
+was not retrieved is dropped; a quote that is not found word for word in its passage is
+dropped; an insight or improvement left with no verified reference is dropped. Every removal
+is listed in `dropped` with its reason, so the answer is auditable. The endpoint writes
+nothing: it is a report for the caller.
+
+Related: `GET .../insights` and `GET .../coverage` ask every requirement in one batched search
+(`retrieval.search_many`), and `RERANKER_MODEL` / `RERANKER_ENABLED` change the reranking for
+the whole app.
+
+## 14. Keyless discovery, live updates and request safety
 
 **Open-web discovery** (`services/research/sources.py`, used by `openweb.py`). Research finds
 pages through official, keyless APIs only (Tavily was removed in December 2026), then the

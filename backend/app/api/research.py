@@ -40,6 +40,8 @@ from app.schemas.research import (
 )
 from app.services.knowledge import retrieval
 from app.services.knowledge.focus import NeedProfile, build_profile, focus, is_authentic, terms_of
+from app.schemas.nlp import EnrichmentOut, EnrichmentRequest
+from app.services.nlp import enrichment
 from app.services.nlp.pipeline import requirement_dicts
 from app.services.knowledge.ingest import DocumentIn, ingest_document
 from app.services.knowledge.loaders import UnsupportedDocument, load_file
@@ -266,6 +268,28 @@ def search_knowledge(
         passages=[_passage_out(p) for p in passages],
         evidence_block=retrieval.format_evidence(passages),
     )
+
+
+@router.post("/projects/{project_id}/enrichment", response_model=EnrichmentOut,
+             dependencies=[Depends(limit_heavy)])
+def project_enrichment(
+    payload: EnrichmentRequest | None = None,
+    project: Project = Depends(get_owned_project),
+    db: Session = Depends(get_db),
+) -> EnrichmentOut:
+    """Verified references, insights and concrete improvements for this project.
+
+    The prompt (or, without one, the project's own idea and requirements) is widened into five
+    search angles and a hypothetical passage, retrieved with the existing hybrid search,
+    reranked by the local cross-encoder, and extracted with exact quotes only. A citation that
+    is not a retrieved passage, or a quote that is not in that passage, is dropped and listed
+    in ``dropped``; what the evidence cannot answer is listed in ``missing_data``.
+    """
+    version = current_version(db, project)
+    if version is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This project has no idea version yet.")
+    result = enrichment.enrich(db, project, version, prompt=payload.prompt if payload else None)
+    return EnrichmentOut(**result)
 
 
 @router.get("/projects/{project_id}/crawl", response_model=list[ScrapeJobOut])

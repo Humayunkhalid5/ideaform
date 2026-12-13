@@ -62,3 +62,85 @@ class SuggestedRequirement(RequirementItem):
 
 class SuggestedRequirementList(BaseModel):
     suggestions: list[SuggestedRequirement] = Field(default_factory=list, max_length=12)
+
+
+# ---------------------------------------------------------------- knowledge enrichment
+# Query expansion -> hybrid retrieval -> local reranking -> verified extraction
+# (services/nlp/enrichment.py). The model contract and the API answer share these models.
+
+
+class QueryExpansion(BaseModel):
+    """A dynamic prompt turned into several search angles plus a hypothetical document."""
+
+    sub_queries: list[str] = Field(default_factory=list, max_length=8)
+    hyde_passage: str = Field(default="", max_length=2_000)
+
+
+class VerifiedReference(BaseModel):
+    """One citation the extraction stage made: a ref id, an exact quote, and what it shows."""
+
+    ref_id: str = Field(default="", max_length=12)
+    quote: str = Field(default="", max_length=800)
+    note: str = Field(default="", max_length=400)
+
+
+class ExtractedInsight(BaseModel):
+    insight: str = Field(min_length=3, max_length=600)
+    ref_ids: list[str] = Field(default_factory=list, max_length=8)
+    requirement: str = Field(default="", max_length=400)  # the need it serves
+    cross_domain: bool = False  # taken from an adjacent industry and mapped to this project
+
+
+class ProjectImprovement(BaseModel):
+    """An actionable change for the project, with the exact requirements it adds."""
+
+    title: str = Field(default="", max_length=200)
+    change: str = Field(min_length=3, max_length=800)
+    ref_ids: list[str] = Field(default_factory=list, max_length=8)
+    dimension: str = Field(default="", max_length=80)
+    requirements: list[str] = Field(default_factory=list, max_length=10)
+
+
+class EnrichmentResult(BaseModel):
+    """The strict, grounded extraction the strong model returns."""
+
+    verified_references: list[VerifiedReference] = Field(default_factory=list, max_length=20)
+    extracted_insights: list[ExtractedInsight] = Field(default_factory=list, max_length=12)
+    project_improvements: list[ProjectImprovement] = Field(default_factory=list, max_length=10)
+    missing_data: list[str] = Field(default_factory=list, max_length=12)
+
+
+class EnrichmentReferenceOut(BaseModel):
+    """A checked reference with its exact source metadata."""
+
+    ref_id: str
+    chunk_id: str
+    kb: str
+    title: str | None = None
+    url: str | None = None
+    section: str | None = None
+    publisher: str | None = None
+    published_at: str | None = None
+    chunk_index: int = 0
+    quote: str
+    note: str = ""
+
+
+class EnrichmentOut(BaseModel):
+    prompt: str
+    sub_queries: list[str]
+    hyde_passage: str
+    verified_references: list[EnrichmentReferenceOut]
+    extracted_insights: list[ExtractedInsight]
+    project_improvements: list[ProjectImprovement]
+    missing_data: list[str]
+    dropped: list[str]  # citations the checks removed, with the reason
+    retrieval: dict = Field(default_factory=dict)
+    timings_ms: dict = Field(default_factory=dict)
+    model: str | None = None
+
+
+class EnrichmentRequest(BaseModel):
+    """An optional prompt; without one the project's own idea and requirements are used."""
+
+    prompt: str | None = Field(default=None, max_length=4_000)
