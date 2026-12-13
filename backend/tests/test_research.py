@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 
 import httpx
 import pytest
@@ -264,3 +265,49 @@ def test_queries_are_about_the_founders_place():
                      ResearchQuery(query="queue app trends", intent="trends")], "Karachi, Pakistan")
     assert [q.query for q in plan] == ["clinic queue app competitors Pakistan", "queue app trends"]
     assert local_queries("Anything", None) == [] and localize(plan, "") == plan
+
+
+def _research_setup(monkeypatch, urls):
+    from app.services.research import agent
+
+    fetcher = FakeFetcher({u: _page(f"Tutor page {i}") for i, u in enumerate(urls)})
+    provider = FakeProvider(urls)
+    monkeypatch.setattr(agent, "get_search_provider", lambda: provider)
+
+    def factory(*args, **kwargs):
+        return Crawler(*args, robots=FakeRobots([]), fetcher=fetcher, **kwargs)
+
+    return agent, provider, factory
+
+
+def test_research_with_a_location_finishes(client, auth, project, fake_llm, monkeypatch, db_session):
+    """Regression: the place-sorting step rebound the timings dict, so every research run of a
+    project with a location failed with 'list indices must be integers'."""
+    from app.models.project import Project
+
+    pid = project["id"]
+    client.post(f"/projects/{pid}/understand", headers=auth)
+    row = db_session.get(Project, uuid.UUID(pid))
+    row.location = "Lahore, Pakistan"
+    db_session.commit()
+    agent, _, factory = _research_setup(monkeypatch, ["https://tutors.test/lahore"])
+    out = agent.run_research(db_session, row.id, crawler_factory=factory)
+    assert out["sources"] == 1
+    assert set(out["timings_ms"]) == {"plan", "discover", "crawl", "evidence", "findings"}
+
+
+def test_quick_research_is_small_and_keeps_the_project_status(client, auth, project, fake_llm, monkeypatch, db_session):
+    from app.models.project import Project
+
+    pid = project["id"]
+    row = db_session.get(Project, uuid.UUID(pid))
+    row.status = "analysing"
+    db_session.commit()
+    urls = [f"https://tutors.test/page{i}" for i in range(30)]
+    agent, provider, factory = _research_setup(monkeypatch, urls)
+    out = agent.run_research(db_session, row.id, crawler_factory=factory, quick=True)
+    assert out["quick"] is True and len(provider.queries) <= 3  # RESEARCH_QUICK_QUERIES
+    assert out["pages_requested"] <= 10  # RESEARCH_QUICK_PAGES
+    assert out["evidence"] == [] and out["requirements_suggested"] == 0
+    db_session.refresh(row)
+    assert row.status == "analysing"  # the analysis is still working

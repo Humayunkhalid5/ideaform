@@ -349,6 +349,8 @@ class EvaluationOut(BaseModel):
     run_id: uuid.UUID | None = None
     model_name: str | None = None
     prompt_version: str | None = None
+    # the quick evaluation a running analysis shows before its research is in
+    preliminary: bool = False
 
 
 class ImprovementDecision(BaseModel):

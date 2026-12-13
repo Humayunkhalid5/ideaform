@@ -288,7 +288,9 @@ function BlueprintView() {
                     </span>
                     <span className="truncate text-[11.5px] text-muted">
                       {artifact
-                        ? `v${artifact.artifact_version}${artifact.edited_by_user ? " · edited" : ""}`
+                        ? artifact.from_version_no
+                          ? `from idea v${artifact.from_version_no} · updating`
+                          : `v${artifact.artifact_version}${artifact.edited_by_user ? " · edited" : ""}`
                         : regenerating === section.type
                           ? "Generating…"
                           : "Not generated"}
@@ -380,6 +382,12 @@ function BlueprintView() {
                       {viewing.instructions}
                     </p>
                   )}
+                  {isLatest && latest.from_version_no ? (
+                    <p className="rounded-lg bg-surface-soft px-3 py-2 text-[12.5px] text-muted">
+                      Written for idea version {latest.from_version_no}. IdeaForm is rewriting it for the improved idea; the new
+                      version replaces this one when it lands.
+                    </p>
+                  ) : null}
                   {!isLatest && (
                     <p className="text-[12.5px] text-muted">
                       You are viewing an earlier version. The latest is v{latest.artifact_version}.

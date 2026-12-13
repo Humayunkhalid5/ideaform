@@ -14,7 +14,10 @@ import { cn } from "@/lib/utils";
 
 const PIPELINE: { step: StepName; label: string; detail: string; href: string }[] = [
   { step: "understanding", label: "Understanding", detail: "Category, structure and requirements", href: "understand" },
+  { step: "first_sources", label: "First sources", detail: "Pages found from your own words while the idea is read", href: "research" },
   { step: "research", label: "Research", detail: "Sources found, fetched and indexed", href: "research" },
+  { step: "preliminary_evaluation", label: "Preliminary scores", detail: "Quick scores and reports, replaced when research is in", href: "evaluation" },
+  { step: "knowledge_insights", label: "Source insights", detail: "Wider search, reranked, quoted word for word", href: "research" },
   { step: "evaluation", label: "Evaluation", detail: "Six scored dimensions with evidence", href: "evaluation" },
   { step: "evidence_validation", label: "Evidence validation", detail: "Every citation and claim label checked", href: "evaluation" },
   { step: "improvement", label: "Improvement loop", detail: "IdeaForm applies its own plan and evaluates again", href: "compare" },
@@ -25,8 +28,8 @@ const PIPELINE: { step: StepName; label: string; detail: string; href: string }[
 ];
 
 const STAGES: { title: string; steps: StepName[] }[] = [
-  { title: "Understand the idea (NLP)", steps: ["understanding"] },
-  { title: "Research and knowledge (RAG)", steps: ["research"] },
+  { title: "Understand the idea (NLP)", steps: ["understanding", "first_sources"] },
+  { title: "Research and knowledge (RAG)", steps: ["research", "preliminary_evaluation", "knowledge_insights"] },
   { title: "Evaluate with evidence", steps: ["evaluation", "evidence_validation"] },
   { title: "Improve", steps: ["improvement"] },
   { title: "Build the blueprint", steps: ["business", "product_design", "technical_architect", "documentation"] },
@@ -155,7 +158,7 @@ export function AnalysisProgress({ runId, projectId }: { runId: string; projectI
             <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted">
               {failed
                 ? "Understanding failed, so nothing after it could run. Fix the idea text or try again; finished work is kept."
-                : `${finished} of ${PIPELINE.length} sections ready. Each stage starts as soon as its inputs exist: the UI/UX and architecture sections build while research runs, and every section fills in here and on its own tab the moment it lands.`}
+                : `${finished} of ${PIPELINE.length} sections ready. Each step starts as soon as its inputs exist: research begins while the idea is read, quick scores and the design sections form while research runs, and the full evaluation replaces the quick scores. Every tab fills in the moment its part lands.`}
             </p>
           </div>
         </div>

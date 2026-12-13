@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.api.evaluation import _version_by_no
+from app.api.evaluation import _version_by_no, earlier_versions_while_running
 from app.api.projects import _dispatch, _version_or_409, get_owned_project
 from app.db.session import get_db
 from app.models.agent import ProjectArtifact
@@ -56,11 +56,23 @@ def list_artifacts(
     """The newest version of every blueprint section, plus which sections are missing."""
     target = _version_by_no(db, project, version) if version else _version_or_409(db, project)
     latest = latest_artifacts(db, target.id)
+    shown = {t: artifact_out(row, latest) for t, row in latest.items()}
+    if not version:
+        # a running analysis' new version shows the previous version's sections until its own land
+        for earlier in earlier_versions_while_running(db, project, target):
+            wanted = [t for t in applicable_types(project.category) if t not in shown]
+            if not wanted:
+                break
+            older = latest_artifacts(db, earlier.id)
+            for t in wanted:
+                if t in older:
+                    shown[t] = artifact_out(older[t], older).model_copy(
+                        update={"from_version_no": earlier.version_no})
     return BlueprintOut(
         project_id=project.id,
         version_no=target.version_no,
-        artifacts=[artifact_out(latest[t], latest) for t in BLUEPRINT_TYPES if t in latest],
-        missing=[t for t in applicable_types(project.category) if t not in latest],
+        artifacts=[shown[t] for t in BLUEPRINT_TYPES if t in shown],
+        missing=[t for t in applicable_types(project.category) if t not in shown],
         has_evaluation=latest_evaluation(db, target.id) is not None,
     )
 

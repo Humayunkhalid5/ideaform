@@ -9,6 +9,7 @@ import type {
   ExportFormat,
   ProjectHistory,
   ReportsResponse,
+  Enrichment,
   TrackedRun,
   Decision,
   Expertise,
@@ -233,6 +234,8 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   crawl: (id: string) => request<ScrapeJob[]>(`/projects/${id}/crawl?limit=1`),
+  /** what the last analysis found in the sources, with exact quotes (null before the first one) */
+  enrichment: (id: string) => request<Enrichment | null>(`/projects/${id}/enrichment`),
   knowledgeStats: () => request<KnowledgeStats>("/knowledge/stats"),
   evaluate: (id: string) =>
     request<{ run_id: string; status: string }>(`/projects/${id}/evaluate`, { method: "POST" }),

@@ -175,6 +175,16 @@ cursor; it never sits as a strong gradient directly behind tables or paragraphs 
   parallel with it (`Orchestrator.start_early_design`), because they need the specification,
   not the scores. Only when the run keeps its version: the improvement loop makes a new one.
   The evaluation still waits for evidence, which is the only honest order.
+- **Every page has something while the run works.** A quick "first sources" pass starts with
+  understanding, preliminary scores (fast model, marked as preliminary on the Evaluation page)
+  follow from the knowledge bases and those first sources, and "Source insights" (grounded
+  quotes, changes the sources support) land on Research after the full research. The full
+  evaluation then replaces the preliminary scores. Pages showing an earlier version's section
+  while the new one builds say so ("from idea vN · updating").
+- **Side-by-side boxes never leave a hole.** Uneven cards go through `BalancedColumns`
+  (`components/ui/balanced-columns.tsx`): it splits cards into two columns by measured height,
+  re-splits on resize, and when no split keeps the gap under 48 px it puts the odd card full
+  width below. Fixed-height visuals (radar, charts) stretch to fill their cell.
 - **Technical-only tools stay technical.** Gap suggestions ("Suggested next requirements"),
   inline add/edit/remove of requirements and the plan advisor render only when
   `expertise === "technical"`; the non-technical view shows IdeaForm's decisions instead.

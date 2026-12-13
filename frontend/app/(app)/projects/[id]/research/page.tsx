@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { useProject, useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import { EvidenceForRequirements } from "@/components/research/EvidenceForRequirements";
+import { SourceInsights } from "@/components/research/SourceInsights";
 import { PlanAdvisor } from "@/components/plan/PlanAdvisor";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
@@ -31,6 +32,7 @@ import { Input, Select } from "@/components/ui/field";
 import { PageSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type {
+  Enrichment,
   KnowledgeStats,
   Passage,
   ResearchSummary,
@@ -324,6 +326,7 @@ export default function ResearchPage() {
   const [lastRun, setLastRun] = useState<RunWithOutput | null>(null);
   const [crawl, setCrawl] = useState<ScrapeJob | null>(null);
   const [stats, setStats] = useState<KnowledgeStats | null>(null);
+  const [insights, setInsights] = useState<Enrichment | null>(null);
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -349,14 +352,15 @@ export default function ResearchPage() {
       api.projectRuns(id, "research").then((runs) => setLastRun(runs[0] ?? null)).catch(() => {}),
       api.crawl(id).then((jobs) => setCrawl(jobs[0] ?? null)).catch(() => {}),
       api.knowledgeStats().then(setStats).catch(() => {}),
+      api.enrichment(id).then(setInsights).catch(() => {}),
     ]);
   }, [id]);
 
   useEffect(() => {
     void load();
   }, [load]);
-  // the page shows research complete, never piece by piece: no reload per analysis step
-  useWhenAnalysisFinishes(load, { steps: false });
+  // sources appear as each step of the analysis stores them (first sources, then research)
+  useWhenAnalysisFinishes(load);
 
   const inFlight = lastRun?.status === "running" || lastRun?.status === "queued";
   const researchDone = lastRun?.status === "succeeded" || lastRun?.status === "failed";
@@ -365,12 +369,14 @@ export default function ResearchPage() {
   const elsewhere = inFlight || (ctx.working && !researchDone && (sources?.length ?? 0) === 0);
   const researching = running || elsewhere;
 
-  // while it works, only its run status is polled; the sources are read once, when it ends
+  // while it works, its status and the sources stored so far are read every few seconds,
+  // so the list grows page by page instead of appearing only at the end
   useEffect(() => {
     if (!elsewhere || running) return;
     const timer = window.setInterval(() => {
       api.projectRuns(id, "research").then((runs) => setLastRun(runs[0] ?? null)).catch(() => {});
-    }, 5000);
+      api.sources(id).then(setSources).catch(() => {});
+    }, 6000);
     return () => window.clearInterval(timer);
   }, [elsewhere, running, id]);
 
@@ -473,10 +479,12 @@ export default function ResearchPage() {
       {busy && (
         <p role="status" className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary-soft/50 px-4 py-2.5 text-[13px] text-primary">
           <Loader2 className="size-4 shrink-0 animate-spin" />
-          {inFlight || running
-            ? "Planning queries, searching Wikipedia, Hacker News and GitHub, and reading the pages that allow it. Each page appears below as it is stored."
-            : "Research starts as soon as IdeaForm has read your idea."}
-          <span className="hidden text-primary/80 md:inline">The UI/UX and architecture sections build at the same time.</span>
+          {(sources?.length ?? 0) > 0
+            ? `${sources?.length} source${sources?.length === 1 ? "" : "s"} so far. Research is still reading pages; each new one appears below as it is stored.`
+            : inFlight || running
+              ? "Planning queries, searching Wikipedia, Hacker News and GitHub, and reading the pages that allow it. Each page appears below as it is stored."
+              : "Research starts with your own words while IdeaForm reads the idea. The first pages appear here within a minute."}
+          <span className="hidden text-primary/80 md:inline">Quick scores and the design sections form at the same time.</span>
         </p>
       )}
       {notice && (
@@ -515,6 +523,9 @@ export default function ResearchPage() {
 
       {/* the first thing on the tab: what the knowledge says about each requirement */}
       {!researching && <EvidenceForRequirements projectId={id} refreshKey={lastRun?.finished_at ?? null} />}
+      {insights && insights.extracted_insights.length + insights.project_improvements.length > 0 && (
+        <SourceInsights data={insights} guided={ctx.guided} />
+      )}
 
       {showAdd && (
         <Card className="flex flex-col gap-3">
@@ -591,7 +602,7 @@ export default function ResearchPage() {
 
       {/* filters as one full-width row: a side column left an empty strip below its four links */}
       <div className="flex flex-col gap-4">
-        {researching ? (
+        {researching && sources.length === 0 ? (
           <ResearchPending />
         ) : (
         <nav className="flex gap-1.5 overflow-x-auto" aria-label="Filter sources">
@@ -617,7 +628,7 @@ export default function ResearchPage() {
         )}
 
         <div className="flex min-w-0 flex-col gap-5">
-          {researching ? null : visible.length === 0 ? (
+          {researching && sources.length === 0 ? null : visible.length === 0 ? (
             <EmptyState
               title={sources.length ? "Nothing in this filter" : "No research yet"}
               body={

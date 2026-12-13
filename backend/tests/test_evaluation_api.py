@@ -207,7 +207,7 @@ def test_failed_evaluation_marks_run_failed(client, auth, project, fake_eval, mo
     def boom(*a, **k):
         raise LLMError("model unavailable")
 
-    monkeypatch.setattr(evaluator, "score_dimensions", boom)
+    monkeypatch.setattr(evaluator, "score_batch", boom)  # every score call fails
     r = client.post(f"/projects/{project['id']}/evaluate", headers=auth)
     assert r.status_code == 502 and "Evaluation failed" in r.json()["detail"]
     run = db_session.scalar(select(AgentRun).where(AgentRun.agent_name == "evaluation"))

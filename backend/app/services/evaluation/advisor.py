@@ -148,9 +148,9 @@ def run_advice(
             project, version = _load(db, project_id)
             run = db.get(AgentRun, run_id) if run_id else None
 
-        evaluation = latest_evaluation(db, version.id)
+        evaluation = latest_evaluation(db, version.id, final_only=True)
         if evaluation is None and version.parent_version_id:
-            evaluation = latest_evaluation(db, version.parent_version_id)
+            evaluation = latest_evaluation(db, version.parent_version_id, final_only=True)
 
         evidence = gather_evidence(
             db,

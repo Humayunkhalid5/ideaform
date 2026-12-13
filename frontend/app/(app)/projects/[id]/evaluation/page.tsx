@@ -705,6 +705,16 @@ function EvaluationView() {
       {header}
       <Disclaimer text={evaluation.disclaimer} />
       {error && <ErrorNotice message={error} onRetry={load} />}
+      {isCurrent && (evaluation.preliminary || (ctx.working && current && evaluation.version_no !== current.version_no)) && (
+        <p role="status" className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary-soft/50 px-4 py-2.5 text-[13px] text-primary">
+          {ctx.working && <Loader2 className="size-4 shrink-0 animate-spin" />}
+          {evaluation.preliminary
+            ? ctx.working
+              ? "Preliminary scores from the knowledge bases and the first sources. The full evaluation, with risks, the critique and the business model, replaces them as soon as research is finished."
+              : "Preliminary scores: the full evaluation did not finish. Run the analysis again to complete it."
+            : `Scores of version ${evaluation.version_no}, shown while IdeaForm evaluates the improved version ${current?.version_no}.`}
+        </p>
+      )}
       {running && (
         <Card className="flex items-center gap-3 py-3">
           <Loader2 className="size-4 animate-spin text-primary" />
@@ -740,8 +750,9 @@ function EvaluationView() {
             </div>
           </div>
         </Card>
-        <Card className="p-3">
-          <DimensionRadar data={radar} previousLabel="Previous version" />
+        {/* the chart grows with the summary beside it, so neither card has an empty band */}
+        <Card className="flex p-3">
+          <DimensionRadar data={radar} previousLabel="Previous version" className="min-h-[260px] w-full flex-1" />
         </Card>
       </div>
 

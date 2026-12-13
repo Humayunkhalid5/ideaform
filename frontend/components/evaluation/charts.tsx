@@ -40,11 +40,20 @@ export interface RadarPoint {
   previous?: number | null;
 }
 
-export function DimensionRadar({ data, previousLabel }: { data: RadarPoint[]; previousLabel?: string }) {
+export function DimensionRadar({
+  data,
+  previousLabel,
+  className,
+}: {
+  data: RadarPoint[];
+  previousLabel?: string;
+  /** the chart's box; by default a fixed 260px, or e.g. "min-h-[260px] flex-1" to fill its card */
+  className?: string;
+}) {
   const rows = data.map((d) => ({ ...d, axis: SHORT[d.dimension] ?? d.label }));
   const hasPrevious = rows.some((r) => r.previous !== null && r.previous !== undefined);
   return (
-    <div className="h-[260px] w-full">
+    <div className={className ?? "h-[260px] w-full"}>
       <ResponsiveContainer width="100%" height="100%">
         <RadarChart data={rows} outerRadius="72%">
           <PolarGrid stroke="var(--if-border)" />

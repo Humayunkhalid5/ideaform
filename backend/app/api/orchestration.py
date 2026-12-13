@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.api.evaluation import _version_by_no
+from app.api.evaluation import _version_by_no, earlier_versions_while_running
 from app.api.projects import _version_or_409, get_owned_project
 from app.api.runs import run_dict
 from app.config import get_settings
@@ -133,7 +133,15 @@ def list_reports(
     """The Documentation Agent's feasibility report and business model for a version."""
     target = _version_by_no(db, project, version) if version else _version_or_409(db, project)
     evaluated = db.scalar(select(Evaluation.id).where(Evaluation.version_id == target.id).limit(1)) is not None
-    return {"version_no": target.version_no, "has_evaluation": evaluated, "reports": _reports(db, target)}
+    reports = _reports(db, target)
+    if not reports and not version:
+        # a running analysis' new version shows the previous version's reports until its own land
+        for earlier in earlier_versions_while_running(db, project, target):
+            reports = _reports(db, earlier)
+            if reports:
+                reports = [{**r, "from_version_no": earlier.version_no} for r in reports]
+                break
+    return {"version_no": target.version_no, "has_evaluation": evaluated, "reports": reports}
 
 
 @router.post("/reports", status_code=status.HTTP_201_CREATED)

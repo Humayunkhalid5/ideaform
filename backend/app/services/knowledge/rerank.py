@@ -30,12 +30,22 @@ class CrossEncoderReranker:
 
 
 @lru_cache
-def get_reranker() -> CrossEncoderReranker | None:
+def get_reranker(model_name: str | None = None) -> CrossEncoderReranker | None:
+    """One loaded cross-encoder per model for the whole process (loading costs seconds).
+
+    Without ``model_name`` it is the search reranker (``RERANKER_MODEL``). The enrichment
+    step asks for its own, larger model (``ENRICHMENT_RERANKER_MODEL``) and falls back to the
+    search reranker when that one cannot be loaded.
+    """
     settings = get_settings()
     if not settings.reranker_enabled:
         return None
+    name = model_name or settings.reranker_model
     try:
-        return CrossEncoderReranker(settings.reranker_model)
+        return CrossEncoderReranker(name)
     except Exception as exc:  # noqa: BLE001 - retrieval still works without it
-        logger.warning("reranker unavailable (%s); falling back to fused ranking", exc)
+        logger.warning("reranker %s unavailable (%s)", name, exc)
+        if model_name and model_name != settings.reranker_model:
+            return get_reranker()
+        logger.warning("falling back to fused ranking")
         return None

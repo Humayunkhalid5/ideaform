@@ -23,7 +23,7 @@ import uuid
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from sqlalchemy.orm import Session
 
 from app.models.agent import AgentRun
@@ -71,13 +71,21 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def latest_evaluation(db: Session, version_id: uuid.UUID) -> Evaluation | None:
-    return db.scalar(
-        select(Evaluation)
-        .where(Evaluation.version_id == version_id)
-        .order_by(Evaluation.created_at.desc(), Evaluation.id)
-        .limit(1)
-    )
+PRELIMINARY = "+preliminary"  # prompt_version suffix of the quick evaluation shown during a run
+
+
+def is_preliminary(evaluation: Evaluation | None) -> bool:
+    return bool(evaluation is not None and (evaluation.prompt_version or "").endswith(PRELIMINARY))
+
+
+def latest_evaluation(db: Session, version_id: uuid.UUID, *, final_only: bool = False) -> Evaluation | None:
+    """Newest evaluation of a version. ``final_only`` skips the preliminary one a live run
+    shows while its research is still going (it has no critique, so nothing acts on it)."""
+    stmt = select(Evaluation).where(Evaluation.version_id == version_id)
+    if final_only:
+        stmt = stmt.where(or_(Evaluation.prompt_version.is_(None),
+                              ~Evaluation.prompt_version.like(f"%{PRELIMINARY}")))
+    return db.scalar(stmt.order_by(Evaluation.created_at.desc(), Evaluation.id).limit(1))
 
 
 def _baseline(db: Session, evaluation: Evaluation | None) -> evaluator.Baseline | None:
@@ -292,7 +300,11 @@ def run_evaluation(
     baseline_evaluation_id: str | uuid.UUID | None = None,
     provider=None,
     search_provider=None,
+    preliminary: bool = False,
 ) -> dict:
+    """Evaluate the current version. ``draft``: the quick preliminary evaluation of a live run
+    (fast tier, scores and competitors only, labelled preliminary); the full one replaces it."""
+    draft_mode = preliminary
     project, version = _load(db, project_id)
     run = _start_run(db, run_id)
     started = time.monotonic()
@@ -312,7 +324,7 @@ def run_evaluation(
                 if base_version is None or base_version.project_id != project.id:
                     baseline = None
         elif version.parent_version_id:
-            baseline = latest_evaluation(db, version.parent_version_id)
+            baseline = latest_evaluation(db, version.parent_version_id, final_only=True)
         baseline_info = _baseline(db, baseline)
 
         evidence = gather_evidence(
@@ -333,6 +345,7 @@ def run_evaluation(
             baseline=baseline_info,
             # the NLP-extracted specification, so improvements can target implementation details
             requirements=requirement_lines(version),
+            draft=draft_mode,
         )
 
         notices = list(draft.notices)
@@ -372,6 +385,8 @@ def run_evaluation(
             notices=notices,
             websites=websites,
         )
+        if draft_mode:
+            evaluation.prompt_version = PROMPT_VERSION + PRELIMINARY
 
         summary = {
             "evaluation_id": str(evaluation.id),
@@ -384,13 +399,15 @@ def run_evaluation(
             "baseline_evaluation_id": str(baseline.id) if baseline else None,
             "llm_calls": draft.usage.calls,
             "seconds": round(time.monotonic() - started, 1),
+            "preliminary": draft_mode,
         }
-        project.status = "ready"
+        if not draft_mode:  # a preliminary evaluation runs inside an analysis that is still working
+            project.status = "ready"
         if run is not None:
             run.status = "succeeded"
             run.finished_at = _utcnow()
             run.model_name = draft.usage.model
-            run.prompt_version = PROMPT_VERSION
+            run.prompt_version = PROMPT_VERSION + (PRELIMINARY if draft_mode else "")
             run.tokens_in = draft.usage.tokens_in
             run.tokens_out = draft.usage.tokens_out
             run.output_ref = summary
@@ -471,4 +488,5 @@ def evaluation_out(db: Session, evaluation: Evaluation) -> EvaluationOut:
         run_id=evaluation.run_id,
         model_name=evaluation.model_name,
         prompt_version=evaluation.prompt_version,
+        preliminary=is_preliminary(evaluation),
     )

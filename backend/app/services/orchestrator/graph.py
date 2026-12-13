@@ -1,6 +1,15 @@
 """Full-analysis orchestrator (architecture.md 6, AI_DESIGN 6.7): one submission runs the
 whole pipeline as a LangGraph ``StateGraph`` over a shared ``ProjectState``.
 
+Live analysis: no tab waits blank for the step before it. Next to the main graph, small
+branches start as soon as what they read exists, and each one is replaced by the full step
+when that lands:
+
+    t=0             understanding ............ | first sources (research from the idea text)
+    understood      research (full) .......... | preliminary scores (fast tier, KB-A/B + first
+                                               |   sources) + reports | UI/UX + architecture
+    researched      evaluation (full, replaces the preliminary one) -> ...
+
     understand -> research -> evaluate -> validate_evidence -+-> improve -> build (side by side):
                                  ^                            |               business
                                  +---- retry once ------------+               product_design (UI/UX)
@@ -53,12 +62,16 @@ from app.schemas.blueprint import BLUEPRINT_TYPES, applicable_types
 logger = logging.getLogger(__name__)
 
 STEPS = (
-    "understanding", "research", "evaluation", "evidence_validation", "improvement",
-    "business", "product_design", "technical_architect", "documentation",
+    "understanding", "first_sources", "research", "knowledge_insights", "preliminary_evaluation", "evaluation",
+    "evidence_validation", "improvement", "business", "product_design", "technical_architect",
+    "documentation",
 )
 STEP_LABELS = {
     "understanding": "Understanding",
+    "first_sources": "First sources",
     "research": "Research",
+    "knowledge_insights": "Source insights",
+    "preliminary_evaluation": "Preliminary scores",
     "evaluation": "Evaluation",
     "evidence_validation": "Evidence validation",
     "improvement": "Improvement loop",
@@ -69,9 +82,10 @@ STEP_LABELS = {
 }
 # which steps each help level runs (HELP_LEVELS in models/project.py)
 DEPTH_STEPS = {
-    "evaluate": {"understanding", "evaluation", "evidence_validation", "improvement", "business", "documentation"},
-    "research": {"understanding", "research", "evaluation", "evidence_validation", "improvement", "business",
-                 "documentation"},
+    "evaluate": {"understanding", "preliminary_evaluation", "evaluation", "evidence_validation", "improvement",
+                 "business", "documentation"},
+    "research": {"understanding", "first_sources", "research", "knowledge_insights", "preliminary_evaluation",
+                 "evaluation", "evidence_validation", "improvement", "business", "documentation"},
     "blueprint": set(STEPS),
     "everything": set(STEPS),
 }
@@ -138,6 +152,10 @@ class Orchestrator:
         # ``start_early_design``); the run waits for them before the final build
         self._design_pool: ThreadPoolExecutor | None = None
         self._design: Future | None = None
+        self._design_version: uuid.UUID | None = None
+        # live branches (``start_live``): first sources while understanding, preliminary scores
+        # while research; each is joined before the step that replaces it
+        self._branches: dict[str, Future] = {}
 
     # ------------------------------------------------------------ helpers
 
@@ -279,6 +297,7 @@ class Orchestrator:
     def understand(self, state: ProjectState) -> ProjectState:
         from app.services.nlp.pipeline import run_understanding
 
+        state = self.start_first_sources(state)  # research starts with the founder's words
         project, version = self.project_version()
         # an update for a non-technical project rebuilds IdeaForm's own specification too, so a
         # change (e.g. a new location) reaches the brief and requirements, not only the outputs
@@ -313,13 +332,16 @@ class Orchestrator:
             "category": s.get("category") or project.category,
             "idea_summary": (s.get("problem") or version.idea_text)[:300],
         }
-        # the design sections wait for no score: start them now, while research runs
-        return self.start_early_design(out)
+        # the design sections wait for no score: start them now, while research runs, and give
+        # the Evaluation tab quick scores from what is already known
+        out = self.start_early_design(out)
+        return self.start_preliminary_evaluation(out)
 
     def research(self, state: ProjectState) -> ProjectState:
         from app.models.research import ResearchSource
         from app.services.research.agent import run_research
 
+        state = self.join_branch(state, "first_sources")  # never two crawls into one project at once
         project, _ = self.project_version()
         if state.get("resume") or state.get("refresh"):
             existing = self.db.scalar(
@@ -343,11 +365,14 @@ class Orchestrator:
                     "Research stored no new sources; the evaluation relies on the knowledge bases and uploads."
                 ]
                 state = {**state, "notices": notices, "low_confidence": list(state.get("low_confidence", [])) + ["research"]}
-        return state
+        # what the sources say, with exact quotes, worked out next to the evaluation
+        return self.start_knowledge_insights(state)
 
     def evaluate(self, state: ProjectState) -> ProjectState:
         from app.services.evaluation.agent import run_evaluation
 
+        # the full evaluation must be stored after the preliminary one, so it is the one shown
+        state = self.join_branch(state, "preliminary_evaluation")
         project, _ = self.project_version()
 
         def check(out) -> list[str]:
@@ -363,7 +388,7 @@ class Orchestrator:
             from app.services.evaluation.agent import latest_evaluation
 
             _, version = self.project_version()
-            done = latest_evaluation(self.db, version.id)
+            done = latest_evaluation(self.db, version.id, final_only=True)
             if done is not None:
                 return {**self.skip(state, "evaluation", "already evaluated (reused)"),
                         "evaluation_id": str(done.id), "overall_score": done.overall_score,
@@ -486,10 +511,16 @@ class Orchestrator:
         return state
 
     def product_design(self, state: ProjectState) -> ProjectState:
-        return self._blueprint(state, "product_design", ["ui_ux"])
+        return self._blueprint(state, "product_design", self._only(["ui_ux"]))
 
     def technical_architect(self, state: ProjectState) -> ProjectState:
-        return self._blueprint(state, "technical_architect", ["architecture", "database_schema", "api_spec"])
+        return self._blueprint(state, "technical_architect",
+                               self._only(["architecture", "database_schema", "api_spec"]))
+
+    def _only(self, types: list[str]) -> list[str]:
+        """An early-design worker builds only its early sections; every other run builds all."""
+        early = getattr(self, "_early_types", None)
+        return [t for t in types if t in early] if early is not None else types
 
     def documentation(self, state: ProjectState) -> ProjectState:
         """Documentation Agent: PRD and roadmap (by depth), then the feasibility and business reports."""
@@ -661,9 +692,19 @@ class Orchestrator:
 
     def can_build_early(self, project: Project) -> bool:
         """UI/UX and the architecture need the specification, not the scores, so they can be
-        written while research runs. That is only safe when this run keeps its version: the
-        improvement loop makes a new version, and artifacts of the old one would not show."""
-        return project.expertise != "non_technical" or self.settings.auto_improve_rounds <= 0
+        written while research runs. A run that keeps its version builds all of them early.
+        A non-technical run usually makes a new version in the improvement loop, so it only
+        drafts the UI/UX early (with ``analysis_live_preview``): the Blueprint tab is not
+        blank meanwhile (the API shows the draft until the new version has its own), and
+        the build rewrites it for the improved version."""
+        if project.expertise != "non_technical" or self.settings.auto_improve_rounds <= 0:
+            return True
+        return self.settings.analysis_live_preview
+
+    def early_types(self, project: Project) -> list[str]:
+        keeps_version = project.expertise != "non_technical" or self.settings.auto_improve_rounds <= 0
+        wanted = ("ui_ux", "architecture", "database_schema", "api_spec") if keeps_version else ("ui_ux",)
+        return [t for t in wanted if t in applicable_types(project.category)]
 
     def start_early_design(self, state: ProjectState) -> ProjectState:
         """Start building the sections that need no evaluation, without waiting for research.
@@ -684,15 +725,13 @@ class Orchestrator:
         project, _ = self.project_version()
         if not self.can_build_early(project):
             return state
-        early = [t for t in ("ui_ux", "architecture", "database_schema", "api_spec")
-                 if t in applicable_types(project.category)]
+        early = self.early_types(project)
         if not early:
             return state
 
         self.db.commit()  # everything so far must be visible to the other session
-        self._live = {"steps": dict(state.get("steps", {})), "low_confidence": list(state.get("low_confidence", [])),
-                      "notices": list(state.get("notices", [])), "errors": list(state.get("errors", []))}
-        self._lock = threading.Lock()
+        self._share_live(state)
+        self._design_version = self.parent.version_id
         bind = self.db.get_bind()
 
         def work() -> ProjectState:
@@ -701,8 +740,10 @@ class Orchestrator:
                 worker = Orchestrator(session, session.get(AgentRun, self.parent.id), provider=self.provider,
                                       search_provider=self.search_provider, crawler_factory=self.crawler_factory)
                 worker.started, worker._live, worker._lock = self.started, self._live, self._lock
+                worker._early_types = early
                 out = worker.guarded("product_design", worker.product_design)(state)
-                out = worker.guarded("technical_architect", worker.technical_architect)(out)
+                if any(t in early for t in ("architecture", "database_schema", "api_spec")):
+                    out = worker.guarded("technical_architect", worker.technical_architect)(out)
                 # the run as a whole is still working
                 row = session.get(Project, self.parent.project_id)
                 if row is not None and row.status == "ready":
@@ -716,7 +757,7 @@ class Orchestrator:
             finally:
                 session.close()
 
-        self._design_pool = self._design_pool or ThreadPoolExecutor(max_workers=1, thread_name_prefix="design")
+        self._design_pool = self._design_pool or ThreadPoolExecutor(max_workers=3, thread_name_prefix="live")
         self._design = self._design_pool.submit(work)
         return state
 
@@ -730,6 +771,10 @@ class Orchestrator:
         except Exception as exc:  # noqa: BLE001 - the build below still runs
             logger.exception("early design did not finish")
             return {**state, "errors": list(state.get("errors", [])) + [f"Design: {exc}"]}
+        if self._design_version is not None and self._design_version != self.parent.version_id:
+            # the improvement loop made a new version: the early sections were drafts of the
+            # old one (shown meanwhile), so the build writes them again for the improved idea
+            return state
         merged = {**state}
         merged["steps"] = {**state.get("steps", {}), **out.get("steps", {})}
         merged["artifacts"] = {**state.get("artifacts", {}), **out.get("artifacts", {})}
@@ -742,6 +787,155 @@ class Orchestrator:
             self._design_pool.shutdown(wait=True)
             self._design_pool = None
 
+    # ------------------------------------------------------------ live branches
+
+    def _share_live(self, state: ProjectState) -> None:
+        """One live view of the run for every thread (created once, then only merged into)."""
+        if self._live is None or self._lock is None:
+            self._live = {"steps": {}, "low_confidence": [], "notices": [], "errors": []}
+            self._lock = threading.Lock()
+        with self._lock:
+            for name, record in state.get("steps", {}).items():
+                self._live["steps"].setdefault(name, record)
+            for key in ("low_confidence", "notices", "errors"):
+                for item in state.get(key, []):
+                    if item not in self._live[key]:
+                        self._live[key].append(item)
+
+    def live_enabled(self, state: ProjectState, step: str) -> bool:
+        if not self.settings.analysis_live_preview or state.get("stopped"):
+            return False
+        if step not in DEPTH_STEPS.get(state.get("depth", "everything"), set(STEPS)):
+            return False
+        # SQLite (the tests) shares one connection between threads: keep the run in order there
+        return self.db.get_bind().dialect.name != "sqlite"
+
+    def _spawn(self, state: ProjectState, step: str, node_name: str) -> None:
+        """Run ``node_name`` for ``step`` on its own session and thread, sharing the live view."""
+        self.db.commit()  # everything so far must be visible to the other session
+        self._share_live(state)
+        bind = self.db.get_bind()
+
+        def work() -> ProjectState:
+            session = Session(bind=bind, autoflush=False, expire_on_commit=False)
+            try:
+                worker = Orchestrator(session, session.get(AgentRun, self.parent.id), provider=self.provider,
+                                      search_provider=self.search_provider, crawler_factory=self.crawler_factory)
+                worker.started, worker._live, worker._lock = self.started, self._live, self._lock
+                return worker.guarded(step, getattr(worker, node_name))(state)
+            except Exception as exc:  # noqa: BLE001 - a preview never stops the run
+                session.rollback()
+                logger.exception("live step %s failed", step)
+                return {**state, "errors": list(state.get("errors", [])) + [f"{STEP_LABELS[step]}: {exc}"]}
+            finally:
+                session.close()
+
+        self._design_pool = self._design_pool or ThreadPoolExecutor(max_workers=3, thread_name_prefix="live")
+        self._branches[step] = self._design_pool.submit(work)
+
+    def join_branch(self, state: ProjectState, step: str) -> ProjectState:
+        """Wait for a live branch and take its step record (its notices stay its own)."""
+        future = self._branches.pop(step, None)
+        if future is None:
+            return state
+        try:
+            out = future.result(timeout=self.settings.analysis_max_seconds)
+        except Exception as exc:  # noqa: BLE001 - the full step still runs
+            logger.exception("live step %s did not finish", step)
+            return state
+        steps = dict(state.get("steps", {}))
+        if step in out.get("steps", {}):
+            steps[step] = out["steps"][step]
+        return {**state, "steps": steps}
+
+    def start_knowledge_insights(self, state: ProjectState) -> ProjectState:
+        """Query expansion -> retrieval -> rerank -> grounded extraction (``nlp.enrichment``)
+        over everything research found, side by side with the evaluation."""
+        if state.get("stopped") or "knowledge_insights" in self._branches:
+            return state
+        if "knowledge_insights" not in DEPTH_STEPS.get(state.get("depth", "everything"), set(STEPS)):
+            return state
+        if self.db.get_bind().dialect.name == "sqlite":
+            return state
+        self._spawn(state, "knowledge_insights", "knowledge_insights")
+        return state
+
+    def knowledge_insights(self, state: ProjectState) -> ProjectState:
+        from app.schemas.nlp import EnrichmentOut
+        from app.services.nlp.enrichment import enrich
+
+        kwargs = {"provider": self.provider} if self.provider else {}
+
+        def call(rid):
+            project, version = self.project_version()
+            run = self.db.get(AgentRun, rid)
+            run.status, run.started_at = "running", _utcnow()
+            self.db.commit()
+            result = enrich(self.db, project, version, **kwargs)
+            out = EnrichmentOut(**result).model_dump(mode="json")
+            run = self.db.get(AgentRun, rid)
+            run.model_name = result.get("model")
+            usage = result.get("usage") or {}
+            run.tokens_in, run.tokens_out = usage.get("tokens_in"), usage.get("tokens_out")
+            run.output_ref = out
+            self.db.commit()
+            return out
+
+        _, state = self.run_step(state, "knowledge_insights", call,
+                                 lambda out: [] if isinstance(out, dict) else ["no result"], retries=0)
+        return state
+
+    def start_first_sources(self, state: ProjectState) -> ProjectState:
+        """Start a small research pass from the idea text while understanding runs."""
+        if not self.live_enabled(state, "first_sources") or state.get("resume") or state.get("refresh"):
+            return state
+        self._spawn(state, "first_sources", "first_sources")
+        return state
+
+    def first_sources(self, state: ProjectState) -> ProjectState:
+        from app.services.research.agent import run_research
+
+        project, _ = self.project_version()
+
+        def call(rid):
+            return run_research(self.db, project.id, rid, provider=self.search_provider,
+                                crawler_factory=self.crawler_factory, quick=True)
+
+        _, state = self.run_step(state, "first_sources", call,
+                                 lambda out: [] if isinstance(out, dict) else ["no result"], retries=0)
+        return state
+
+    def start_preliminary_evaluation(self, state: ProjectState) -> ProjectState:
+        """Quick scores (and the reports built from them) while the full research works."""
+        if (state.get("stopped") or state.get("resume") or state.get("refresh")
+                or not self.live_enabled(state, "preliminary_evaluation")):
+            return state
+        allowed = DEPTH_STEPS.get(state.get("depth", "everything"), set(STEPS))
+        # only worth it when research sits between understanding and the full evaluation
+        if "evaluation" not in allowed or "research" not in allowed:
+            return state
+        self._spawn(state, "preliminary_evaluation", "preliminary_evaluation")
+        return state
+
+    def preliminary_evaluation(self, state: ProjectState) -> ProjectState:
+        from app.services.evaluation.agent import run_evaluation
+        from app.services.export.reports import build_reports
+
+        project, _ = self.project_version()
+        kwargs = {"provider": self.provider} if self.provider else {}
+
+        def call(rid):
+            out = run_evaluation(self.db, project.id, rid, preliminary=True,
+                                 search_provider=self.search_provider, **kwargs)
+            p, v = self.project_version()
+            out["reports"] = build_reports(self.db, p, v, run_id=rid)  # the Documents tab too
+            return out
+
+        _, state = self.run_step(state, "preliminary_evaluation", call,
+                                 lambda out: [] if out and out.get("evaluation_id") else ["no evaluation"],
+                                 retries=0)
+        return state
+
     # ------------------------------------------------------------ side by side
 
     def build_side_by_side(self, state: ProjectState) -> ProjectState:
@@ -749,6 +943,7 @@ class Orchestrator:
         other, so they run at the same time. Each works on its own session and saves its
         section as soon as it is ready; the run's progress shows every one of them live."""
         state = self.finish_early_design(state)  # sections already built during research
+        state = self.join_branch(state, "knowledge_insights")
         branches = ["business", "product_design", "technical_architect", "documentation"]
         self.db.commit()  # everything so far must be visible to the other sessions
         live = {"steps": dict(state.get("steps", {})), "low_confidence": list(state.get("low_confidence", [])),

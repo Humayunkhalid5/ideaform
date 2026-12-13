@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 4096
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    # the enrichment step reranks ~30 candidates once per run, so it can afford a larger model;
+    # falls back to RERANKER_MODEL when this one cannot be loaded
+    enrichment_reranker_model: str = "BAAI/bge-reranker-base"
 
     # live discovery: IdeaForm's own scraper over official, keyless APIs (research.sources)
     search_sources: str = "wikipedia,hackernews,github"  # comma-separated; "arxiv" can be added
@@ -55,6 +58,13 @@ class Settings(BaseSettings):
     research_min_queries: int = 4
     research_max_queries: int = 8
     research_max_seconds: int = 600
+    # live analysis: a first, small research pass runs while the idea is being understood, and
+    # a quick preliminary evaluation runs while the full research works, so every tab fills in
+    # during the run instead of waiting for the step before it (orchestrator.graph)
+    analysis_live_preview: bool = True
+    research_quick_queries: int = 3
+    research_quick_pages: int = 10
+    research_quick_seconds: int = 75
     max_upload_bytes: int = 10_000_000
     sec_contact_email: str | None = None  # SEC EDGAR requires a real contact in the User-Agent
 

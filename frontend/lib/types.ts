@@ -358,6 +358,8 @@ export interface Evaluation {
   run_id: string | null;
   model_name: string | null;
   prompt_version: string | null;
+  /** quick scores a running analysis shows before its research is in; the full evaluation replaces them */
+  preliminary?: boolean;
 }
 
 export interface DimensionDiff {
@@ -425,6 +427,8 @@ export interface Artifact {
   run_id: string | null;
   created_at: string;
   stale_inputs: ArtifactType[];
+  /** a running analysis shows this earlier version's section until the new version has its own */
+  from_version_no?: number | null;
 }
 
 export interface Blueprint {
@@ -439,7 +443,10 @@ export interface Blueprint {
 
 export type StepName =
   | "understanding"
+  | "first_sources"
   | "research"
+  | "knowledge_insights"
+  | "preliminary_evaluation"
   | "evaluation"
   | "evidence_validation"
   | "improvement"
@@ -612,4 +619,52 @@ export interface AdviceApplyResult {
   new_version_no: number | null;
   skipped: string[];
   advice: Advice;
+}
+
+// ---------------------------------------------------------------- source insights (NLP enrichment)
+
+export interface EnrichmentReference {
+  ref_id: string;
+  chunk_id: string;
+  kb: string;
+  title: string | null;
+  url: string | null;
+  section: string | null;
+  publisher: string | null;
+  published_at: string | null;
+  chunk_index: number;
+  quote: string;
+  note: string;
+}
+
+export interface EnrichmentInsight {
+  insight: string;
+  ref_ids: string[];
+  citations: string[];
+  requirement: string;
+  cross_domain: boolean;
+}
+
+export interface EnrichmentImprovement {
+  title: string;
+  change: string;
+  ref_ids: string[];
+  citations: string[];
+  dimension: string;
+  requirements: string[];
+}
+
+export interface Enrichment {
+  prompt: string;
+  core_intent: string;
+  sub_queries: string[];
+  hyde_passage: string;
+  verified_references: EnrichmentReference[];
+  extracted_insights: EnrichmentInsight[];
+  project_improvements: EnrichmentImprovement[];
+  missing_data: string[];
+  dropped: string[];
+  retrieval: { candidates?: number; reranked?: number; queries?: number };
+  timings_ms: Record<string, number>;
+  model: string | null;
 }

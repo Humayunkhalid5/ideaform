@@ -40,3 +40,6 @@ walkthrough/
 # Yelp Open Dataset (4.3 GB tar, terms forbid redistribution)
 Yelp-JSON/
 __MACOSX/
+
+# local probe account for scripts/probe_live_run.py
+scripts/.probe_account.json

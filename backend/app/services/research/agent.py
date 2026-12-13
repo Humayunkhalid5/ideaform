@@ -67,10 +67,20 @@ def run_research(
     extra_urls: list[str] | None = None,
     crawler_factory=None,
     provider=None,
+    quick: bool = False,
 ) -> dict:
+    """Research the project's current version and store what it finds as KB-C.
+
+    ``quick``: the first-sources pass of a live analysis. It runs while the idea is still being
+    understood, from the founder's own words: a few planned queries, a short time limit and a
+    small page budget, no evidence summary and no requirement findings. Its pages land on the
+    Research tab within a minute; the full research that follows skips what it already stored.
+    """
     settings = get_settings()
     project, version = _load(db, project_id)
     status_on_failure = project.status if project.status in ("ready", "draft") else "ready"
+    if quick:  # runs inside an analysis: never change the project's status
+        status_on_failure = project.status
     run = _start_run(db, run_id)
     started = time.monotonic()
     marks: dict[str, int] = {}  # per-phase milliseconds, for the run summary and /runs/{id}
@@ -92,6 +102,8 @@ def run_research(
             if q.strip():
                 queries.insert(0, ResearchQuery(query=q.strip()[:300], intent="competitors"))
         queries = queries[: settings.research_max_queries + len(extra_queries or [])]
+        if quick:
+            queries = queries[: settings.research_quick_queries]
         mark("plan")
 
         provider = provider or get_search_provider()
@@ -116,14 +128,16 @@ def run_research(
         # with a location, pages about that place come first within each query's results
         city, country = place_words(project.location)
         if country:
-            marks = [w.lower() for w in (city, country) if w]
+            # (not ``marks``: that name holds the phase timings, and rebinding it made every
+            # research run with a location fail at the next timing mark)
+            place_marks = [w.lower() for w in (city, country) if w]
 
             def local_first(hit: SearchHit) -> int:
                 text = f"{hit.title} {hit.snippet} {hit.url}".lower()
-                return 0 if any(m in text for m in marks) else 1
+                return 0 if any(m in text for m in place_marks) else 1
 
             per_query = [sorted(h, key=local_first) for h in per_query]
-        hits = _interleave(per_query, settings.search_results_per_run)
+        hits = _interleave(per_query, settings.research_quick_pages if quick else settings.search_results_per_run)
         targets = [CrawlTarget(url=u.strip(), discovery_source="user") for u in (extra_urls or []) if u.strip()]
         targets += [
             CrawlTarget(url=h.url, discovery_source=h.origin, title_hint=h.title) for h in hits
@@ -154,7 +168,7 @@ def run_research(
             category=project.category,
             # pages must be about the idea AND its needs, not just share the topic word
             topic_terms=list(dict.fromkeys(keyword_terms(topic, limit=15) + profile.query_terms(10))),
-            deadline=started + settings.research_max_seconds,
+            deadline=started + (settings.research_quick_seconds if quick else settings.research_max_seconds),
         )
         stats = crawler.crawl(targets)
         job.status = "succeeded"
@@ -165,7 +179,7 @@ def run_research(
         scope = Scope(user_id=project.user_id, project_id=project.id)
         evidence = []
         unanswered = []
-        for q in queries:
+        for q in ([] if quick else queries):
             passages = [p for p in search(db, q.query, scope=scope, k=8) if is_relevant(p.content, profile)][:5]
             evidence.append(
                 {
@@ -183,7 +197,7 @@ def run_research(
         mark("evidence")
 
         suggested, findings_result, findings_used = [], None, 0
-        if version.structured_idea is not None:
+        if version.structured_idea is not None and not quick:
             suggested, findings_result, findings_used = suggest_requirements(db, project, version)
             db.commit()
         mark("findings")
@@ -205,8 +219,10 @@ def run_research(
             "evidence": evidence,
             "timings_ms": marks,
             "seconds": round(time.monotonic() - started, 1),
+            "quick": quick,
         }
-        project.status = "ready"
+        if not quick:
+            project.status = "ready"
         if run is not None:
             run.status = "succeeded"
             run.finished_at = _utcnow()

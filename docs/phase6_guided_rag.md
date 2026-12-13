@@ -269,6 +269,18 @@ polls every 5 s and `useWhenAnalysisFinishes` reloads an open page whenever `pro
 moves (at most every 15 s), so the schema, architecture and other sections show up side by
 side with the work. Requirement edits are applied after 8 s without further edits.
 
+**Live analysis** (`ANALYSIS_LIVE_PREVIEW`, on by default; `services/orchestrator/graph.py`).
+Three extra steps run on their own threads and database sessions next to the main graph:
+`first_sources` (a quick research pass, `RESEARCH_QUICK_*` settings, started with
+understanding), `preliminary_evaluation` (fast-tier scores from the knowledge bases and first
+sources, `prompt_version` ending `+preliminary`, never used as a baseline or for "evaluated")
+and `knowledge_insights` (the enrichment pipeline over the full research: query expansion with
+HyDE, top 5 per query, `BAAI/bge-reranker-base` rerank, grounded extraction with exact-quote
+references; served by `GET /projects/{id}/enrichment` and shown as "Source insights" on the
+Research tab). The main steps join their branch before they start, so the full evaluation is
+always the newest. The evaluator scores its two dimension batches, competitors and business
+model at the same time; the critique follows the scores.
+
 **Request safety** (`services/scrapers/netguard.py`). The crawler, robots.txt requests and
 every redirect hop only reach public http(s) addresses on standard ports: no credentials in
 URLs, no host that is or resolves to a loopback, private, link-local or reserved address

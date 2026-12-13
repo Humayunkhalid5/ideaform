@@ -3,13 +3,20 @@
 One evaluation is four structured calls (each JSON-validated with one repair):
 
 1. dimensions, in two batches of three (strong tier) so each request stays inside
-   the free tier's per-request token budget (one after the other: a batch is retried
-   with the dimensions the model skipped);
+   the free tier's per-request token budget (a batch is retried with the dimensions the
+   model skipped);
 2. critique: risks, Devil's Advocate, improvements, alternatives (strong tier);
 3. competitors from the competition evidence (fast tier, like the Research Agent);
 4. business model (strong tier).
 
-Calls 2 to 4 need only the scores, so they run at the same time.
+Only the critique reads the scores. The two score batches, the competitors and the business
+model read the idea and the evidence alone, so those four start together and the critique
+starts as soon as both batches are back. Every call keeps its own prompt and evidence, so the
+answers are the same as a serial run; only the waiting overlaps.
+
+``draft=True`` is the quick preliminary evaluation a live analysis shows while research is
+still running: the scores and the competitors on the fast tier, no critique and no business
+model. The full evaluation replaces it as soon as the research is in.
 """
 
 from __future__ import annotations
@@ -19,6 +26,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+from app.config import get_settings
 from app.models.evaluation import DIMENSIONS
 from app.schemas.evaluation import (
     DIMENSION_LABELS,
@@ -58,7 +66,10 @@ class Usage:
             self.tokens_in += result.tokens_in
             self.tokens_out += result.tokens_out
             self.calls += 1
-            self.model = self.model or result.model
+            # calls finish in any order: name the model that did the scoring (the strong one
+            # when it was used), not whichever helper call happened to answer first
+            if self.model is None or result.model == get_settings().llm_model_strong:
+                self.model = result.model
 
 
 @dataclass
@@ -130,41 +141,70 @@ def _call(provider, system: str, user: str, schema, usage: Usage, *, tier, tempe
     return parsed
 
 
+def score_batch(
+    provider: LLMProvider,
+    idea: str,
+    evidence: EvidenceSet,
+    usage: Usage,
+    batch: tuple[str, ...],
+    baseline: Baseline | None = None,
+    tier: LLMTier = LLMTier.STRONG,
+) -> tuple[list[str], dict[str, DimensionResult]]:
+    """Score one batch of dimensions (one follow-up call if the model skipped one)."""
+    results: dict[str, DimensionResult] = {}
+    summaries: list[str] = []
+    wanted = list(batch)
+    for _ in range(2):
+        block = format_block(evidence.subset(wanted))
+        parsed: DimensionBatch = _call(
+            provider,
+            prompts.dimensions_task(wanted, baseline is not None),
+            f"{idea}\n\nEVIDENCE:\n{block}{_baseline_block(baseline, tuple(wanted))}",
+            DimensionBatch,
+            usage,
+            tier=tier,
+            temperature=EVAL_TEMPERATURE,
+            max_tokens=3200,
+        )
+        if parsed.summary:
+            summaries.append(parsed.summary.strip())
+        for dim in parsed.dimensions:
+            if dim.dimension in wanted and dim.dimension not in results:
+                results[dim.dimension] = dim
+        wanted = [d for d in wanted if d not in results]
+        if not wanted:
+            break
+    if wanted:
+        raise LLMError(f"Evaluation incomplete: no result for {', '.join(wanted)}")
+    return summaries, results
+
+
+def _join_batches(parts: list[tuple[list[str], dict[str, DimensionResult]]]) -> tuple[str, list[DimensionResult]]:
+    """Batches in their fixed order: the summary is the last batch's, as in a serial run."""
+    results: dict[str, DimensionResult] = {}
+    summaries: list[str] = []
+    for batch_summaries, batch_results in parts:
+        summaries += batch_summaries
+        for name, dim in batch_results.items():
+            results.setdefault(name, dim)
+    summary = summaries[-1] if summaries else ""
+    return summary, [results[d] for d in DIMENSIONS]
+
+
 def score_dimensions(
     provider: LLMProvider,
     idea: str,
     evidence: EvidenceSet,
     usage: Usage,
     baseline: Baseline | None = None,
+    tier: LLMTier = LLMTier.STRONG,
 ) -> tuple[str, list[DimensionResult]]:
-    results: dict[str, DimensionResult] = {}
-    summaries: list[str] = []
-    for batch in BATCHES:
-        wanted = list(batch)
-        for _ in range(2):  # one follow-up if the model skipped a dimension
-            block = format_block(evidence.subset(wanted))
-            parsed: DimensionBatch = _call(
-                provider,
-                prompts.dimensions_task(wanted, baseline is not None),
-                f"{idea}\n\nEVIDENCE:\n{block}{_baseline_block(baseline, tuple(wanted))}",
-                DimensionBatch,
-                usage,
-                tier=LLMTier.STRONG,
-                temperature=EVAL_TEMPERATURE,
-                max_tokens=3200,
-            )
-            if parsed.summary:
-                summaries.append(parsed.summary.strip())
-            for dim in parsed.dimensions:
-                if dim.dimension in wanted and dim.dimension not in results:
-                    results[dim.dimension] = dim
-            wanted = [d for d in wanted if d not in results]
-            if not wanted:
-                break
-        if wanted:
-            raise LLMError(f"Evaluation incomplete: no result for {', '.join(wanted)}")
-    summary = summaries[-1] if summaries else ""
-    return summary, [results[d] for d in DIMENSIONS]
+    """Both batches at the same time (they share nothing), joined in their fixed order."""
+    with ThreadPoolExecutor(max_workers=len(BATCHES), thread_name_prefix="score") as pool:
+        futures = [pool.submit(score_batch, provider, idea, evidence, usage, batch, baseline, tier)
+                   for batch in BATCHES]
+        parts = [f.result() for f in futures]
+    return _join_batches(parts)
 
 
 def critique(
@@ -238,31 +278,43 @@ def evaluate(
     evidence: EvidenceSet,
     baseline: Baseline | None = None,
     requirements: list[str] | None = None,
+    draft: bool = False,
 ) -> EvaluationDraft:
     """Run every call and return the raw draft; validation and storage happen later."""
     usage = Usage()
     idea = idea_block(title, structured, idea_text, requirements)
-    summary, dimensions = score_dimensions(provider, idea, evidence, usage, baseline)
     notices: list[str] = []
-    # The critique, the competitors and the business model all read the finished scores and
-    # nothing from each other, so the three calls run at the same time. Each gets exactly the
-    # prompt and the evidence it got before, so the answers are the same; only the waiting
-    # changes from three calls to one.
-    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="evaluate") as pool:
-        critique_future = pool.submit(critique, provider, idea, dimensions, evidence, usage)
+    tier = LLMTier.FAST if draft else LLMTier.STRONG
+    # The two score batches, the competitors and the business model need nothing from each
+    # other, so they start together; the critique reads the scores, so it starts when both
+    # batches are back. Each call keeps exactly its prompt and evidence.
+    with ThreadPoolExecutor(max_workers=5, thread_name_prefix="evaluate") as pool:
+        batch_futures = [pool.submit(score_batch, provider, idea, evidence, usage, batch, baseline, tier)
+                         for batch in BATCHES]
         competitors_future = pool.submit(extract_competitors, provider, idea, evidence, usage)
-        business_future = pool.submit(analyse_business, provider, idea, evidence, usage)
-        crit = critique_future.result()  # a failed critique still fails the evaluation
+        business_future = None if draft else pool.submit(analyse_business, provider, idea, evidence, usage)
+        try:
+            summary, dimensions = _join_batches([f.result() for f in batch_futures])
+        except Exception:
+            for future in (competitors_future, business_future):
+                if future is not None:
+                    future.cancel()
+            raise
+        if draft:
+            crit = CritiqueResult()
+        else:
+            crit = critique(provider, idea, dimensions, evidence, usage)  # a failed critique fails it
         try:
             competitors = competitors_future.result()
         except LLMError as exc:
             competitors = []
             notices.append(f"Competitor extraction failed and was skipped ({str(exc)[:120]}).")
-        try:
-            business = business_future.result()
-        except LLMError as exc:
-            business = None
-            notices.append(f"Business model analysis failed and was skipped ({str(exc)[:120]}).")
+        business = None
+        if business_future is not None:
+            try:
+                business = business_future.result()
+            except LLMError as exc:
+                notices.append(f"Business model analysis failed and was skipped ({str(exc)[:120]}).")
 
     weakest = min(dimensions, key=lambda d: d.score).dimension
     for item in crit.improvements:

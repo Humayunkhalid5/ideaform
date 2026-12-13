@@ -30,6 +30,7 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models.project import Project, ProjectVersion
 from app.schemas.nlp import (
     EnrichmentResult,
@@ -227,7 +228,7 @@ def rerank_candidates(prompt: str, candidates: list[Passage], keep: int = KEEP) 
     """Score every candidate against the original prompt with the local cross-encoder."""
     if not candidates:
         return []
-    reranker = get_reranker()
+    reranker = get_reranker(get_settings().enrichment_reranker_model)
     if reranker is None:  # disabled or unavailable: keep the fused order
         return candidates[:keep]
     try:
@@ -406,6 +407,7 @@ def enrich(
 
     result = EnrichmentResult()
     model: str | None = expansion_result.model if expansion_result else None
+    tokens = [expansion_result.tokens_in, expansion_result.tokens_out] if expansion_result else [0, 0]
     if ranked:
         try:
             result, synthesis_result = generate_json(
@@ -424,6 +426,7 @@ def enrich(
                 reasoning_effort="low",
             )
             model = synthesis_result.model or model
+            tokens = [tokens[0] + synthesis_result.tokens_in, tokens[1] + synthesis_result.tokens_out]
         except LLMError as exc:
             logger.warning("enrichment synthesis failed (%s)", exc)
     mark("synthesis")
@@ -455,4 +458,5 @@ def enrich(
         },
         "timings_ms": timings,
         "model": model,
+        "usage": {"tokens_in": tokens[0], "tokens_out": tokens[1]},
     }

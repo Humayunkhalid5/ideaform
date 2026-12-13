@@ -4,6 +4,7 @@ tracking, reports, version history, export and the content-hash cache (DB tests)
 from __future__ import annotations
 
 import io
+import uuid
 import zipfile
 
 import pytest
@@ -18,6 +19,11 @@ STEPS = ["understanding", "research", "evaluation", "evidence_validation", "impr
          "business", "product_design", "technical_architect", "documentation"]
 # the steps that run for a technical project (it chooses its own improvements)
 TECH_RUN = [s for s in STEPS if s != "improvement"]
+# live branches: first sources while understanding, quick scores and source insights next to research
+LIVE = ["first_sources", "knowledge_insights", "preliminary_evaluation"]
+ALL_STEPS = ["understanding", "first_sources", "research", "knowledge_insights", "preliminary_evaluation",
+             "evaluation", "evidence_validation", "improvement", "business", "product_design",
+             "technical_architect", "documentation"]
 URLS = ["https://tutors.test/market", "https://reviews.test/tutors"]
 
 
@@ -71,17 +77,20 @@ def test_one_submission_runs_every_agent_and_exports(client, auth, project, fake
     assert run["status"] == "succeeded" and run["agent_name"] == "analysis"
     assert run["prompt_version"] == "orchestrator/v1" and run["duration_seconds"] is not None
     steps = _steps(run)
-    assert list(steps) == STEPS
-    assert all(steps[s]["status"] == "succeeded" for s in TECH_RUN), steps
+    assert list(steps) == ALL_STEPS  # in pipeline order
+    assert all(steps[s]["status"] == "succeeded" for s in TECH_RUN + LIVE), steps
     assert steps["improvement"]["status"] == "skipped" and "technical" in steps["improvement"]["reason"]
     # every step is its own tracked run under the analysis run
     children = run["steps"]
     names = [c["agent_name"] for c in children]
     # understanding first; research and the UI/UX section start together, so their order varies.
     # The evaluation waits for the research; business and the documents follow the evaluation.
-    assert names[0] == "understanding"
-    assert set(names) == set(TECH_RUN) and len(names) == len(TECH_RUN)
+    assert names[0] in ("understanding", "first_sources")  # both start at once
+    assert set(names) == set(TECH_RUN + LIVE) and len(names) == len(TECH_RUN + LIVE)
     assert names.index("research") < names.index("evaluation") < names.index("evidence_validation")
+    # research waits for the first sources; the full evaluation is stored after the quick one
+    assert names.index("first_sources") < names.index("research") < names.index("knowledge_insights")
+    assert names.index("understanding") < names.index("preliminary_evaluation") < names.index("evaluation")
     assert names.index("product_design") < names.index("technical_architect")
     assert names.index("evaluation") < names.index("documentation")
     assert all(c["parent_run_id"] == run["id"] and c["status"] == "succeeded" for c in children)
@@ -228,11 +237,12 @@ def test_history_reports_and_ownership(client, auth, project, fakes, db_session)
     assert "analysis" in agents and "export" in agents
     assert "technical_architect" not in agents  # child steps are listed under their analysis run
 
-    # rebuilding unchanged reports does not add versions
+    # rebuilding unchanged reports does not add versions (v1 came from the preliminary scores,
+    # v2 from the full evaluation)
     before = db_session.query(ProjectArtifact).filter(ProjectArtifact.artifact_type == "feasibility_report").count()
     assert client.post(f"/projects/{pid}/reports", headers=auth).status_code == 201
     after = db_session.query(ProjectArtifact).filter(ProjectArtifact.artifact_type == "feasibility_report").count()
-    assert before == after == 1
+    assert before == after == 2
 
     other = register_and_login(client, "mallory@example.com")
     for method, path in (("post", f"/projects/{pid}/analyse"), ("get", f"/projects/{pid}/history"),
@@ -451,3 +461,24 @@ def test_non_technical_update_rebuilds_the_spec_and_skips_self_improvement(clien
     assert len(fake_llm.autocomplete_inputs) == calls + 1
     assert steps["improvement"]["status"] == "skipped" and "update" in steps["improvement"]["reason"]
     assert steps["research"]["status"] == "skipped"
+
+
+def test_live_run_shows_preliminary_scores_then_the_full_evaluation(client, auth, project, fakes, db_session):
+    """The quick scores land while research runs; the full evaluation is stored after them,
+    so it is the one every page shows, and only it counts as 'evaluated'."""
+    from app.services.evaluation.agent import is_preliminary, latest_evaluation
+
+    run = _analyse(client, auth, project)
+    pid = project["id"]
+    evals = client.get(f"/projects/{pid}/evaluations", headers=auth).json()
+    assert len(evals) == 2
+    assert evals[0]["preliminary"] is False and evals[1]["preliminary"] is True
+    assert evals[1]["prompt_version"].endswith("+preliminary")
+    # the preliminary one has scores but no critique, so nothing acts on it
+    assert len(evals[1]["dimensions"]) == 6 and evals[1]["improvements"] == []
+    assert client.get(f"/projects/{pid}", headers=auth).json()["analysis"]["evaluated"] is True
+    version_id = uuid.UUID(run["version_id"])
+    final = latest_evaluation(db_session, version_id, final_only=True)
+    assert final is not None and not is_preliminary(final) and str(final.id) == evals[0]["id"]
+    insights = client.get(f"/projects/{pid}/enrichment", headers=auth)
+    assert insights.status_code == 200

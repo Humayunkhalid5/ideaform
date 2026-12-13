@@ -41,6 +41,30 @@ def _version_by_no(db: Session, project: Project, version_no: int) -> ProjectVer
     return version
 
 
+def earlier_versions_while_running(db: Session, project: Project, version: ProjectVersion,
+                                   limit: int = 10) -> list[ProjectVersion]:
+    """The versions this one was made from, newest first, but only while an analysis runs.
+
+    The improvement loop of a running analysis makes a new version and makes it current
+    before that version has scores, sections or reports of its own. Until they land, the
+    tabs show the previous version's (labelled with its number) instead of going blank.
+    """
+    from app.models.agent import AgentRun
+
+    running = db.scalar(
+        select(AgentRun.id).where(AgentRun.project_id == project.id, AgentRun.agent_name == "analysis",
+                                  AgentRun.status.in_(("queued", "running"))).limit(1)
+    )
+    out: list[ProjectVersion] = []
+    current = version
+    while running is not None and current.parent_version_id and len(out) < limit:
+        current = db.get(ProjectVersion, current.parent_version_id)
+        if current is None or current.project_id != project.id:
+            break
+        out.append(current)
+    return out
+
+
 @router.post("/evaluate", status_code=status.HTTP_202_ACCEPTED)
 def evaluate_project(
     project: Project = Depends(get_owned_project),
@@ -62,13 +86,17 @@ def list_evaluations(
 ) -> list[EvaluationOut]:
     """Evaluations of one version, newest first (the first one is what the UI shows)."""
     target = _version_by_no(db, project, version) if version else _version_or_409(db, project)
-    rows = db.scalars(
-        select(Evaluation)
-        .where(Evaluation.version_id == target.id)
-        .order_by(Evaluation.created_at.desc(), Evaluation.id)
-        .limit(limit)
-    ).all()
-    return [evaluation_out(db, e) for e in rows]
+    candidates = [target] + ([] if version else earlier_versions_while_running(db, project, target))
+    for item in candidates:  # a running analysis' new version shows the last scores until its own land
+        rows = db.scalars(
+            select(Evaluation)
+            .where(Evaluation.version_id == item.id)
+            .order_by(Evaluation.created_at.desc(), Evaluation.id)
+            .limit(limit)
+        ).all()
+        if rows:
+            return [evaluation_out(db, e) for e in rows]
+    return []
 
 
 @router.post("/improve", status_code=status.HTTP_202_ACCEPTED)
@@ -86,7 +114,7 @@ def improve_project(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Evaluation not found.")
     else:
         version = _version_or_409(db, project)
-        evaluation = latest_evaluation(db, version.id)
+        evaluation = latest_evaluation(db, version.id, final_only=True)
         if evaluation is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "Evaluate this version first.")
 

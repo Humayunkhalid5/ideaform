@@ -87,6 +87,10 @@ def _progress_at(db: Session, project: Project, version: ProjectVersion, evaluat
         evaluation.created_at if evaluation is not None else None,
         db.scalar(select(func.max(ProjectArtifact.created_at)).where(ProjectArtifact.version_id == version.id)),
         db.scalar(select(func.max(ResearchSource.created_at)).where(ResearchSource.project_id == project.id)),
+        # any finished step (preliminary scores, source insights) also refreshes the open page
+        db.scalar(select(func.max(AgentRun.finished_at)).where(
+            AgentRun.project_id == project.id, AgentRun.status == "succeeded",
+            AgentRun.agent_name != "analysis")),
     ]
     known = [t for t in times if t is not None]
     return max(known) if known else None
@@ -101,7 +105,7 @@ def analysis_state(db: Session, project: Project, version: ProjectVersion | None
     state = AnalysisState()
     if version is None:
         return state
-    evaluation = latest_evaluation(db, version.id)
+    evaluation = latest_evaluation(db, version.id, final_only=True)
     state.evaluated = evaluation is not None
     state.spec_changed_at = version.spec_changed_at
     # changed after the last evaluation: scores and blueprint no longer match the requirements

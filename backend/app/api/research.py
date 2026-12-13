@@ -292,6 +292,27 @@ def project_enrichment(
     return EnrichmentOut(**result)
 
 
+@router.get("/projects/{project_id}/enrichment", response_model=EnrichmentOut | None)
+def latest_enrichment(
+    project: Project = Depends(get_owned_project),
+    db: Session = Depends(get_db),
+) -> EnrichmentOut | None:
+    """The source insights the last analysis worked out (``null`` before the first one)."""
+    from app.models.agent import AgentRun
+
+    row = db.scalar(
+        select(AgentRun).where(AgentRun.project_id == project.id, AgentRun.agent_name == "knowledge_insights",
+                               AgentRun.status == "succeeded")
+        .order_by(AgentRun.finished_at.desc().nulls_last()).limit(1)
+    )
+    if row is None or not isinstance(row.output_ref, dict):
+        return None
+    try:
+        return EnrichmentOut(**row.output_ref)
+    except ValueError:  # an older shape: nothing to show rather than an error
+        return None
+
+
 @router.get("/projects/{project_id}/crawl", response_model=list[ScrapeJobOut])
 def list_crawl_jobs(
     project: Project = Depends(get_owned_project),

@@ -386,6 +386,8 @@ class ArtifactOut(BaseModel):
     created_at: datetime
     # sections this one was built from that have changed since (type -> newer version)
     stale_inputs: list[str] = Field(default_factory=list)
+    # set while a running analysis shows an earlier version's section (its new one is on the way)
+    from_version_no: int | None = None
 
 
 class BlueprintOut(BaseModel):

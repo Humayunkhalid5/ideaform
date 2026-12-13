@@ -153,7 +153,8 @@ function DocumentsView() {
                 <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-4">
                   <h3 className="t-sub mr-auto text-ink">{REPORTS.find((r) => r.type === selected)?.label}</h3>
                   <span className="font-mono text-[11px] text-muted">
-                    v{report.artifact_version} · {new Date(report.created_at).toLocaleString()}
+                    {report.from_version_no ? `from idea v${report.from_version_no} · updating` : `v${report.artifact_version}`} ·{" "}
+                    {new Date(report.created_at).toLocaleString()}
                   </span>
                   <Button size="sm" variant="ghost" onClick={copy}>
                     {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
