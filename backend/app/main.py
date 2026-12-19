@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api import advisor, auth, blueprint, evaluation, health, orchestration, projects, research, runs, versions
+from app.api import account, platform, support
 from app.config import check_jwt_secret, get_settings
 
 settings = get_settings()
@@ -74,7 +75,7 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault(name, value)
     if not request.url.path.startswith(DOCS_PATHS):
         response.headers.setdefault("Content-Security-Policy", API_CSP)
-    if request.url.path.startswith(("/auth", "/projects", "/runs")):
+    if request.url.path.startswith(("/auth", "/projects", "/runs", "/support", "/account")):
         response.headers.setdefault("Cache-Control", "no-store")  # private data: never cached
     return response
 
@@ -84,10 +85,10 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.add_middleware(
     CORSMiddleware,
-    # Local development is served from either localhost or 127.0.0.1, and on any
-    # port a developer happens to free up. Only loopback origins are allowed.
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-    allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
+    # CORS_ORIGINS lists the web app's origins (e.g. https://app.ideaform.app). In development
+    # loopback origins on any port are allowed too; production allows only the list.
+    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+    allow_origin_regex=None if settings.environment == "production" else r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -104,6 +105,9 @@ app.include_router(blueprint.router)
 app.include_router(blueprint.artifacts_router)
 app.include_router(orchestration.router)
 app.include_router(runs.router)
+app.include_router(support.router)
+app.include_router(platform.router)
+app.include_router(account.router)
 
 
 @app.get("/")

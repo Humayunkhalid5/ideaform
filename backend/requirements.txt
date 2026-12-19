@@ -28,3 +28,8 @@ langgraph>=0.2,<2
 reportlab>=4,<5
 markdown-it-py>=3,<5
 rl_renderPM>=4  # PNG diagrams in the Word export
+
+# Admin portal: TOTP second factor and QR codes for enrolment
+pyotp>=2.9,<3
+qrcode>=7.4,<9
+cryptography>=42

@@ -33,3 +33,21 @@ class UserOut(BaseModel):
     full_name: str | None = None
     daily_token_limit: int | None = None
     created_at: datetime
+
+
+class MeOut(UserOut):
+    status: str = "active"
+    email_verified: bool = False
+    # plan, daily token limit and use today, runs this month, projects
+    limits: dict | None = None
+    # true in a read-only support view opened by an admin
+    impersonated: bool = False
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(max_length=2000)
+    password: str = Field(min_length=8, max_length=128)

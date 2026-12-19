@@ -43,3 +43,7 @@ __MACOSX/
 
 # local probe account for scripts/probe_live_run.py
 scripts/.probe_account.json
+
+# account data exports (ZIPs kept 7 days)
+backend/data/exports/
+data/exports/

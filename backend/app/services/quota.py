@@ -37,11 +37,16 @@ def tokens_used_today(db: Session, user_id) -> int:
     return int(total or 0)
 
 
-def daily_limit(user: User) -> int:
-    """The user's own limit, or the default scaled by the number of Groq keys: each extra key
-    brings its own daily budget, so the app's budget grows with it."""
+def daily_limit(user: User, plan=None) -> int:
+    """The user's own limit (set at sign-up or by an admin), else the plan's limit, else the
+    default scaled by the number of Groq keys: each extra key brings its own daily budget, so
+    the app's budget grows with it."""
     if user.daily_token_limit:
         return user.daily_token_limit
+    if plan is None and getattr(user, "plan_id", None) is not None:
+        plan = user.plan
+    if plan is not None and plan.daily_token_limit:
+        return plan.daily_token_limit
     from app.services.llm.groq import _all_keys
 
     settings = get_settings()
@@ -49,7 +54,10 @@ def daily_limit(user: User) -> int:
 
 
 def ensure_within_quota(db: Session, user: User) -> None:
-    """Raise 429 when the user has used up today's token budget."""
+    """Raise 429 when the user has used up today's token budget or the plan's monthly runs."""
+    from app.services.usage import ensure_plan_run_limit
+
+    ensure_plan_run_limit(db, user)
     limit = daily_limit(user)
     if limit <= 0:
         return

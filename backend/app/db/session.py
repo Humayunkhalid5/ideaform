@@ -24,3 +24,7 @@ def get_db() -> Iterator[Session]:
         yield db
     finally:
         db.close()
+
+
+# usage accounting hooks (agent runs and scrape jobs -> usage_daily) for every session
+import app.services.usage  # noqa: E402,F401

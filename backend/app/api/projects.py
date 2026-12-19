@@ -161,6 +161,9 @@ def create_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ProjectDetail:
+    from app.services.usage import ensure_plan_project_limit
+
+    ensure_plan_project_limit(db, current_user)
     title = (payload.title or "").strip()
     if len(title) < 3:
         if payload.expertise != "non_technical":

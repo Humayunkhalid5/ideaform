@@ -104,6 +104,45 @@ class Settings(BaseSettings):
     auth_rate_limit_attempts: int = 10  # per client IP per window, login and register
     auth_rate_limit_window_seconds: int = 60
 
+    # SaaS: web origins allowed to call the product API (comma separated). Loopback on any
+    # port is always allowed in development.
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    app_url: str = "http://localhost:3000"  # e.g. https://app.ideaform.app
+    data_export_dir: str = "data/exports"  # "Download my data" ZIPs, kept 7 days
+
+    # Admin portal (separate API on :8001, separate web app on :3001)
+    admin_jwt_secret: str = "change-me-admin-secret"
+    # Fernet key that encrypts admin TOTP secrets at rest
+    admin_totp_encryption_key: str | None = None
+    admin_cors_origins: str = "http://localhost:3001,http://127.0.0.1:3001"
+    admin_url: str = "http://localhost:3001"  # e.g. https://admin.ideaform.app
+    admin_api_url: str = "http://localhost:8001"  # e.g. https://admin-api.ideaform.app
+    # how the admin API reaches the product API for its health check (compose: http://api:8000)
+    main_api_internal_url: str = "http://localhost:8000"
+    # production: ".ideaform.app" so the admin web (admin.) can see the session marker cookie
+    # set by the admin API (admin-api.); leave empty on localhost
+    admin_cookie_domain: str | None = None
+    admin_access_token_minutes: int = 15
+    admin_refresh_token_hours: int = 12
+    admin_reauth_minutes: int = 10
+    admin_login_rate_limit: int = 10  # attempts per IP per minute
+    admin_lockout_attempts: int = 5
+    admin_lockout_minutes: int = 15
+    admin_invite_hours: int = 48
+    impersonation_minutes: int = 15
+
+    # outgoing email (generic SMTP). Without SMTP_HOST, emails are written to the log instead.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str = "IdeaForm <no-reply@ideaform.app>"
+    smtp_starttls: bool = True
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.environment == "production"
+
 
 INSECURE_JWT_SECRETS = {"", "change-me-in-production", "changeme", "secret"}
 MIN_JWT_SECRET_LENGTH = 32
@@ -123,6 +162,26 @@ def check_jwt_secret(settings: Settings) -> None:
             f"{MIN_JWT_SECRET_LENGTH} characters. Generate one with "
             '`python -c "import secrets; print(secrets.token_urlsafe(48))"` '
             "and put it in .env."
+        )
+
+
+def check_admin_secrets(settings: Settings) -> None:
+    """The admin API refuses to start without its own strong secrets."""
+    if settings.environment == "test":
+        return
+    secret = settings.admin_jwt_secret or ""
+    if secret in INSECURE_JWT_SECRETS or secret == "change-me-admin-secret" or len(secret) < MIN_JWT_SECRET_LENGTH:
+        raise RuntimeError(
+            "ADMIN_JWT_SECRET is missing, a placeholder, or shorter than "
+            f"{MIN_JWT_SECRET_LENGTH} characters. It must differ from JWT_SECRET. Generate one with "
+            '`python -c "import secrets; print(secrets.token_urlsafe(48))"` and put it in .env.'
+        )
+    if secret == settings.jwt_secret:
+        raise RuntimeError("ADMIN_JWT_SECRET must not be the same as JWT_SECRET.")
+    if not settings.admin_totp_encryption_key:
+        raise RuntimeError(
+            "ADMIN_TOTP_ENCRYPTION_KEY is missing. Generate one with "
+            '`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.'
         )
 
 
