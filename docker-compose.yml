@@ -68,6 +68,45 @@ services:
       redis:
         condition: service_healthy
 
+  # admin jobs (data exports, account purges, ticket auto-close) and their nightly schedule
+  admin-worker:
+    build:
+      context: ./backend
+      target: dev
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ideaform}:${POSTGRES_PASSWORD:-ideaform}@db:5432/${POSTGRES_DB:-ideaform}
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./backend:/app
+    command: celery -A app.worker.celery_app worker --beat --loglevel=info --concurrency=1 -Q admin
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # the admin portal's API: its own process, port and secrets (app.admin_main)
+  admin-api:
+    build:
+      context: ./backend
+      target: dev
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ideaform}:${POSTGRES_PASSWORD:-ideaform}@db:5432/${POSTGRES_DB:-ideaform}
+      REDIS_URL: redis://redis:6379/0
+      MAIN_API_INTERNAL_URL: http://api:8000
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./backend:/app
+    command: uvicorn app.admin_main:app --host 0.0.0.0 --port 8001 --reload
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   web:
     build:
       context: ./frontend
@@ -83,6 +122,22 @@ services:
     command: npm run dev
     depends_on:
       - api
+
+  admin-web:
+    build:
+      context: ./admin
+      target: dev
+    environment:
+      NEXT_PUBLIC_ADMIN_API_URL: http://localhost:8001
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./admin:/app
+      - /app/node_modules
+      - /app/.next
+    command: npm run dev
+    depends_on:
+      - admin-api
 
 volumes:
   pgdata:

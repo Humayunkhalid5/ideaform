@@ -184,7 +184,26 @@ Priority: **M** = Must (lab core), **S** = Should, **C** = Could (future).
 | FR-ORC-3 | The system shall record each agent run (inputs, outputs, status, duration, token usage). | S |
 | FR-ORC-4 | The system shall handle failures with retries and clear error messages. | M |
 
-### 3.10 Future features (not in first release)
+### 3.10 SaaS accounts and administration (FR-SAAS, FR-ADM)
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| FR-SAAS-1 | Every account shall have a plan whose limits (tokens a day, projects, analyses a month) are enforced, with a clear message when one is reached. | M |
+| FR-SAAS-2 | A user shall see their usage against their plan's limits. | S |
+| FR-SAAS-3 | A user shall be able to reset a forgotten password by email. | M |
+| FR-SAAS-4 | A user shall be able to open support requests, follow replies and rate the help received. | S |
+| FR-SAAS-5 | A user shall be able to download all their data and delete their account (removed for good after 30 days). | M |
+| FR-SAAS-6 | Active announcements shall be shown in the product; maintenance mode shall pause the workspace with a message. | S |
+| FR-ADM-1 | The team shall manage the product from a separate admin portal on its own address, API and secrets; customer tokens shall not work there. | M |
+| FR-ADM-2 | Admin sign-in shall require a password and an authenticator code; accounts lock after repeated failures and sensitive actions need a fresh code. | M |
+| FR-ADM-3 | Access shall follow roles made of permissions (Super Admin, Admin, Support Agent, Billing Manager, Content Curator, Analyst, and custom roles). | M |
+| FR-ADM-4 | Admins shall search users and suspend, reactivate, sign out, reset, export, delete, restore and change the plan of an account. | M |
+| FR-ADM-5 | Support agents shall answer tickets with replies, internal notes and canned replies, with response deadlines by priority. | M |
+| FR-ADM-6 | Admins shall see analysis runs and research jobs across users and retry or cancel them. | S |
+| FR-ADM-7 | Admins shall manage plans, announcements, platform settings and the knowledge base. | S |
+| FR-ADM-8 | Every admin change and sensitive user action shall be written to an append-only audit log, which can be filtered and exported. | M |
+| FR-ADM-9 | Reading an idea's content or viewing the product as a user shall require a recorded reason; the user view is read-only and lasts 15 minutes. | M |
+
+### 3.11 Future features (not in first release)
 Idea comparison, what-if simulator, MVP scope generator, project knowledge chat, architecture critic, customer validation planner, change impact analysis, progress tracker, code scaffolding, test generation, GitHub integration, security analysis (priority C).
 
 ---
@@ -275,3 +294,4 @@ The lab prototype is accepted when:
 | Blueprint generation | FR-GEN-1 to 7 |
 | Workspace and export | FR-EXP-1 to 4 |
 | Agent orchestration | FR-ORC-1 to 4 |
+| Run as a SaaS with an admin portal | FR-SAAS-1 to 6, FR-ADM-1 to 9 |

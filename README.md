@@ -15,6 +15,9 @@ Wikidata, OpenStreetMap) which pages to read, and its crawler fetches them under
 | `api` | 8000 | FastAPI app (`/docs`, `/health`, `/health/ready`, `/auth`, `/projects`, `/runs`) |
 | `worker` | — | Celery worker on Redis (extraction tasks) |
 | `web` | 3000 | Next.js app (`/login`, `/dashboard`, `/projects/new`) |
+| `admin-api` | 8001 | Admin API (`app.admin_main`, routes under `/admin/v1`), own secrets and cookies |
+| `admin-web` | 3001 | Admin portal (Next.js, `admin/`): users, tickets, runs, plans, settings, audit |
+| `admin-worker` | — | Celery `admin` queue and nightly schedule (exports, account purges) |
 | `db` | 5432 | PostgreSQL 16 + pgvector |
 | `redis` | 6379 | Broker and cache |
 
@@ -71,6 +74,21 @@ npm run dev
 `embeddings.embedding` as `REAL[]` and skips the HNSW index; nothing in Phase 1 reads it.
 Before Phase 2 retrieval, build it with `scripts/install_pgvector_windows.ps1` (admin
 "x64 Native Tools" prompt) and run `scripts/enable_pgvector.py` to convert the column.
+
+## Admin portal
+
+A separate app for the IdeaForm team on http://localhost:3001 (API http://localhost:8001).
+`scripts\run_local.ps1` opens it next to the product. Before the first start, add
+`ADMIN_JWT_SECRET` and `ADMIN_TOTP_ENCRYPTION_KEY` to `.env` (`.env.example` shows how to
+generate them), then create the first Super Admin; the command prints a one-time setup link
+(open it, choose a password, scan the QR code with an authenticator app):
+
+```powershell
+cd backend
+..\.venv\Scripts\python -m app.admin.cli create-superadmin --email you@example.com
+```
+
+Invite everyone else from the Admins page. Roles, data, API and jobs: `docs/admin_portal.md`.
 
 ## API (Phase 1)
 
@@ -194,6 +212,7 @@ backend/migrations  Alembic; 0001 creates all 16 tables
 backend/tests/      pytest suite (auth, ownership, projects, versions, quota, pipeline,
                     ingestion, retrieval, isolation, scraper compliance, discovery, secrets)
 frontend/app/       Next.js app router (login, dashboard, project flow)
+admin/              admin portal (Next.js, port 3001); its API is backend/app/admin/
 data/               sample ideas, dataset catalogue, eval labels, scraped corpus (ignored)
 docs/               the five blueprint documents
 scripts/            dataset, eval, seed, backup and pgvector scripts

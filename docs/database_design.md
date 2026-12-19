@@ -430,3 +430,18 @@ For the lab scale (thousands of chunks), these are more than sufficient.
   "recommendations": ["Focus on a specific customer segment", "Identify a clear differentiator"]
 }
 ```
+
+## 11. SaaS and admin tables (migrations 0011–0015)
+
+| Area | Tables | Notes |
+| --- | --- | --- |
+| Admin access | `admin_users`, `admin_sessions`, `admin_recovery_codes`, `admin_invites` | TOTP secret encrypted (Fernet); session, invite and recovery-code tokens stored as SHA-256 or bcrypt hashes only |
+| RBAC | `roles`, `permissions`, `role_permissions`, `admin_user_roles` | six built-in roles, 25 permissions, seeded by the migration |
+| Audit | `audit_logs` | append-only: a trigger refuses UPDATE and DELETE (redaction of a purged account is the one exception) |
+| Accounts | `users` + `status`, `token_version`, `plan_id`, `email_verified_at`, `last_login_at`, `last_seen_at`, `suspended_reason`, `deleted_at` | `token_version` in every customer token: bumping it signs the user out everywhere |
+| Plans and usage | `plans`, `subscriptions`, `usage_daily`, `user_notes` | `usage_daily` is one row per user and day (tokens in/out, runs, research pages) |
+| Support | `support_tickets`, `ticket_messages`, `canned_responses` | ticket numbers start at 1000; `is_internal_note` messages never reach the customer |
+| Platform | `announcements`, `platform_settings`, `data_requests` | settings are JSON values: `signup_mode`, `maintenance_mode`, `maintenance_message`, `default_limits`, `feature_flags` |
+
+Columns, indexes and rules: [admin_portal.md](admin_portal.md) §4. `tests/test_migrations.py`
+runs every migration up, down to 0010 and up again on a scratch database.

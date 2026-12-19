@@ -372,3 +372,22 @@ All endpoints except auth require a valid token and verify ownership of the proj
 | Scope creep | Frozen blueprint, phase gates, "do not build initially" list |
 | Prompt injection from web content | Treat external text as data; strip instructions; restrict tools |
 | Scraped corpus full of low-quality or off-topic pages | Domain allowlist/denylist, content-quality filter before embedding, dedupe by hash and near-duplicate |
+
+## 12. SaaS accounts and the Admin Portal
+
+IdeaForm runs as a multi-tenant SaaS: every customer has a plan with limits (tokens a day,
+projects, analyses a month), an account status (active, suspended, pending deletion) and a
+help center. The team runs it from a separate **Admin Portal** with its own address, API
+process, secrets and sign-in (password plus authenticator code):
+
+```
+ customers ─▶ app.ideaform.app (frontend/, :3000) ─▶ api (app.main, :8000) ─┐
+                                                                            ├─▶ PostgreSQL (one schema)
+ IdeaForm team ─▶ admin.ideaform.app (admin/, :3001) ─▶ admin-api (app.admin_main, :8001) ─┘
+                                                         └─▶ Celery queue "admin" (exports, purges)
+```
+
+The product API never imports the admin package; the two share models and one Alembic
+history. Roles and permissions (RBAC), the append-only audit log, plans and usage
+accounting, support tickets, announcements, platform settings, data export and account
+deletion are described in [admin_portal.md](admin_portal.md).

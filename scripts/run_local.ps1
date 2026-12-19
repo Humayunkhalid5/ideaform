@@ -8,10 +8,13 @@
 #   2. installs frontend packages
 #   3. starts the IdeaForm PostgreSQL on localhost:5434 (scripts\dev_db.ps1)
 #   4. applies database migrations
-#   5. opens two windows: API on http://localhost:8000 and web app on http://localhost:3000
+#   5. opens four windows: API on http://localhost:8000, web app on http://localhost:3000,
+#      admin API on http://localhost:8001 and admin portal on http://localhost:3001
 #
 # .env must hold DATABASE_URL=postgresql+psycopg://ideaform:ideaform@localhost:5434/ideaform,
-# JOBS_INLINE=true, a JWT_SECRET of 32+ characters and GROQ_API_KEY.
+# JOBS_INLINE=true, a JWT_SECRET of 32+ characters and GROQ_API_KEY. The admin windows also need
+# ADMIN_JWT_SECRET (32+ characters, not JWT_SECRET) and ADMIN_TOTP_ENCRYPTION_KEY (see .env.example);
+# without them only the admin API window shows an error and the product runs as before.
 param([switch]$Stop)
 $ErrorActionPreference = "Continue"
 
@@ -19,10 +22,11 @@ $root = Split-Path $PSScriptRoot -Parent
 $python = Join-Path $root ".venv\Scripts\python.exe"
 $backend = Join-Path $root "backend"
 $frontend = Join-Path $root "frontend"
+$adminWeb = Join-Path $root "admin"
 
 if ($Stop) {
     & (Join-Path $PSScriptRoot "dev_db.ps1") -Stop
-    Write-Host "Close the 'IdeaForm API' and 'IdeaForm web' windows to stop those."
+    Write-Host "Close the 'IdeaForm API', 'IdeaForm web', 'IdeaForm Admin API' and 'IdeaForm Admin web' windows to stop those."
     exit 0
 }
 
@@ -55,6 +59,12 @@ if (-not (Test-Path (Join-Path $frontend "node_modules"))) {
     if ($code -ne 0) { Write-Host "FAILED: npm install" -ForegroundColor Red; exit 1 }
 }
 
+if (-not (Test-Path (Join-Path $adminWeb "node_modules"))) {
+    Write-Host "Installing admin portal packages ..."
+    Push-Location $adminWeb; npm install; $code = $LASTEXITCODE; Pop-Location
+    if ($code -ne 0) { Write-Host "FAILED: npm install (admin)" -ForegroundColor Red; exit 1 }
+}
+
 # 3. Database
 & (Join-Path $PSScriptRoot "dev_db.ps1"); Assert-Ok "start database"
 
@@ -65,7 +75,7 @@ Pop-Location
 if ($code -ne 0) { Write-Host "FAILED: alembic upgrade head" -ForegroundColor Red; exit 1 }
 
 # 5. API and web app, each in its own window
-foreach ($port in 8000, 3000) {
+foreach ($port in 8000, 3000, 8001, 3001) {
     if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
         Write-Host "Port $port is already in use; close whatever runs there first (Get-NetTCPConnection -LocalPort $port)." -ForegroundColor Yellow
     }
@@ -86,8 +96,16 @@ Start-Process powershell -WorkingDirectory $backend -ArgumentList @(
 Start-Process powershell -WorkingDirectory $frontend -ArgumentList @(
     "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle = 'IdeaForm web'; npm run dev"
 )
+Start-Process powershell -WorkingDirectory $backend -ArgumentList @(
+    "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle = 'IdeaForm Admin API'; & '$python' -m uvicorn app.admin_main:app --reload --port 8001"
+)
+Start-Process powershell -WorkingDirectory $adminWeb -ArgumentList @(
+    "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle = 'IdeaForm Admin web'; npm run dev"
+)
 
 Write-Host ""
 Write-Host "IdeaForm is starting:" -ForegroundColor Green
 Write-Host "  Web app  http://localhost:3000"
 Write-Host "  API      http://localhost:8000/docs   (health: /health/ready)"
+Write-Host "  Admin    http://localhost:3001        (admin API http://localhost:8001/health)"
+Write-Host "  First admin: cd backend; ..\.venv\Scripts\python -m app.admin.cli create-superadmin --email you@example.com"
