@@ -180,6 +180,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
               </div>
               {!isLogin && <PasswordStrength password={password} />}
             </Field>
+            {isLogin && (
+              <Link href="/reset-password" className="-mt-2 self-end text-[12.5px] font-medium text-primary underline-offset-4 hover:underline">
+                Forgot your password?
+              </Link>
+            )}
 
             {error && (
               <p

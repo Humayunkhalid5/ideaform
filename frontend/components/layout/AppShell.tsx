@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  Eye,
   FolderClosed,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Plus,
+  UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -13,9 +16,11 @@ import { useEffect, useState } from "react";
 import { BrandMark, Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { AccountNotice, AnnouncementBar } from "@/components/layout/AccountNotices";
 import { api, ApiError, clearToken, getToken } from "@/lib/api";
+import { AccountError, endImpersonation, saas, type Me } from "@/lib/saas";
 import { STATUS_LABEL } from "@/lib/idea";
-import type { Project, User } from "@/lib/types";
+import type { Project } from "@/lib/types";
 import { cn, initials } from "@/lib/utils";
 
 const NAV = [
@@ -23,7 +28,16 @@ const NAV = [
   { href: "/projects/new", label: "New project", icon: Plus },
 ];
 
+// account and help pages, below the workspace in the sidebar
+const ACCOUNT_NAV = [
+  { href: "/support", label: "Help and support", icon: LifeBuoy },
+  { href: "/account", label: "Account and usage", icon: UserRound },
+];
+
 const SEGMENTS: { match: RegExp; crumbs: string[] }[] = [
+  { match: /^\/support$/, crumbs: ["Account", "Help and support"] },
+  { match: /^\/support\/[^/]+$/, crumbs: ["Account", "Help and support", "Request"] },
+  { match: /^\/account$/, crumbs: ["Account", "Account and usage"] },
   { match: /^\/dashboard$/, crumbs: ["Workspace", "Dashboard"] },
   { match: /^\/projects\/new$/, crumbs: ["Workspace", "New project"] },
   { match: /^\/projects\/[^/]+$/, crumbs: ["Workspace", "Project", "Overview"] },
@@ -54,7 +68,9 @@ function breadcrumbFor(pathname: string): string[] {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<Me | null>(null);
+  // a suspended account or maintenance mode replaces the workspace with a notice
+  const [blocked, setBlocked] = useState<{ kind: "suspended" | "maintenance"; message: string } | null>(null);
   const [checking, setChecking] = useState(true);
   const [unreachable, setUnreachable] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -67,17 +83,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     let cancelled = false;
     setUnreachable(null);
-    api
+    saas
       .me()
       .then((me) => {
         if (cancelled) return;
         setUser(me);
+        setBlocked(null);
         setChecking(false);
+        if (!me.impersonated) endImpersonation();
       })
       .catch((err) => {
         if (cancelled) return;
-        // only a rejected token signs you out; an unreachable or failing API keeps it
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        if (err instanceof AccountError && err.maintenance) {
+          setBlocked({ kind: "maintenance", message: err.message });
+        } else if (err instanceof AccountError && err.accountStatus === "suspended") {
+          setBlocked({ kind: "suspended", message: err.message });
+        } else if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          // only a rejected token signs you out; an unreachable or failing API keeps it
+          endImpersonation();
           clearToken();
           router.replace("/login");
         } else {
@@ -87,7 +110,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [router, attempt]);
+    // pathname: the account is checked again on every page change, so a suspension,
+    // a forced sign-out or maintenance takes effect on the next click
+  }, [router, attempt, pathname]);
 
   // the user's own projects for the sidebar; refetched on navigation so new,
   // renamed and deleted projects show up without a reload
@@ -108,8 +133,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [user, pathname]);
 
   function signOut() {
+    endImpersonation();
     clearToken();
     router.push("/login");
+  }
+
+  if (blocked) {
+    return <AccountNotice kind={blocked.kind} message={blocked.message} onRetry={() => setAttempt((n) => n + 1)} onSignOut={signOut} />;
   }
 
   if (checking || !user) {
@@ -216,6 +246,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </nav>
 
+        <nav className="flex flex-col gap-1 px-3 pb-3" aria-label="Account">
+          <p className="t-label px-2 pb-1 text-muted">Account</p>
+          {ACCOUNT_NAV.map((item) => {
+            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium",
+                  active ? "bg-primary-soft text-primary" : "if-tab text-muted",
+                )}
+              >
+                <item.icon className="size-4" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
         <div className="flex flex-col gap-3 px-3 pb-4">
           <div className="flex items-center gap-2.5 rounded-xl border border-line p-2">
             <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-[11.5px] font-semibold text-primary">
@@ -240,6 +290,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* ---------------- Content ---------------- */}
       <div className="relative z-10 lg:pl-[248px]">
+        {user.impersonated && (
+          <div role="status" className="flex items-center justify-center gap-2 bg-warning-soft px-4 py-2 text-[12.5px] font-medium text-warning">
+            <Eye className="size-4" /> Read-only support view of {user.email}. Nothing can be changed here.
+            <button type="button" onClick={signOut} className="underline underline-offset-2">End view</button>
+          </div>
+        )}
+        <AnnouncementBar />
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur-md sm:px-6">
           <div className="lg:hidden">
             <Logo href="/dashboard" size="size-8" />
@@ -301,6 +358,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           );
         })}
+        <Link
+          href="/account"
+          className={cn(
+            "flex min-w-20 flex-col items-center gap-1 rounded-lg px-3 py-1.5 text-[10.5px] font-medium transition-colors",
+            pathname.startsWith("/account") || pathname.startsWith("/support") ? "bg-primary-soft text-primary" : "text-muted",
+          )}
+        >
+          <UserRound className="size-4.5" />
+          Account
+        </Link>
         <button
           type="button"
           onClick={signOut}
