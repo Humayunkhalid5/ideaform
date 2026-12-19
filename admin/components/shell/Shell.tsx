@@ -141,7 +141,7 @@ function Rail({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-rail text-rail-ink">
       <div className="flex h-14 items-center gap-2.5 border-b border-rail-line px-4">
-        <Logo href="/" />
+        <Logo href="/" className="text-rail-ink" />
         <span className="rounded-md bg-rail-active px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rail-ink">
           Admin
         </span>
