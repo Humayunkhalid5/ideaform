@@ -32,6 +32,9 @@ import type {
   SourceDetail,
   VersionDetail,
   VersionSummary,
+  AreasResponse,
+  GeoPlace,
+  PlacesResponse,
 } from "./types";
 
 export const API_URL =
@@ -94,7 +97,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       headers,
       cache: "no-store",
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;  // cancelled by the caller
     throw new ApiError(
       "Cannot reach the IdeaForm API. Is the backend running on port 8000?",
       0,
@@ -236,6 +240,32 @@ export const api = {
   crawl: (id: string) => request<ScrapeJob[]>(`/projects/${id}/crawl?limit=1`),
   /** what the last analysis found in the sources, with exact quotes (null before the first one) */
   enrichment: (id: string) => request<Enrichment | null>(`/projects/${id}/enrichment`),
+  /** places matching what is typed; ``final`` is a finished search (Enter) over the whole map */
+  suggestPlaces: (q: string, opts: { final?: boolean; near?: GeoPlace; signal?: AbortSignal } = {}) => {
+    const query = new URLSearchParams({ q });
+    if (opts.final) query.set("final", "true");
+    if (opts.near) {
+      query.set("lat", String(opts.near.lat));
+      query.set("lon", String(opts.near.lon));
+    }
+    return request<{ query: string; results: GeoPlace[]; geocoder: string }>(`/geo/suggest?${query}`, {
+      signal: opts.signal,
+    });
+  },
+  reversePlace: (lat: number, lon: number) => request<GeoPlace>(`/geo/reverse?lat=${lat}&lon=${lon}`),
+  areas: (id: string) => request<AreasResponse>(`/projects/${id}/areas`),
+  addArea: (id: string, place: GeoPlace) =>
+    request<AreasResponse>(`/projects/${id}/areas`, { method: "POST", body: JSON.stringify(place) }),
+  removeArea: (id: string, areaId: string) =>
+    request<AreasResponse>(`/projects/${id}/areas/${encodeURIComponent(areaId)}`, { method: "DELETE" }),
+  mainArea: (id: string, areaId: string) =>
+    request<AreasResponse>(`/projects/${id}/areas/${encodeURIComponent(areaId)}/main`, { method: "POST" }),
+  /** listings around an area; ``web`` also reads the places' own websites (slower) */
+  areaPlaces: (id: string, areaId: string, opts: { web?: boolean; refresh?: boolean; signal?: AbortSignal } = {}) =>
+    request<PlacesResponse>(
+      `/projects/${id}/areas/${encodeURIComponent(areaId)}/places?web=${Boolean(opts.web)}&refresh=${Boolean(opts.refresh)}`,
+      { signal: opts.signal },
+    ),
   knowledgeStats: () => request<KnowledgeStats>("/knowledge/stats"),
   evaluate: (id: string) =>
     request<{ run_id: string; status: string }>(`/projects/${id}/evaluate`, { method: "POST" }),

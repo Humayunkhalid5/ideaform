@@ -1,0 +1,103 @@
+{
+  "note": "Official sites only. Nothing here is shown as it stands: each page is read live, and an entry appears only when its page still proves it. Add an operator by adding its official pages.",
+  "cities": {
+    "lahore": [31.5497, 74.3436],
+    "karachi": [24.8607, 67.0011],
+    "islamabad": [33.6844, 73.0479],
+    "rawalpindi": [33.5973, 73.0479],
+    "peshawar": [34.0151, 71.5249],
+    "faisalabad": [31.4187, 73.0791],
+    "multan": [30.1575, 71.5249]
+  },
+  "branches": [
+    {
+      "operator": "Kickstart",
+      "category": "coworking",
+      "kind": "Coworking space",
+      "index": {
+        "lahore": "https://kickstart.pk/coworking-spaces-lahore/",
+        "karachi": "https://kickstart.pk/coworking-spaces-karachi/",
+        "islamabad": "https://kickstart.pk/coworking-spaces-islamabad/"
+      },
+      "link": "/coworking-space-[^/]+/?$"
+    },
+    {
+      "operator": "COLABS",
+      "category": "coworking",
+      "kind": "Coworking space",
+      "index": {
+        "lahore": "https://www.colabs.pk/",
+        "karachi": "https://www.colabs.pk/"
+      },
+      "link": "/locations/[^/]+/?$"
+    },
+    {
+      "operator": "Daftarkhwan",
+      "category": "coworking",
+      "kind": "Coworking space",
+      "index": {
+        "lahore": "https://www.daftarkhwan.com/locations/lahore",
+        "islamabad": "https://www.daftarkhwan.com/locations/islamabad",
+        "rawalpindi": "https://www.daftarkhwan.com/locations/rawalpindi",
+        "multan": "https://www.daftarkhwan.com/locations/multan"
+      },
+      "link": "/locations/{city}/[^/]+/?$"
+    }
+  ],
+  "pages": [
+    {
+      "name": "Plan9",
+      "city": "lahore",
+      "url": "https://pitb.gov.pk/plan9",
+      "category": "incubator",
+      "kind": "Incubator",
+      "housed": "Arfa Software Technology Park",
+      "find": "Arfa Software Technology Park, Lahore"
+    },
+    {
+      "name": "National Incubation Center Lahore",
+      "city": "lahore",
+      "url": "https://www.niclahore.com/about-us.html",
+      "category": "incubator",
+      "kind": "Incubator",
+      "housed": "Vogue Tower",
+      "find": "MM Alam Road, Gulberg, Lahore"
+    },
+    {
+      "name": "LUMS Centre for Entrepreneurship",
+      "city": "lahore",
+      "url": "https://lce.lums.edu.pk/",
+      "category": "incubator",
+      "kind": "University incubator",
+      "housed": "LUMS",
+      "find": "Lahore University of Management Sciences, Lahore"
+    },
+    {
+      "name": "National Incubation Center Karachi",
+      "city": "karachi",
+      "url": "https://nickarachi.com/contact-us/",
+      "category": "incubator",
+      "kind": "Incubator",
+      "housed": "NED University",
+      "find": "NED University of Engineering and Technology, University Road, Karachi"
+    },
+    {
+      "name": "National Incubation Center Peshawar",
+      "city": "peshawar",
+      "url": "https://nicpeshawar.pk/",
+      "category": "incubator",
+      "kind": "Incubator",
+      "housed": "PTCL Training Center",
+      "find": "University Road, Peshawar"
+    },
+    {
+      "name": "National Science & Technology Park",
+      "city": "islamabad",
+      "url": "https://nstp.pk/",
+      "category": "innovation",
+      "kind": "Science park",
+      "housed": "NUST",
+      "find": "National University of Sciences and Technology, Islamabad"
+    }
+  ]
+}

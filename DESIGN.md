@@ -234,6 +234,13 @@ asking the user first; the landing page proves CSS + one rAF is enough.
 - `Reveal` shows a whole section once; `TiltSurface` leans toward the pointer.
 - Copy on the landing page must be true today. Example numbers are labelled "Example output".
 
+## 7b. Maps
+
+Use `components/areas/EcosystemMap.tsx` (Leaflet, free OpenStreetMap tiles; details in
+`docs/areas_map.md`). Pins take a `--if-pin-*` token plus the category's icon from `lib/places.ts`,
+so the pin, its filter and its card tag always match. Popups are built as DOM nodes, never HTML
+strings. Every place shown links to its source.
+
 ## 8. Copy
 
 - Headings name the thing ("Evaluation scores"), buttons are verb + object ("Run evaluation").

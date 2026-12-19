@@ -668,3 +668,71 @@ export interface Enrichment {
   timings_ms: Record<string, number>;
   model: string | null;
 }
+
+/** One geocoder result; also an area saved on a project. */
+export interface GeoPlace {
+  id: string;
+  name: string;
+  label: string;
+  kind: string;
+  lat: number;
+  lon: number;
+  /** south, north, west, east */
+  bbox: [number, number, number, number] | null;
+  origin: "search" | "device" | "saved";
+}
+
+/** The first area is the project's location. */
+export interface AreasResponse {
+  areas: GeoPlace[];
+  location: string | null;
+}
+
+export type PlaceCategory =
+  | "incubator" | "innovation" | "coworking" | "rental" | "commercial" | "university" | "support" | "company";
+
+export interface PlaceProof {
+  source: "openstreetmap" | "wikidata" | "website";
+  url: string;
+  /** words copied from the source */
+  snippet: string;
+  checked_at: string;
+  updated: string | null;
+}
+
+export interface PlaceListing {
+  id: string;
+  name: string;
+  category: PlaceCategory;
+  kind: string;
+  lat: number;
+  lon: number;
+  distance_m: number;
+  address: string;
+  /** "listed": written by the source; "mapped": read from the place's position on the map */
+  address_source: "listed" | "mapped";
+  approximate: boolean;
+  phone: string;
+  website: string;
+  opening_hours: string;
+  offers_rent: boolean;
+  proofs: PlaceProof[];
+}
+
+export interface PlacesResponse {
+  area_id: string;
+  radius_m: number;
+  wide_radius_m: number;
+  listings: PlaceListing[];
+  excluded: number;
+  capped: number;
+  /** categories that have more places than are listed */
+  more_in: PlaceCategory[];
+  websites_checked: boolean;
+  websites_read: number;
+  partial: boolean;
+  /** some official pages are still being read: the same request again returns the rest */
+  pending: boolean;
+  notices: string[];
+  fetched_at: string;
+}

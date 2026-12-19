@@ -48,6 +48,8 @@ auth_limiter = SlidingWindowLimiter(
 
 # knowledge search, insights and uploads are CPU-heavy (embeddings, ranking): cap them per client
 heavy_limiter = SlidingWindowLimiter(60, 60)
+# search-as-you-type goes to a free public geocoder: generous for typing, a stop for scripts
+geo_limiter = SlidingWindowLimiter(120, 60)
 
 
 def _client_ip(request: Request) -> str:
@@ -73,5 +75,16 @@ def limit_heavy(request: Request) -> None:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "Too many requests. Please wait a moment and try again.",
+            headers={"Retry-After": str(int(retry_after) + 1)},
+        )
+
+
+def limit_geo(request: Request) -> None:
+    """FastAPI dependency: at most 120 geocoding requests per minute per client."""
+    retry_after = geo_limiter.hit(f"geo:{_client_ip(request)}")
+    if retry_after is not None:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Too many map searches. Please wait a moment and try again.",
             headers={"Retry-After": str(int(retry_after) + 1)},
         )

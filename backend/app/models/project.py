@@ -59,6 +59,9 @@ class Project(UUIDPrimaryKey, Timestamps, Base):
     )
     # where the founder is based or launches ("Lahore, Pakistan"): typed in, or found by NLP
     location: Mapped[str | None] = mapped_column(Text)
+    # geocoded areas the founder compares on the map; the first one is ``location``.
+    # NULL = never set (the saved location is geocoded on first use), [] = all removed
+    areas: Mapped[list | None] = mapped_column(JSONB)
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey(

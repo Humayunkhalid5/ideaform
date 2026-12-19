@@ -12,7 +12,6 @@ import {
   CheckCheck,
   Lightbulb,
   Loader2,
-  MapPin,
   Plus,
   RefreshCw,
   Sparkles,
@@ -25,6 +24,7 @@ import {
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { AreaExplorer } from "@/components/areas/AreaExplorer";
 import { useProject, useWhenAnalysisFinishes } from "@/components/project/ProjectContext";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { ClarifyCard } from "@/components/understand/ClarifyCard";
@@ -284,9 +284,6 @@ export default function UnderstandPage() {
   const [rerunning, setRerunning] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [switching, setSwitching] = useState(false);
-  const [place, setPlace] = useState("");
-  const [editingPlace, setEditingPlace] = useState(false);
-  const [savingPlace, setSavingPlace] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<Draft>(EMPTY_DRAFT);
@@ -590,19 +587,8 @@ export default function UnderstandPage() {
     ctx.refresh();  // the layout learns the spec changed and applies it
   }
 
-  async function saveLocation() {
-    const value = place.trim();
-    setSavingPlace(true);
-    setError(null);
-    try {
-      const updated = await api.updateProject(id, { location: value });
-      setProject((current) => (current ? { ...current, location: updated.location } : current));
-      setEditingPlace(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the location.");
-    } finally {
-      setSavingPlace(false);
-    }
+  function locationChanged(location: string | null) {
+    setProject((current) => (current ? { ...current, location } : current));
     ctx.refresh();  // the layout learns the spec changed and applies it
   }
 
@@ -649,72 +635,8 @@ export default function UnderstandPage() {
         }
       />
 
-      {/* the project's place and working mode sit at the top, apart from the requirements */}
-      <section
-        aria-label="Location and mode"
-        className="if-card flex flex-col divide-y divide-line p-0 md:flex-row md:divide-x md:divide-y-0"
-      >
-        <div className="flex min-w-0 flex-1 flex-col gap-2 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 t-sub text-ink">
-              <MapPin className="size-4 text-accent" /> Location
-            </h3>
-            {!editingPlace && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setPlace(project.location ?? "");
-                  setEditingPlace(true);
-                }}
-              >
-                {project.location ? "Change location" : "Add location"}
-              </Button>
-            )}
-          </div>
-          {editingPlace ? (
-            <form
-              className="flex flex-col gap-2 sm:flex-row"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void saveLocation();
-              }}
-            >
-              <label htmlFor="project-place" className="sr-only">
-                City and country
-              </label>
-              <input
-                id="project-place"
-                value={place}
-                maxLength={200}
-                autoFocus
-                onChange={(event) => setPlace(event.target.value)}
-                placeholder="City and country, e.g. Lahore, Pakistan"
-                className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-[13px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
-              />
-              <div className="flex shrink-0 gap-2">
-                <Button type="submit" size="sm" disabled={savingPlace}>
-                  {savingPlace && <Loader2 className="size-3.5 animate-spin" />} Save
-                </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setEditingPlace(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <p className="text-[13px] leading-snug">
-              <span className={project.location ? "font-medium text-ink" : "text-muted"}>
-                {project.location || "Not given"}
-              </span>
-              <span className="text-muted">
-                {" · "}
-                {project.category === "business"
-                  ? "Research and the launch plan look for sources, incubators, grants and rules in this place."
-                  : "Research looks for market and compliance sources about this place."}
-              </span>
-            </p>
-          )}
-        </div>
+      {/* working mode and place sit at the top, apart from the requirements */}
+      <section aria-label="Working mode" className="if-card p-0">
         <div className="flex min-w-0 flex-1 flex-col gap-2 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 t-sub text-ink">
@@ -738,6 +660,16 @@ export default function UnderstandPage() {
           )}
         </div>
       </section>
+
+      <AreaExplorer
+        projectId={id}
+        purpose={
+          project.category === "business"
+            ? "Research and the launch plan look for sources, incubators, grants and rules in the starred one."
+            : "Research looks for market and compliance sources about the starred one."
+        }
+        onLocationChange={locationChanged}
+      />
 
       <div className="flex flex-col gap-6">
         {/* two columns that end level; CSS columns clipped a tall card and let the next one overlap it */}

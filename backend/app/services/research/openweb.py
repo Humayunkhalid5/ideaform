@@ -39,6 +39,7 @@ NOMINATIM = "https://nominatim.openstreetmap.org/search"
 PHOTON = "https://photon.komoot.io/api/"
 # the main server and the public mirrors listed on wiki.openstreetmap.org (busy servers answer 429/502)
 OVERPASS_ENDPOINTS = (  # the mirror that answered fastest in testing first
+    "https://overpass.openstreetmap.fr/api/interpreter",  # OpenStreetMap France
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
@@ -215,7 +216,10 @@ def _overpass(client: httpx.Client, query: str) -> list[dict]:
         try:
             resp = client.post(url, data={"data": query}, timeout=min(35.0, left))
             resp.raise_for_status()
-            return resp.json().get("elements", [])
+            data = resp.json()
+            if not data.get("elements") and "error" in str(data.get("remark", "")).lower():
+                raise RuntimeError("query failed on the server")  # HTTP 200 with a runtime error inside
+            return data.get("elements", [])
         except Exception as exc:  # noqa: BLE001 - busy or unreachable: try the next mirror
             last = f"{url.split('/')[2]}: {type(exc).__name__}"
             logger.info("overpass %s", last)

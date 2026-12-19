@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
-from app.api import advisor, auth, blueprint, evaluation, health, orchestration, projects, research, runs, versions
+from app.api import advisor, auth, blueprint, evaluation, health, orchestration, places, projects, research, runs, versions
 from app.api import account, platform, support
 from app.config import check_jwt_secret, get_settings
 
@@ -75,7 +75,7 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault(name, value)
     if not request.url.path.startswith(DOCS_PATHS):
         response.headers.setdefault("Content-Security-Policy", API_CSP)
-    if request.url.path.startswith(("/auth", "/projects", "/runs", "/support", "/account")):
+    if request.url.path.startswith(("/auth", "/projects", "/runs", "/geo", "/support", "/account")):
         response.headers.setdefault("Cache-Control", "no-store")  # private data: never cached
     return response
 
@@ -98,6 +98,7 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(versions.router)
+app.include_router(places.router)
 app.include_router(research.router)
 app.include_router(evaluation.router)
 app.include_router(advisor.router)

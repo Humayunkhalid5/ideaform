@@ -51,6 +51,16 @@
   --if-brand-teal: #6fa8a3;
   --if-brand-navy: #14213d;
 
+  /* map pins, one per place category; always shown with the category's icon */
+  --if-pin-incubator: #4f46e5;
+  --if-pin-innovation: #b45309;
+  --if-pin-coworking: #0f766e;
+  --if-pin-rental: #be185d;
+  --if-pin-commercial: #1d4ed8;
+  --if-pin-university: #7e22ce;
+  --if-pin-support: #15803d;
+  --if-pin-company: #475569;
+
   --if-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -94,6 +104,15 @@
   --if-brand-copper: #e0a383;
   --if-brand-teal: #86c3bd;
   --if-brand-navy: #0b1020;
+
+  --if-pin-incubator: #6366f1;
+  --if-pin-innovation: #d97706;
+  --if-pin-coworking: #0d9488;
+  --if-pin-rental: #db2777;
+  --if-pin-commercial: #3b82f6;
+  --if-pin-university: #a855f7;
+  --if-pin-support: #16a34a;
+  --if-pin-company: #64748b;
 }
 
 @theme inline {
@@ -303,6 +322,158 @@
     radial-gradient(720px 380px at 12% -10%, rgba(79, 70, 229, 0.1), transparent 62%),
     radial-gradient(620px 340px at 92% 0%, rgba(13, 148, 136, 0.08), transparent 60%),
     var(--if-canvas);
+}
+
+/* ---------------------------------------------------------------
+   Map (Leaflet): pins, popup and controls in the app's own tokens
+   --------------------------------------------------------------- */
+.if-map.leaflet-container {
+  background: var(--if-surface-soft);
+  font: inherit;
+}
+/* free OpenStreetMap tiles, quietened so the pins stand out; inverted for the dark theme */
+.if-map .leaflet-tile-pane {
+  filter: grayscale(0.75) brightness(1.06) contrast(0.92);
+}
+.dark .if-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) grayscale(0.7) brightness(0.9) contrast(0.88);
+}
+.if-map-pin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--if-surface);
+  border-radius: 999px;
+  background: var(--pin);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+  transform-origin: 50% 36px;
+  transition: transform 0.15s var(--if-ease);
+}
+.if-map-pin::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin: -1px 0 0 -5px;
+  border: 5px solid transparent;
+  border-top: 8px solid var(--pin);
+  border-bottom: 0;
+}
+.if-map-pin svg {
+  width: 15px;
+  height: 15px;
+}
+.if-map.is-far .if-map-pin {
+  transform: scale(0.72);
+}
+.if-map .leaflet-marker-icon:hover .if-map-pin,
+.if-map .leaflet-marker-icon:focus-visible .if-map-pin {
+  transform: scale(1.12);
+}
+.if-map .leaflet-marker-icon.is-selected .if-map-pin {
+  transform: scale(1.25);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--pin) 35%, transparent);
+}
+.leaflet-marker-icon.is-selected {
+  z-index: 10000 !important;
+}
+.if-map-area {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--if-surface);
+  border-radius: 999px;
+  background: var(--if-ink);
+  color: var(--if-surface);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.if-map-radius {
+  fill: var(--if-primary);
+  fill-opacity: 0.05;
+  stroke: var(--if-primary);
+  stroke-opacity: 0.5;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 6;
+}
+.if-map .leaflet-popup-content-wrapper,
+.if-map .leaflet-popup-tip,
+.if-map .leaflet-tooltip,
+.if-map .leaflet-bar a {
+  background: var(--if-surface);
+  color: var(--if-ink);
+}
+.if-map .leaflet-popup-content-wrapper {
+  border: 1px solid var(--if-line);
+  border-radius: 10px;
+  box-shadow: var(--if-shadow-3);
+}
+.if-map .leaflet-tooltip {
+  border-color: var(--if-line);
+}
+.if-map .leaflet-tooltip-top::before {
+  border-top-color: var(--if-surface);
+}
+.if-map .leaflet-bar a {
+  border-color: var(--if-line);
+}
+.if-map .leaflet-bar a.leaflet-disabled {
+  color: var(--if-muted);
+}
+.if-map .leaflet-popup-content {
+  margin: 14px 16px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.if-map .leaflet-container a.leaflet-popup-close-button,
+.if-map a.leaflet-popup-close-button {
+  color: var(--if-muted);
+}
+.if-map.leaflet-container .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--if-surface) 85%, transparent);
+  color: var(--if-muted);
+}
+.if-map .leaflet-control-attribution a {
+  color: var(--if-ink);
+}
+.if-map .if-map-card p {
+  margin: 0;
+}
+.if-map-tag {
+  padding-right: 16px;
+  color: var(--pin);
+  font-size: 12px;
+  font-weight: 500;
+}
+.if-map-name {
+  margin: 2px 0 4px !important;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.if-map-line {
+  color: var(--if-muted);
+}
+.if-map-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px !important;
+}
+.if-map-links a,
+.if-map-links button {
+  color: var(--if-primary) !important;
+  font-weight: 500;
+  cursor: pointer;
+}
+.if-map-links a:hover,
+.if-map-links button:hover {
+  text-decoration: underline;
 }
 
 /* ---------------------------------------------------------------
