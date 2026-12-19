@@ -15,6 +15,10 @@ import os
 os.environ["ENVIRONMENT"] = "test"
 os.environ["JOBS_INLINE"] = "true"
 os.environ["JWT_SECRET"] = "test-secret-not-for-production"
+os.environ["ADMIN_JWT_SECRET"] = "test-admin-secret-not-for-production"
+# fixed Fernet key for tests only (encrypts admin TOTP secrets)
+os.environ["ADMIN_TOTP_ENCRYPTION_KEY"] = "q2gP0r3Hk3zQ0E0n3m1L9x8v7c6b5n4m3l2k1j0h9g8="
+os.environ["SMTP_HOST"] = ""  # emails are logged, never sent
 os.environ["GROQ_API_KEY"] = ""  # never call the real LLM from tests
 os.environ["SEARCH_SOURCES"] = "wikipedia,hackernews,github"  # mocked per test; never the real APIs
 os.environ["EMBEDDING_BACKEND"] = "hashing"  # no model download in tests
@@ -35,6 +39,7 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 
 from app.core.rate_limit import auth_limiter, heavy_limiter  # noqa: E402
 from app.db.base import Base  # noqa: E402
+from app.db.seed_data import seed_all  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 import app.models  # noqa: E402,F401
 from app.main import app  # noqa: E402
@@ -78,9 +83,11 @@ def engine():
         tables = [t for name, t in Base.metadata.tables.items() if name != "embeddings"]
         Base.metadata.create_all(conn, tables=tables)
         conn.execute(text(EMBEDDINGS_FALLBACK))
+        seed_all(conn)
     yield eng
     with eng.begin() as conn:
         Base.metadata.drop_all(conn)
+        conn.execute(text("DROP FUNCTION IF EXISTS audit_logs_append_only() CASCADE"))
     eng.dispose()
 
 
@@ -93,6 +100,7 @@ def db_session(engine):
     names = ", ".join(t.name for t in reversed(Base.metadata.sorted_tables))
     with engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+        seed_all(conn)  # roles, permissions, plans and settings are reference data
 
 
 @pytest.fixture
