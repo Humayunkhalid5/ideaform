@@ -90,6 +90,9 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
         raise invalid
     if admin.status != "active":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This admin account is disabled.")
+    if not settings.admin_2fa_required:
+        # ADMIN_REQUIRE_2FA=false: the password is the only factor
+        return _finish_login(db, request, response, admin, "password")
     if not admin.totp_enabled:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Two-factor sign-in is not set up for this account.")
     set_cookie(response, CHALLENGE_COOKIE, security.create_challenge_token(admin.id), max_age=300, path=REFRESH_PATH)
@@ -121,14 +124,24 @@ def second_factor(payload: SecondFactorIn, request: Request, response: Response,
             _system_audit(db, request, admin.id, "admin.locked", after={"step": "2fa"})
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "That code is not correct.")
+    clear_cookie(response, CHALLENGE_COOKIE, path=REFRESH_PATH)
+    return _finish_login(db, request, response, admin, method)
+
+
+def _finish_login(db: Session, request: Request, response: Response, admin: AdminUser, method: str) -> dict:
     admin.failed_logins = 0
     admin.locked_until = None
     admin.last_login_at = _now()
     session, csrf = accounts.start_session(db, admin, request, response)
     _system_audit(db, request, admin.id, "admin.login", after={"method": method, "session_id": str(session.id)})
     db.commit()
-    clear_cookie(response, CHALLENGE_COOKIE, path=REFRESH_PATH)
-    return {"admin": admin_out(admin, permissions_of(db, admin.id)), "csrf_token": csrf}
+    return {"step": "done", "admin": admin_out(admin, permissions_of(db, admin.id)), "csrf_token": csrf}
+
+
+@router.get("/config")
+def auth_config() -> dict:
+    """What the sign-in screens should ask for."""
+    return {"require_2fa": get_settings().admin_2fa_required}
 
 
 @router.post("/refresh")
@@ -167,6 +180,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)) 
 @router.get("/me")
 def me(request: Request, ctx: AdminContext = Depends(current_admin)) -> dict:
     return {"admin": admin_out(ctx.admin, ctx.permissions), "csrf_token": request.cookies.get(CSRF_COOKIE),
+            "require_2fa": get_settings().admin_2fa_required,
             "reauth_until": (ctx.session.reauth_at + timedelta(minutes=get_settings().admin_reauth_minutes)).isoformat()
             if ctx.session.reauth_at else None}
 
@@ -174,12 +188,17 @@ def me(request: Request, ctx: AdminContext = Depends(current_admin)) -> dict:
 @router.post("/reauth")
 def reauth(payload: SecondFactorIn, request: Request, db: Session = Depends(get_db),
            ctx: AdminContext = Depends(current_admin)) -> dict:
-    ok = security.verify_totp(ctx.admin.totp_secret, payload.code or "") if payload.code else (
-        accounts.use_recovery_code(db, ctx.admin, payload.recovery_code) if payload.recovery_code else False)
+    if payload.password is not None and not get_settings().admin_2fa_required:
+        ok = security.verify_password(payload.password, ctx.admin.password_hash or "")
+        wrong = "That password is not correct."
+    else:
+        ok = security.verify_totp(ctx.admin.totp_secret, payload.code or "") if payload.code else (
+            accounts.use_recovery_code(db, ctx.admin, payload.recovery_code) if payload.recovery_code else False)
+        wrong = "That code is not correct."
     if not ok:
         audit_admin(db, request, ctx, "admin.reauth_failed", "admin", ctx.id)
         db.commit()
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "That code is not correct.")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, wrong)
     ctx.session.reauth_at = _now()
     db.commit()
     return {"reauth_until": (ctx.session.reauth_at + timedelta(minutes=get_settings().admin_reauth_minutes)).isoformat()}
@@ -219,15 +238,20 @@ def accept_invite(payload: AcceptInviteIn, request: Request, db: Session = Depen
     problem = security.password_problem(payload.password, admin.email)
     if problem:
         raise HTTPException(422, problem)
-    if not admin.totp_secret or not security.verify_totp(admin.totp_secret, payload.code):
+    required = get_settings().admin_2fa_required
+    # with 2FA off, a code is still checked if the person chose to scan the QR code
+    with_totp = required or bool(payload.code)
+    if with_totp and (not admin.totp_secret or not security.verify_totp(admin.totp_secret, payload.code or "")):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "That authenticator code is not correct. Scan the QR code and try again.")
     admin.full_name = payload.full_name.strip()
     admin.password_hash = security.hash_password(payload.password)
-    admin.totp_enabled = True
+    admin.totp_enabled = with_totp
+    if not with_totp:
+        admin.totp_secret = None
     admin.status = "active"
     accounts.set_roles(db, admin, [uuid.UUID(r) for r in invite.role_ids], invite.invited_by)
     invite.accepted_at = _now()
-    codes = accounts.replace_recovery_codes(db, admin)
+    codes = accounts.replace_recovery_codes(db, admin) if with_totp else []
     _system_audit(db, request, admin.id, "admin.invite_accepted",
                   after={"email": admin.email, "role_ids": invite.role_ids})
     db.commit()

@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, ErrorState, InlineError, TableSkeleton } from "@/components/ui/states";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { request, type Paged } from "@/lib/api";
+import { useRequire2fa } from "@/lib/auth-config";
 import { fmtDate, fmtRelative } from "@/lib/format";
 import type { Admin, Role } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
@@ -26,6 +27,7 @@ export default function TeamPage() {
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<Admin | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const require2fa = useRequire2fa();
 
   async function act(path: string, method = "POST") {
     setError(null);
@@ -43,7 +45,11 @@ export default function TeamPage() {
         <PageHeader
           eyebrow="Access"
           title="Admins"
-          description="Everyone with access to this portal. New admins join by invitation and must set up two-step sign-in."
+          description={
+            require2fa === false
+              ? "Everyone with access to this portal. New admins join by invitation and choose a password."
+              : "Everyone with access to this portal. New admins join by invitation and must set up two-step sign-in."
+          }
           actions={<Button size="sm" onClick={() => setInviting(true)}><UserPlus className="size-4" /> Invite admin</Button>}
         />
         <InlineError message={error} />
@@ -60,7 +66,15 @@ export default function TeamPage() {
                     </Td>
                     <Td><div className="flex flex-wrap gap-1">{a.roles.map((r) => <Badge key={r.id} tone="primary">{r.name}</Badge>)}</div></Td>
                     <Td><StatusBadge value={a.status} /></Td>
-                    <Td>{a.totp_enabled ? <Badge tone="success">on</Badge> : <Badge tone="warning">not set up</Badge>}</Td>
+                    <Td>
+                      {a.totp_enabled ? (
+                        <Badge tone="success">on</Badge>
+                      ) : require2fa === false ? (
+                        <Badge>off</Badge>
+                      ) : (
+                        <Badge tone="warning">not set up</Badge>
+                      )}
+                    </Td>
                     <Td className="text-muted">{fmtRelative(a.last_login_at)}</Td>
                     <Td className="whitespace-nowrap text-right">
                       {a.id !== me.id && (

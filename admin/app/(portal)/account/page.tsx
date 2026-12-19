@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { InlineError, TableSkeleton } from "@/components/ui/states";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { request } from "@/lib/api";
+import { useRequire2fa } from "@/lib/auth-config";
 import { fmtDateTime, fmtRelative } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 
@@ -18,12 +19,14 @@ type SessionRow = { id: string; ip: string | null; user_agent: string | null; cr
 
 export default function AccountPage() {
   const { admin } = useAdminSafe();
+  const require2fa = useRequire2fa();
   return (
     <div className="flex flex-col gap-5">
       <PageHeader eyebrow="Your account" title={admin.full_name || admin.email} description={`${admin.email} · ${admin.roles.map((r) => r.name).join(", ")}`} />
       <div className="grid gap-4 lg:grid-cols-2">
         <PasswordCard />
-        <RecoveryCard />
+        {/* recovery codes stand in for the authenticator, so they only matter while it is required */}
+        {require2fa && admin.totp_enabled && <RecoveryCard />}
       </div>
       <SessionsCard />
     </div>

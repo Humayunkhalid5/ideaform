@@ -125,6 +125,10 @@ class Settings(BaseSettings):
     admin_access_token_minutes: int = 15
     admin_refresh_token_hours: int = 12
     admin_reauth_minutes: int = 10
+    # Two-step sign-in (authenticator code) for admins. Leave unset to have it on in production
+    # and off elsewhere; "false" means email and password only, and sensitive actions ask for
+    # the password again instead of a code.
+    admin_require_2fa: bool | None = None
     admin_login_rate_limit: int = 10  # attempts per IP per minute
     admin_lockout_attempts: int = 5
     admin_lockout_minutes: int = 15
@@ -142,6 +146,12 @@ class Settings(BaseSettings):
     @property
     def cookie_secure(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def admin_2fa_required(self) -> bool:
+        if self.admin_require_2fa is None:
+            return self.environment == "production"
+        return self.admin_require_2fa
 
 
 INSECURE_JWT_SECRETS = {"", "change-me-in-production", "changeme", "secret"}

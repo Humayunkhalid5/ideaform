@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/field";
 import { InlineError } from "@/components/ui/states";
 import { ApiError, onReauthRequired, request, setCsrf } from "@/lib/api";
+import { useRequire2fa } from "@/lib/auth-config";
 import type { Admin } from "@/lib/types";
 
 type Ctx = {
@@ -62,6 +63,8 @@ function ReauthGate() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
+  const require2fa = useRequire2fa();
+  const withPassword = require2fa === false;
 
   useEffect(() => {
     onReauthRequired(
@@ -87,10 +90,11 @@ function ReauthGate() {
     setBusy(true);
     setError(null);
     try {
-      await request("/auth/reauth", { method: "POST", body: { code: code.replace(/\s/g, "") } });
+      const body = withPassword ? { password: code } : { code: code.replace(/\s/g, "") };
+      await request("/auth/reauth", { method: "POST", body });
       finish(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "That code did not work.");
+      setError(err instanceof Error ? err.message : withPassword ? "That password did not work." : "That code did not work.");
     } finally {
       setBusy(false);
     }
@@ -101,24 +105,40 @@ function ReauthGate() {
       open={open}
       onClose={() => finish(false)}
       title="Confirm it is you"
-      description="This action needs a fresh code from your authenticator app."
+      description={
+        withPassword
+          ? "This action needs your password again."
+          : "This action needs a fresh code from your authenticator app."
+      }
     >
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <Input
-          autoFocus
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          placeholder="6-digit code"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          aria-label="Authenticator code"
-        />
+        {withPassword ? (
+          <Input
+            autoFocus
+            type="password"
+            autoComplete="current-password"
+            placeholder="Your password"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            aria-label="Password"
+          />
+        ) : (
+          <Input
+            autoFocus
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="6-digit code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            aria-label="Authenticator code"
+          />
+        )}
         <InlineError message={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => finish(false)}>
             Cancel
           </Button>
-          <Button type="submit" disabled={busy || code.replace(/\s/g, "").length < 6}>
+          <Button type="submit" disabled={busy || (withPassword ? code.length === 0 : code.replace(/\s/g, "").length < 6)}>
             Confirm
           </Button>
         </div>

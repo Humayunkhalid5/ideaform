@@ -28,7 +28,7 @@ never see it, and a customer's token cannot open it.
 
 | | Customers (product) | Admins (portal) |
 | --- | --- | --- |
-| Credential | email + password | email + password + TOTP (authenticator app) |
+| Credential | email + password | email + password + TOTP (authenticator app); TOTP can be switched off with `ADMIN_REQUIRE_2FA=false` |
 | Token | Bearer JWT, `aud=ideaform-app`, signed with `JWT_SECRET`, carries `ver` (token version) | JWT in HttpOnly `SameSite=Strict` cookies, `aud=ideaform-admin`, signed with `ADMIN_JWT_SECRET` |
 | Lifetime | `JWT_ACCESS_TOKEN_MINUTES` | 15-minute access + 12-hour refresh (rotated on use), stored as a hashed session row |
 | Revocation | bumping `users.token_version` (suspend, force logout, password reset, delete) | deleting/revoking `admin_sessions` rows (logout, disable, password change) |
@@ -49,6 +49,19 @@ Admin accounts:
    changing an admin's roles, editing or deleting a role and creating recovery codes need a
    TOTP confirmation within the last 10 minutes. The API
    answers `403` with `X-Reauth-Required: true`; the portal asks for a code and retries.
+5. `ADMIN_REQUIRE_2FA` decides whether the authenticator code is asked for. Unset, it is on
+   when `ENVIRONMENT=production` and off otherwise. When it is off:
+   - `POST /admin/v1/auth/login` with the right email and password opens the session at once
+     (`{"step": "done", ...}`) and the portal goes straight to the overview;
+   - accepting an invitation needs only a name and a password (the QR code is not shown and
+     no recovery codes are made);
+   - re-authentication asks for the admin's password (`POST /auth/reauth {"password": ...}`)
+     instead of a code; the password form of re-auth is refused while 2FA is on;
+   - `create-superadmin --email ... --password ...` creates a ready account straight away
+     (`--allow-weak-password` skips the 12-character rule, never in production);
+   - lockout, rate limits, cookies, CSRF, roles and the audit log work exactly as before.
+   `GET /admin/v1/auth/config` tells the portal which flow to show. Turning it back on later
+   makes accounts that never scanned a QR code unable to sign in until they are re-invited.
 
 Customers gain: suspension (403 with `X-Account-Status: suspended`), maintenance mode (503 with
 `X-Maintenance: true`), password reset by email (`/auth/password-reset`, one-hour token with

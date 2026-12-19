@@ -18,6 +18,7 @@ os.environ["JWT_SECRET"] = "test-secret-not-for-production"
 os.environ["ADMIN_JWT_SECRET"] = "test-admin-secret-not-for-production"
 # fixed Fernet key for tests only (encrypts admin TOTP secrets)
 os.environ["ADMIN_TOTP_ENCRYPTION_KEY"] = "q2gP0r3Hk3zQ0E0n3m1L9x8v7c6b5n4m3l2k1j0h9g8="
+os.environ["ADMIN_REQUIRE_2FA"] = "true"  # tests of the "false" setting switch it per test
 os.environ["SMTP_HOST"] = ""  # emails are logged, never sent
 os.environ["GROQ_API_KEY"] = ""  # never call the real LLM from tests
 os.environ["SEARCH_SOURCES"] = "wikipedia,hackernews,github"  # mocked per test; never the real APIs

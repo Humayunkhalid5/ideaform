@@ -17,6 +17,8 @@ class LoginIn(BaseModel):
 class SecondFactorIn(BaseModel):
     code: str | None = Field(default=None, max_length=10)
     recovery_code: str | None = Field(default=None, max_length=40)
+    # re-confirming with the password, allowed only when ADMIN_REQUIRE_2FA is off
+    password: str | None = Field(default=None, max_length=200)
 
 
 class EnrollIn(BaseModel):
@@ -27,7 +29,7 @@ class AcceptInviteIn(BaseModel):
     token: str = Field(max_length=200)
     full_name: str = Field(min_length=1, max_length=200)
     password: str = Field(max_length=200)
-    code: str = Field(max_length=10)
+    code: str | None = Field(default=None, max_length=10)  # required while 2FA is on
 
 
 class PasswordChangeIn(BaseModel):

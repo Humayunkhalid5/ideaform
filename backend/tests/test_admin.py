@@ -1,4 +1,4 @@
-"""Admin portal: sign-in with 2FA, lockout, token separation, RBAC matrix, audit, support,
+"""Admin portal: sign-in with 2FA (and with password only when it is off), lockout, token separation, RBAC matrix, audit, support,
 suspension, plans and usage."""
 
 from __future__ import annotations
@@ -142,6 +142,100 @@ def test_invite_enrol_and_two_step_login(admin_client, db_session):
     assert admin_client.post("/admin/v1/auth/2fa", json={"recovery_code": codes[0]}).status_code == 200
     admin_client.post("/admin/v1/auth/login", json={"email": "agent@example.com", "password": PASSWORD})
     assert admin_client.post("/admin/v1/auth/2fa", json={"recovery_code": codes[0]}).status_code == 401
+
+
+@pytest.fixture
+def two_step_off(monkeypatch):
+    """ADMIN_REQUIRE_2FA=false: email and password only."""
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "admin_require_2fa", False)
+
+
+def test_2fa_setting_defaults_by_environment():
+    from app.config import Settings
+
+    assert Settings(environment="production", admin_require_2fa=None).admin_2fa_required is True
+    assert Settings(environment="development", admin_require_2fa=None).admin_2fa_required is False
+    assert Settings(environment="production", admin_require_2fa=False).admin_2fa_required is False
+
+
+def test_password_only_login_when_2fa_is_off(admin_client, db_session, two_step_off):
+    make_admin(db_session, "plain@example.com", "support_agent")
+    assert admin_client.get("/admin/v1/auth/config").json() == {"require_2fa": False}
+    wrong = admin_client.post("/admin/v1/auth/login", json={"email": "plain@example.com", "password": "nope-nope-nope"})
+    assert wrong.status_code == 401
+    r = admin_client.post("/admin/v1/auth/login", json={"email": "Plain@Example.com", "password": PASSWORD})
+    assert r.status_code == 200, r.text
+    assert r.json()["step"] == "done" and r.json()["csrf_token"]
+    me = admin_client.get("/admin/v1/auth/me").json()
+    assert me["require_2fa"] is False and me["admin"]["email"] == "plain@example.com"
+    actions = db_session.scalars(select(AuditLog.after).where(AuditLog.action == "admin.login")).all()
+    assert {"method": "password"}.items() <= actions[-1].items()
+
+
+def test_password_login_still_locks_out_when_2fa_is_off(admin_client, db_session, two_step_off):
+    make_admin(db_session, "lock2@example.com", "support_agent")
+    for _ in range(5):
+        admin_client.post("/admin/v1/auth/login", json={"email": "lock2@example.com", "password": "wrong-password-1"})
+    r = admin_client.post("/admin/v1/auth/login", json={"email": "lock2@example.com", "password": PASSWORD})
+    assert r.status_code == 423
+
+
+def test_reauth_with_password_when_2fa_is_off(admin_client, db_session, client, two_step_off):
+    register_and_login(client, "target2@example.com")
+    target = db_session.scalar(select(User).where(User.email == "target2@example.com"))
+    admin = as_role(admin_client, db_session, "super_admin")
+    db_session.execute(AdminSession.__table__.update().where(AdminSession.admin_id == admin.id)
+                       .values(reauth_at=datetime.now(timezone.utc) - timedelta(hours=1)))
+    db_session.commit()
+    r = admin_client.request("DELETE", f"/admin/v1/users/{target.id}", json={"reason": "asked by user"})
+    assert r.status_code == 403 and "password" in r.json()["detail"]
+    assert admin_client.post("/admin/v1/auth/reauth", json={"password": "not-my-password"}).status_code == 401
+    assert admin_client.post("/admin/v1/auth/reauth", json={"password": PASSWORD}).status_code == 200
+    r = admin_client.request("DELETE", f"/admin/v1/users/{target.id}", json={"reason": "asked by user"})
+    assert r.status_code == 200, r.text
+
+
+def test_password_reauth_refused_while_2fa_is_on(admin_client, db_session):
+    as_role(admin_client, db_session, "super_admin")
+    assert admin_client.post("/admin/v1/auth/reauth", json={"password": PASSWORD}).status_code == 401
+
+
+def test_invite_without_authenticator_when_2fa_is_off(admin_client, db_session, two_step_off):
+    role = db_session.scalar(select(Role).where(Role.key == "support_agent"))
+    _, token = create_invite(db_session, "noqr@example.com", [role.id], None)
+    db_session.commit()
+    r = admin_client.post("/admin/v1/auth/invite/accept",
+                          json={"token": token, "full_name": "No QR", "password": PASSWORD})
+    assert r.status_code == 200, r.text
+    assert r.json()["recovery_codes"] == []
+    stored = db_session.scalar(select(AdminUser).where(AdminUser.email == "noqr@example.com"))
+    db_session.refresh(stored)
+    assert stored.status == "active" and stored.totp_enabled is False
+    r = admin_client.post("/admin/v1/auth/login", json={"email": "noqr@example.com", "password": PASSWORD})
+    assert r.json()["step"] == "done"
+
+
+def test_cli_creates_password_superadmin_only_when_2fa_is_off(engine, db_session, monkeypatch):
+    from app.admin import cli
+    from app.config import get_settings
+
+    monkeypatch.setattr(cli, "engine", engine)
+    monkeypatch.setattr(cli, "SessionLocal", sessionmaker(bind=engine, expire_on_commit=False))
+    settings = get_settings()
+    assert cli.main(["create-superadmin", "--email", "boss@example.com", "--password", PASSWORD]) == 2  # 2FA on
+    monkeypatch.setattr(settings, "admin_require_2fa", False)
+    assert cli.main(["create-superadmin", "--email", "boss@example.com", "--password", "Short@123"]) == 2
+    assert cli.main(["create-superadmin", "--email", "Boss@example.com", "--password", "Short@123",
+                     "--allow-weak-password"]) == 0
+    monkeypatch.setattr(settings, "environment", "production")
+    assert cli.main(["create-superadmin", "--email", "boss2@example.com", "--password", "Short@123",
+                     "--allow-weak-password"]) == 2
+    db_session.expire_all()
+    boss = db_session.scalar(select(AdminUser).where(AdminUser.email == "boss@example.com"))
+    assert boss.status == "active" and [r.key for r in boss.roles] == ["super_admin"]
+    assert admin_security.verify_password("Short@123", boss.password_hash)
 
 
 def test_lockout_after_five_failures_is_audited(admin_client, db_session):

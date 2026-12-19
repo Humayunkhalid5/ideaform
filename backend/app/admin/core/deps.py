@@ -106,7 +106,8 @@ def require_reauth(ctx: AdminContext = Depends(current_admin)) -> AdminContext:
     if reauth is None or datetime.now(timezone.utc) - reauth > window:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "Confirm it is you: enter a code from your authenticator app.",
+            "Confirm it is you: enter a code from your authenticator app."
+            if get_settings().admin_2fa_required else "Confirm it is you: enter your password again.",
             headers={"X-Reauth-Required": "true"},
         )
     return ctx
