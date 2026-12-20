@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 
 import { MotionFX } from "@/components/motion/MotionFX";
+import { QAAgentMount } from "@/components/qa/QAAgentMount";
 import { themeScript } from "@/components/ui/theme-toggle";
 import { APP_NAME, TAGLINE } from "@/lib/constants";
 
 import "./globals.css";
 import "./motion.css";
+
+// admin-only QA & Status panel; inlined at build time, so with the flag off nothing ships
+const QA_AGENT_ENABLED = process.env.NEXT_PUBLIC_ENABLE_QA_AGENT === "true";
 
 export const metadata: Metadata = {
   title: {
@@ -31,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <MotionFX />
         {children}
+        {QA_AGENT_ENABLED && <QAAgentMount />}
       </body>
     </html>
   );

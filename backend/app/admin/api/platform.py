@@ -123,7 +123,8 @@ def patch_source(source_id: uuid.UUID, payload: KbPatchIn, request: Request, db:
 @router.post("/kb/sources/{source_id}/reembed")
 def reembed_source(source_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
                    ctx: AdminContext = Depends(require("kb.manage"))) -> dict:
-    from app.services.knowledge.embeddings import get_embedder
+    from app.services.knowledge.embeddings import embedding_input, get_embedder
+    from app.services.knowledge.ingest import source_header
     from app.services.knowledge.vector_store import store_embeddings
 
     source = db.get(ResearchSource, source_id)
@@ -133,7 +134,8 @@ def reembed_source(source_id: uuid.UUID, request: Request, db: Session = Depends
                              .order_by(ResearchChunk.chunk_index)))
     db.execute(delete(Embedding).where(Embedding.chunk_id.in_([c.id for c in chunks])))
     embedder = get_embedder()
-    vectors = embedder.embed([f"{source.title}. {c.content}" for c in chunks])
+    header = source_header(source)  # the same text ingestion embeds
+    vectors = embedder.embed([embedding_input(source.title, c.content, header) for c in chunks])
     store_embeddings(db, [(c.id, v) for c, v in zip(chunks, vectors)], embedder.model_name)
     audit_admin(db, request, ctx, "kb.source_reembedded", "kb_source", source.id,
                 after={"chunks": len(chunks), "model": embedder.model_name})

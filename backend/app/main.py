@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api import advisor, auth, blueprint, evaluation, health, orchestration, places, projects, research, runs, versions
-from app.api import account, platform, support
+from app.api import account, platform, qa_agent, support
 from app.config import check_jwt_secret, get_settings
 
 settings = get_settings()
@@ -75,7 +75,7 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault(name, value)
     if not request.url.path.startswith(DOCS_PATHS):
         response.headers.setdefault("Content-Security-Policy", API_CSP)
-    if request.url.path.startswith(("/auth", "/projects", "/runs", "/geo", "/support", "/account")):
+    if request.url.path.startswith(("/auth", "/projects", "/runs", "/geo", "/support", "/account", "/qa-agent")):
         response.headers.setdefault("Cache-Control", "no-store")  # private data: never cached
     return response
 
@@ -109,6 +109,8 @@ app.include_router(runs.router)
 app.include_router(support.router)
 app.include_router(platform.router)
 app.include_router(account.router)
+# off unless ENABLE_QA_AGENT=true: every /qa-agent route answers 404 then
+app.include_router(qa_agent.router)
 
 
 @app.get("/")
