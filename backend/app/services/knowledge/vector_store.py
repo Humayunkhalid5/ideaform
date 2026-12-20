@@ -9,12 +9,16 @@ Works with either column type migration 0001 may have created:
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
+from app.services.knowledge.embeddings import get_embedder
+
+logger = logging.getLogger(__name__)
 
 # the column type never changes while the app runs, so the catalog is read once per database
 # instead of on every search
@@ -68,6 +72,31 @@ def store_embeddings(
     db.execute(stmt, params)
 
 
+# (database, model) pairs already checked: the warning is logged once per process, not per search
+_CHECKED: set[tuple[str, str]] = set()
+
+
+def embedding_counts(db: Session) -> dict[str, int]:
+    """How many stored vectors each model has."""
+    rows = db.execute(text("SELECT model_name, count(*) FROM embeddings GROUP BY model_name ORDER BY model_name"))
+    return {name: int(n) for name, n in rows.all()}
+
+
+def warn_about_other_models(db: Session, model_name: str) -> None:
+    """Log once when stored vectors belong to another model: search cannot see those chunks."""
+    key = (str(db.connection().engine.url), model_name)
+    if key in _CHECKED:
+        return
+    _CHECKED.add(key)
+    others = {name: n for name, n in embedding_counts(db).items() if name != model_name}
+    if others:
+        logger.warning(
+            "%d stored vectors belong to another embedding model (%s) and are ignored by semantic "
+            "search; the active model is %s. Run scripts/reembed_all.py to fix this.",
+            sum(others.values()), ", ".join(f"{name}: {n}" for name, n in others.items()), model_name,
+        )
+
+
 def semantic_search(
     db: Session,
     query_vector: list[float],
@@ -79,11 +108,17 @@ def semantic_search(
 
     ``where_sql`` is built by the retrieval layer from fixed fragments (never user
     text) and always contains the isolation rule; values travel in ``params``.
+
+    ``query_vector`` must come from the active embedder. Only vectors of that same model are
+    compared with it: a cosine between two models' vectors is a meaningless number.
     """
+    model_name = get_embedder().model_name
+    warn_about_other_models(db, model_name)
+    params = {**params, "active_model": model_name}
     base = (
         "FROM research_chunks c JOIN research_sources s ON s.id = c.source_id "
         "JOIN embeddings e ON e.chunk_id = c.id "
-        f"WHERE {where_sql}"
+        f"WHERE e.model_name = :active_model AND {where_sql}"
     )
     if uses_pgvector(db):
         rows = db.execute(

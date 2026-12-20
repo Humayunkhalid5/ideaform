@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 
 import pytest
 
@@ -62,11 +63,20 @@ class FindingsLLM(LLMProvider):
 
     def complete(self, messages, **kw) -> LLMResult:
         self.prompts.append(messages[1].content)
+        # cite the finding that really holds the payouts sentence: the quote is checked against it
+        payouts = re.search(r"\[(F\d+)\][^\n]*weekly payouts", messages[1].content)
         body = {"requirements": [
             {"req_type": "constraint", "description": "Students can request deletion of their personal data under GDPR",
-             "priority": "must", "reason": "Interviews note GDPR duties.", "finding_ids": ["F1"]},
+             "priority": "must", "reason": "Interviews note GDPR duties.", "finding_ids": ["F1"],
+             "evidence_quote": "students can request deletion of their personal data"},
             {"req_type": "functional", "description": "Tutors receive weekly payouts", "priority": "should",
-             "reason": "Tutors expect weekly payouts.", "finding_ids": ["[F1]"]},
+             "reason": "Tutors expect weekly payouts.", "finding_ids": [f"[{payouts[1] if payouts else 'F1'}]"],
+             "evidence_quote": "Tutors expect weekly payouts."},
+            {"req_type": "functional", "description": "Refund students within 24 hours", "priority": "must",
+             "reason": "Interviews ask for fast refunds.", "finding_ids": ["F1"],
+             "evidence_quote": "students said refunds must arrive within 24 hours"},  # not in F1: dropped
+            {"req_type": "functional", "description": "Tutors set their own hourly rate", "priority": "should",
+             "reason": "Tutors want control.", "finding_ids": ["F1"]},  # no quote at all: dropped
             {"req_type": "functional", "description": "Offer a crypto wallet", "priority": "could",
              "reason": "No source.", "finding_ids": []},  # nothing behind it: dropped
             {"req_type": "functional", "description": "Use keystone pricing for every lesson", "priority": "could",
@@ -104,9 +114,18 @@ def test_research_findings_become_requirements(client, auth, fake_llm, db_sessio
     db_session.commit()
     assert used >= 1 and "[F1]" in llm.prompts[0] and "verified reviews" in llm.prompts[0].lower()
     made = [r.description for r in rows]
-    assert made[:2] == ["Students can request deletion of their personal data under GDPR", "Tutors receive weekly payouts"]
+    # the payouts row stands only when its sentence reached the findings: its quote is checked there
+    payouts_found = "weekly payouts" in llm.prompts[0]
+    assert made[:2] == ["Students can request deletion of their personal data under GDPR",
+                        "Tutors receive weekly payouts"][: 2 if payouts_found else 1]
+    if not payouts_found:
+        assert "Tutors receive weekly payouts" not in made
     assert "Offer a crypto wallet" not in made  # no finding behind it
     assert "Use keystone pricing for every lesson" not in made  # no reason given
+    assert "Refund students within 24 hours" not in made  # hallucinated quote
+    assert "Tutors set their own hourly rate" not in made  # no verbatim quote
+    proof = rows[0].evidence[0]
+    assert proof["verified"] is True and proof["score"] >= 85 and "deletion" in proof["quote"]
     if expertise == "technical":  # the extracted spec already says this: not added twice
         assert "Students can search tutors by subject" not in made
     assert all(r.source == "research" and r.confirmed is confirmed for r in rows)
@@ -125,6 +144,7 @@ def test_research_findings_become_requirements(client, auth, fake_llm, db_sessio
                                 json={"requirements": [{"id": gdpr["id"], "confirmed": True}]}, headers=auth).json()
         row = next(r for r in accepted if r["id"] == gdpr["id"])
         assert row["confirmed"] and row["source"] == "research"  # accepted as is: label and evidence stay
+        assert payouts_found  # this project's findings hold the payouts sentence
         payout = next(r for r in reqs if "payouts" in r["description"])
         assert client.delete(f"/projects/{pid}/requirements/{payout['id']}", headers=auth).status_code == 200
         left = client.get(f"/projects/{pid}/requirements", headers=auth).json()

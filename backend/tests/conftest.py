@@ -26,6 +26,8 @@ os.environ["EMBEDDING_BACKEND"] = "hashing"  # no model download in tests
 os.environ["RERANKER_ENABLED"] = "false"
 os.environ["SCRAPER_MIN_DELAY_SECONDS"] = "0"
 os.environ["SCRAPER_PLAYWRIGHT_ENABLED"] = "false"
+os.environ["SEARCH_SOURCE_MAX_WAIT_SECONDS"] = "0"  # waits are mocked away, so never skip a source for one
+os.environ["CRAWL_CACHE_TTL_HOURS"] = "0"  # fakes differ per test; the page-cache test turns it on
 
 from tests.dotenv_values import load_test_database_url  # noqa: E402
 

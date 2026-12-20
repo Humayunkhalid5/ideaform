@@ -46,4 +46,9 @@ scripts/.probe_account.json
 
 # account data exports (ZIPs kept 7 days)
 backend/data/exports/
+# trained word2vec model (scripts/train_word2vec.py)
+backend/data/models/
 data/exports/
+
+# QA agent visual test reports (screenshots), removed after each run
+backend/data/qa_agent/

@@ -45,10 +45,16 @@ class Settings(BaseSettings):
     search_cache_ttl_hours: int = 168
 
     # knowledge engine (Phase 2)
-    embedding_backend: str = "sentence-transformers"  # sentence-transformers | hashing (tests)
+    # sentence-transformers | word2vec (trained from scratch) | hashing (tests)
+    embedding_backend: str = "sentence-transformers"
+    # folder of the model written by scripts/train_word2vec.py; relative to backend/
+    word2vec_model_path: str = "data/models/word2vec"
     hf_home: str | None = None  # where Hugging Face models are cached (default ~/.cache)
     reranker_enabled: bool = True
     chunk_words: int = 300
+    # embed each chunk with a [Category | Location | Entity | Source] line (stored text unchanged);
+    # after changing it run scripts/reembed_all.py so every vector is built the same way
+    embedding_chunk_header: bool = False  # benchmarked: MRR up, recall@10 down with word2vec
     chunk_overlap_words: int = 40
     retrieval_semantic_k: int = 30
     retrieval_keyword_k: int = 30
@@ -72,10 +78,16 @@ class Settings(BaseSettings):
     scraper_user_agent: str = "IdeaformBot/1.0 (educational research crawler; respects robots.txt)"
     scraper_respect_robots: bool = True
     scraper_min_delay_seconds: float = 2.0
+    # sites that publish a higher allowed request rate (Wikimedia: no fixed limit for reads at a
+    # modest, serial rate); robots.txt Crawl-delay still wins when it is longer
+    scraper_domain_delays: str = "wikipedia.org=1,wikimedia.org=1"
     scraper_max_pages_per_run: int = 40
     scraper_max_bytes_per_page: int = 2_000_000
     scraper_playwright_enabled: bool = True  # used only when playwright is installed
     scraper_min_words: int = 120
+    scraper_max_link_density: float = 0.5  # pages whose text is mostly link anchors are rejected
+    # rapidfuzz partial_ratio (0-100) a verbatim evidence quote needs against its source
+    grounding_min_score: float = 85.0
     # contact (email or URL) appended to the User-Agent; Wikimedia and SEC require one
     scraper_contact: str | None = None
 
@@ -85,6 +97,20 @@ class Settings(BaseSettings):
             return f"{self.scraper_user_agent} contact: {self.scraper_contact}"
         return self.scraper_user_agent
     scraper_timeout_seconds: int = 20
+    # wall-clock budget for one page over all its attempts (0 = none); one slow site never holds the crawl
+    scraper_page_budget_seconds: float = 6.0
+    # a page whose site only allows its next request later than this (robots.txt Crawl-delay) is skipped
+    # instead of waited for (0 = always wait)
+    scraper_max_domain_wait_seconds: float = 10.0
+    # a discovery API (Wikipedia, HN, GitHub, arXiv) that has not answered by then is left out of that query
+    search_source_timeout_seconds: float = 5.0
+    # longest a source may wait for its own rate-limit slot (GitHub: one search per 6.5 s) before
+    # it is left out of that query instead of holding the whole discovery step
+    search_source_max_wait_seconds: float = 7.0
+    # a source that answered 429 with a pause up to this long is waited for and asked once more
+    search_source_max_cooldown_seconds: float = 15.0
+    # pages read by the crawler are kept this long, so re-runs and new versions skip the download
+    crawl_cache_ttl_hours: int = 24
 
     # Phase 5: cost controls and orchestration budgets
     llm_cache_enabled: bool = True  # cache extraction replies by content hash
@@ -134,6 +160,18 @@ class Settings(BaseSettings):
     admin_lockout_minutes: int = 15
     admin_invite_hours: int = 48
     impersonation_minutes: int = 15
+
+    # QA & Status agent (/qa-agent): off by default; every route answers 404 while it is off.
+    # Allowed for product users whose email is listed here or who have an active admin
+    # portal account with the same email.
+    enable_qa_agent: bool = False
+    qa_agent_admin_emails: str = ""
+    qa_agent_web_url: str = "http://localhost:3000"  # what the visual test opens
+    qa_agent_api_url: str = "http://localhost:8000"  # how the visual test calls this API
+    qa_agent_timeout_seconds: int = 900  # the whole visual test run, then it is stopped
+    qa_agent_report_dir: str = "data/qa_agent"  # reports of visual runs, relative to backend/
+    # where `playwright install chromium` put the browser, when not the default folder
+    playwright_browsers_path: str | None = None
 
     # outgoing email (generic SMTP). Without SMTP_HOST, emails are written to the log instead.
     smtp_host: str | None = None

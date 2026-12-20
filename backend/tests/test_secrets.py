@@ -57,7 +57,8 @@ def test_frontend_only_exposes_the_api_url():
         if "node_modules" in path.parts or ".next" in path.parts:
             continue
         names |= set(re.findall(r"NEXT_PUBLIC_[A-Z_]+", path.read_text(encoding="utf-8", errors="ignore")))
-    assert names <= {"NEXT_PUBLIC_API_URL"}, names
+    # the QA agent flag is a plain on/off switch, not a secret
+    assert names <= {"NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_ENABLE_QA_AGENT"}, names
 
 
 def test_health_never_returns_keys(client):

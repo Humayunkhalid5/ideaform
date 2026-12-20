@@ -29,6 +29,8 @@ os.chdir(ROOT / "backend")
 from app.config import get_settings  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
 from app.services.knowledge import retrieval  # noqa: E402
+from app.services.knowledge.embeddings import get_embedder  # noqa: E402
+from app.services.knowledge.vector_store import embedding_counts  # noqa: E402
 
 MODES = [
     ("keyword", dict(mode="keyword", rerank=False)),
@@ -57,6 +59,8 @@ def score(passages, labels: list[str]) -> dict:
 
 def main() -> None:
     settings = get_settings()
+    model_name = get_embedder().model_name  # the active embedder, whichever backend is selected
+    reranker = settings.reranker_model if settings.reranker_enabled else "off"
     # one passage per source would hide multi-passage hits; allow a few per source
     labelled = json.loads(QUERIES.read_text(encoding="utf-8"))["queries"]
     db = SessionLocal()
@@ -64,6 +68,11 @@ def main() -> None:
     per_query: dict[str, dict] = {}
     timings: dict[str, float] = {}
     try:
+        stored = embedding_counts(db)
+        if set(stored) != {model_name}:
+            raise SystemExit(f"stored vectors are {stored} but the active model is {model_name}; "
+                             "run scripts/reembed_all.py first")
+        print(f"embedding model: {model_name}   reranker: {reranker}")
         for name, opts in MODES:
             totals = {"p@5": 0.0, "r@10": 0.0, "mrr": 0.0, "ndcg@10": 0.0}
             started = time.perf_counter()
@@ -86,8 +95,8 @@ def main() -> None:
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     meta = {
         "queries": len(labelled),
-        "embedding_model": settings.embedding_model,
-        "reranker_model": settings.reranker_model,
+        "embedding_model": model_name,
+        "reranker_model": reranker,
         "semantic_k": settings.retrieval_semantic_k,
         "keyword_k": settings.retrieval_keyword_k,
         "max_per_source": settings.retrieval_max_per_source,
@@ -105,7 +114,7 @@ def main() -> None:
     for name, row in table.items():
         lines.append(f"| {name} | {row['p@5']:.3f} | {row['r@10']:.3f} | {row['mrr']:.3f} | "
                      f"{row['ndcg@10']:.3f} | {timings[name]:.0f} |")
-    lines += ["", f"Models: {settings.embedding_model} (vectors), {settings.reranker_model} (reranker).",
+    lines += ["", f"Models: {model_name} (vectors), {reranker} (reranker).",
               f"Generated {datetime.now():%Y-%m-%d %H:%M} by scripts/eval_retrieval.py."]
     (RESULTS / f"retrieval_{stamp}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (RESULTS / "retrieval_latest.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

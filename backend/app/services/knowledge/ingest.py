@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models.research import ResearchChunk, ResearchSource
-from app.services.knowledge.embeddings import get_embedder
+from app.services.knowledge.embeddings import chunk_header, embedding_input, get_embedder
 from app.services.knowledge.text import chunk_text, clean_text, content_hash, word_count
 from app.services.knowledge.vector_store import store_embeddings
 
@@ -40,6 +40,7 @@ class DocumentIn:
     licence_note: str | None = None
     attribution: str | None = None
     category: str | None = None  # business | software | technology | general
+    location: str | None = None  # where the entity is, when the source says so
     adapter: str | None = None
     restricted: bool = False
     user_id: uuid.UUID | None = None
@@ -67,6 +68,21 @@ def _validate(doc: DocumentIn) -> str | None:
         if not (doc.licence_note and doc.attribution):
             return "licence and attribution are required for KB-A/B"
     return None
+
+
+def embedding_header(*, category: str | None, location: str | None, entity: str | None, url: str | None) -> str:
+    """The metadata line embedded with a chunk, or "" when ``EMBEDDING_CHUNK_HEADER`` is off.
+
+    Ingestion, the admin re-embed and ``scripts/reembed_all.py`` all use it, so a chunk gets the
+    same vector whichever path embedded it.
+    """
+    if not get_settings().embedding_chunk_header:
+        return ""
+    return chunk_header(category=category, location=location, entity=entity, url=url)
+
+
+def source_header(source: ResearchSource) -> str:
+    return embedding_header(category=source.category, location=source.location, entity=source.title, url=source.url)
 
 
 def find_duplicate(db: Session, digest: str, project_id: uuid.UUID | None) -> uuid.UUID | None:
@@ -112,6 +128,7 @@ def ingest_document(db: Session, doc: DocumentIn, *, min_words: int = 20) -> Ing
         adapter=doc.adapter,
         content_hash=digest,
         category=doc.category,
+        location=doc.location,
     )
     db.add(source)
     db.flush()
@@ -134,7 +151,9 @@ def ingest_document(db: Session, doc: DocumentIn, *, min_words: int = 20) -> Ing
     db.flush()
 
     embedder = get_embedder()
-    # title is prepended for the vector only, which helps short passages match
-    vectors = embedder.embed([f"{source.title}. {row.content}" for row in chunk_rows])
+    # the metadata header and the title are prepended for the vector only (the stored text and
+    # keyword index stay as written), which helps short passages match their entity and place
+    header = source_header(source)
+    vectors = embedder.embed([embedding_input(source.title, row.content, header) for row in chunk_rows])
     store_embeddings(db, [(row.id, vec) for row, vec in zip(chunk_rows, vectors)], embedder.model_name)
     return IngestResult("created", source_id=source.id, chunks=len(chunk_rows))
