@@ -20,6 +20,7 @@ import logging
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
@@ -52,7 +53,7 @@ _nominatim_last = [0.0]
 
 
 def _client() -> httpx.Client:
-    return sources.make_client()
+    return sources.make_client(timeout=TIMEOUT)  # places lookups keep their longer timeout
 
 
 def _key(provider: str, query: str, n: int) -> str:
@@ -89,6 +90,8 @@ def _store(db: Session, provider: str, query: str, n: int, payload: list[dict], 
 
 # ------------------------------------------------------------------ research discovery
 
+MAX_PARALLEL_QUERIES = 2  # research queries whose API calls run at the same time (more trips Wikipedia's 429)
+
 
 class OpenWebProvider(SearchProvider):
     """Wikipedia, Hacker News, GitHub and arXiv discovery through official APIs, no key needed."""
@@ -106,12 +109,42 @@ class OpenWebProvider(SearchProvider):
         row, fresh = _cached(db, self.name, query, max_results)
         if row is not None and fresh:
             return [SearchHit(**{**h, "origin": "cache"}) for h in row.results]
-        found, counts, answered = [], {}, False
+        found, counts, answered = self._discover(query, max_results)
+        return self._finish(db, query, max_results, category, row, found, counts, answered)
+
+    def _discover(self, query: str, max_results: int) -> tuple[list, dict, bool]:
+        """The network half of a search (no database access, so it can run in a thread)."""
         try:
             with self._client() as client:
-                found, counts, answered = sources.search_all(client, query, max_results, self._sources)
+                return sources.search_all(client, query, max_results, self._sources)
         except Exception as exc:  # noqa: BLE001 - discovery never stops research
             logger.warning("open-web discovery failed for %r: %s", query[:80], exc)
+            return [], {}, False
+
+    def search_many(self, db: Session, queries: list[str], *, max_results: int,
+                    category: str | None = None) -> list[list[SearchHit]]:
+        """Several queries at once: cache reads and writes stay on this thread, the API calls of
+        the queries that missed the cache run side by side. Same results as one ``search`` per
+        query (each API host keeps its own interval)."""
+        out: list[list[SearchHit] | None] = [None] * len(queries)
+        rows: dict[int, SearchCache | None] = {}
+        for i, query in enumerate(queries):
+            row, fresh = _cached(db, self.name, query, max_results)
+            if row is not None and fresh:
+                out[i] = [SearchHit(**{**h, "origin": "cache"}) for h in row.results]
+            else:
+                rows[i] = row
+        todo = list(rows)
+        if todo:
+            with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_QUERIES, len(todo)),
+                                    thread_name_prefix="discover") as pool:
+                found = list(pool.map(lambda i: self._discover(queries[i], max_results), todo))
+            for i, (hits, counts, answered) in zip(todo, found):
+                out[i] = self._finish(db, queries[i], max_results, category, rows[i], hits, counts, answered)
+        return [hits or [] for hits in out]
+
+    def _finish(self, db: Session, query: str, max_results: int, category: str | None,
+                row: SearchCache | None, found: list, counts: dict, answered: bool) -> list[SearchHit]:
         record_lookups(db, counts)
         hits = [SearchHit(url=f.url, title=f.title, snippet=f.snippet, score=f.score,
                           published_date=f.published_date, origin=f.origin) for f in found]

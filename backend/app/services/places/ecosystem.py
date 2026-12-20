@@ -28,6 +28,9 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.schemas.places import GeoPlace, Listing, PlacesOut, Proof
+from app.services.knowledge.grounding import (
+    canonical_url, dedupe_records, normalize_for_match, normalize_location, normalize_phone,
+)
 from app.services.places import directory, geocoder, website
 from app.services.places.classify import (
     CAN_OFFER_SPACE, WIKIDATA_CLASSES, WIKIDATA_SKIP, classify, name_words, offers_space,
@@ -493,7 +496,54 @@ def places(db: Session, area: GeoPlace, *, web: bool = False, refresh: bool = Fa
 def _for_area(result: PlacesOut, area: GeoPlace) -> PlacesOut:
     """Distances are measured from this area's own point, also for a shared cache entry."""
     result.area_id = area.id
+    result.listings = tidy_listings(result.listings)
     for x in result.listings:
         x.distance_m = distance_m(area.lat, area.lon, x.lat, x.lon)
     result.listings.sort(key=lambda x: x.distance_m)
     return result
+
+
+# a shared website and name 300 m apart is one place mapped twice; farther, it is a chain's branch
+SAME_SITE_METRES = 300
+_FILLED = ("name", "address", "phone", "website", "opening_hours")
+
+
+def _filled(x: Listing) -> int:
+    """Non-empty fields: each is copied from a source, so this counts verified fields."""
+    return sum(bool(getattr(x, f)) for f in _FILLED) + int(not x.approximate)
+
+
+def _merge(kept: Listing, other: Listing) -> None:
+    seen = {(canonical_url(p.url), normalize_for_match(p.snippet)) for p in kept.proofs}
+    for proof in other.proofs:
+        key = (canonical_url(proof.url), normalize_for_match(proof.snippet))
+        if key not in seen:
+            seen.add(key)
+            kept.proofs.append(proof)
+    for f in ("phone", "website", "opening_hours"):
+        if not getattr(kept, f) and getattr(other, f):
+            setattr(kept, f, getattr(other, f))
+    kept.offers_rent = kept.offers_rent or other.offers_rent
+
+
+def tidy_listings(listings: list[Listing]) -> list[Listing]:
+    """Normalised fields, and one listing per place.
+
+    Phones become ``+<digits>`` or digits, websites lose tracking parameters and trailing
+    slashes, addresses get single spaces and commas. Listings that share (website, name) close
+    by, or (name, address), are merged: the one with the most filled fields stays and keeps
+    every proof of the others.
+    """
+    for x in listings:
+        x.phone = normalize_phone(x.phone)
+        x.website = canonical_url(x.website, keep_www=True) if x.website else ""
+        x.address = normalize_location(x.address) or x.address
+    return dedupe_records(
+        listings,
+        url=lambda x: x.website,
+        name=lambda x: x.name,
+        address=lambda x: x.address,
+        score=_filled,
+        merge=_merge,
+        same_url_ok=lambda a, b: distance_m(a.lat, a.lon, b.lat, b.lon) <= SAME_SITE_METRES,
+    )

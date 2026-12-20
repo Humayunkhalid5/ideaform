@@ -22,7 +22,9 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models.project import Project, ProjectRequirement, ProjectVersion
+from app.models.research import ResearchSource
 from app.services.knowledge.embeddings import embed_texts
 from app.services.knowledge.focus import (
     STRONG_HITS,
@@ -33,6 +35,7 @@ from app.services.knowledge.focus import (
     sentences,
     terms_of,
 )
+from app.services.knowledge.grounding import merge_quotes, verify_quote
 from app.services.knowledge.retrieval import Scope, search
 from app.services.llm import ChatMessage, generate_json, get_llm
 from app.services.llm.base import LLMError, LLMResult, LLMTier
@@ -51,6 +54,9 @@ class Suggestion(BaseModel):
     priority: Literal["must", "should", "could"] = "should"
     reason: str = Field(default="", max_length=400)
     finding_ids: list[str] = Field(default_factory=list)
+    # the words of a cited finding that support it, copied verbatim; checked against the
+    # finding with rapidfuzz before the row is stored (knowledge.grounding)
+    evidence_quote: str = Field(default="", max_length=400)
 
     @field_validator("req_type", mode="before")
     @classmethod
@@ -88,7 +94,9 @@ tactics, management advice); if the findings are only that, return an empty list
 Every suggestion needs a reason; a suggestion you cannot justify from a finding is not one.
 Each: req_type (functional, non_functional, constraint, assumption), description (one
 specific, testable sentence), priority (must, should, could), reason (one sentence: what the
-finding shows), finding_ids."""
+finding shows), finding_ids, evidence_quote (5-40 words copied EXACTLY, character for
+character, from one cited finding; never paraphrase. A suggestion whose quote is not in its
+findings is discarded)."""
 
 
 def gather_findings(db: Session, project: Project, version: ProjectVersion, requirements: list[dict]
@@ -138,6 +146,7 @@ def gather_findings(db: Session, project: Project, version: ProjectVersion, requ
                     "title": p.title,
                     "url": p.url,
                     "kb": p.kb,
+                    "source_id": p.source_id,
                 })
                 if len(findings) >= MAX_FINDINGS:
                     return findings, profile
@@ -188,6 +197,11 @@ def suggest_requirements(
         cited = [by_id[i] for i in s.finding_ids if i in by_id]
         if not cited or not s.reason.strip() or _duplicate(s.description, existing):
             continue  # no evidence or no stated reason behind it, or already in the spec
+        grounded = _ground(s, cited)
+        if grounded is None:
+            continue  # its quote is not in the findings it cites: the claim is not proven
+        finding, score = grounded
+        _record_quote(db, finding, s.evidence_quote.strip(), score)
         row = ProjectRequirement(
             version_id=version.id,
             req_type=s.req_type,
@@ -197,13 +211,39 @@ def suggest_requirements(
             confirmed=auto,  # non-technical: IdeaForm adds it; technical: waits for the user
             rationale=s.reason.strip() or None,
             evidence=[{"title": f.get("title"), "url": f.get("url"), "excerpt": f["excerpt"],
-                       "need": f.get("need")} for f in cited],
+                       "need": f.get("need"),
+                       **({"quote": s.evidence_quote.strip(), "verified": True, "score": score}
+                          if f is finding else {})} for f in cited],
         )
         db.add(row)
         rows.append(row)
         existing.append(set(terms_of(row.description)))
     db.flush()
     return rows, result, len(findings)
+
+
+def _ground(s: Suggestion, cited: list[dict]) -> tuple[dict, float] | None:
+    """(the cited finding that contains the quote, match score), or None and a warning."""
+    best: tuple[dict, float] | None = None
+    for f in cited:
+        check = verify_quote(s.evidence_quote, f["excerpt"], get_settings().grounding_min_score)
+        if check.verified and (best is None or check.score > best[1]):
+            best = (f, check.score)
+    if best is None:
+        logger.warning("grounding: dropped research suggestion whose quote is not in its findings",
+                       extra={"grounding": {"description": s.description[:200], "quote": s.evidence_quote[:200],
+                                            "findings": [f["id"] for f in cited]}})
+    return best
+
+
+def _record_quote(db: Session, finding: dict, quote: str, score: float) -> None:
+    """Keep the verified quote on its source, so RAG citations can show the proof."""
+    source = db.get(ResearchSource, finding["source_id"]) if finding.get("source_id") else None
+    if source is None:
+        return
+    entry = {"quote": quote, "url": finding.get("url"), "score": score, "finding": finding["excerpt"][:380]}
+    source.evidence_quotes = merge_quotes(source.evidence_quotes or [], [entry])
+    source.verified = True
 
 
 def pending_suggestions(db: Session, version_id: uuid.UUID) -> list[ProjectRequirement]:

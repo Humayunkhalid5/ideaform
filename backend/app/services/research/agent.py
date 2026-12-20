@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -56,6 +57,29 @@ def _interleave(per_query: list[list[SearchHit]], limit: int) -> list[SearchHit]
                 if len(out) >= limit:
                     return out
     return out
+
+
+_SIDE_POOL: ThreadPoolExecutor | None = None
+
+
+def _side_pool() -> ThreadPoolExecutor:
+    global _SIDE_POOL
+    if _SIDE_POOL is None:
+        _SIDE_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="findings")
+    return _SIDE_POOL
+
+
+def _findings_in_own_session(project_id: uuid.UUID, version_id: uuid.UUID):
+    """``suggest_requirements`` on its own session: (rows added, model call, findings used)."""
+    from app.db.session import SessionLocal
+    from app.models.project import Project, ProjectVersion
+
+    with SessionLocal() as session:
+        project = session.get(Project, project_id)
+        version = session.get(ProjectVersion, version_id)
+        rows, result, used = suggest_requirements(session, project, version)
+        session.commit()
+        return len(rows), result, used
 
 
 def run_research(
@@ -109,10 +133,14 @@ def run_research(
         provider = provider or get_search_provider()
         per_query: list[list[SearchHit]] = []
         query_log = []
-        for q in queries:
-            hits = provider.search(
-                db, q.query, max_results=settings.search_max_results, category=project.category
-            )
+        many = getattr(provider, "search_many", None)
+        if callable(many) and len(queries) > 1:  # the queries' API calls run side by side
+            found = many(db, [q.query for q in queries], max_results=settings.search_max_results,
+                         category=project.category)
+        else:
+            found = [provider.search(db, q.query, max_results=settings.search_max_results,
+                                     category=project.category) for q in queries]
+        for q, hits in zip(queries, found):
             per_query.append(hits)
             query_log.append(
                 {
@@ -176,6 +204,13 @@ def run_research(
         db.commit()
         mark("crawl")
 
+        # the requirement findings (retrieval + one model call) do not read the evidence below, so
+        # they run on their own session while the evidence searches run here
+        findings_job = None
+        if version.structured_idea is not None and not quick:
+            db.commit()  # the pages just stored must be visible to the other session
+            findings_job = _side_pool().submit(_findings_in_own_session, project.id, version.id)
+
         scope = Scope(user_id=project.user_id, project_id=project.id)
         evidence = []
         unanswered = []
@@ -196,15 +231,15 @@ def run_research(
                 unanswered.append(q.query)
         mark("evidence")
 
-        suggested, findings_result, findings_used = [], None, 0
-        if version.structured_idea is not None and not quick:
-            suggested, findings_result, findings_used = suggest_requirements(db, project, version)
-            db.commit()
+        suggested, findings_result, findings_used = 0, None, 0
+        if findings_job is not None:
+            suggested, findings_result, findings_used = findings_job.result()
+            db.expire(version, ["requirements"])  # requirement rows were added by the other session
         mark("findings")
 
         summary = {
-            "requirements_suggested": len(suggested),
-            "requirements_added": len(suggested) if project.expertise == "non_technical" else 0,
+            "requirements_suggested": suggested,
+            "requirements_added": suggested if project.expertise == "non_technical" else 0,
             "findings": findings_used,
             "queries": query_log,
             "pages_requested": stats.requested,

@@ -6,22 +6,27 @@ status, timing and content hash, whether or not it was stored.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 import uuid
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models.scrape import CrawlPage, ScrapeJob
+from app.models.search import SearchCache
 from app.services.knowledge.ingest import DocumentIn, ingest_document
 from app.services.knowledge.text import clean_text, content_hash, jaccard, shingles
 from app.services.scrapers import adapters, netguard
 from app.services.scrapers.fetcher import FetchResult, fetch
-from app.services.scrapers.guard import DomainRateLimiter, RobotsCache, domain_of
+from app.services.scrapers.guard import (DomainRateLimiter, RobotsCache, domain_of, parse_domain_delays,
+                                         shared_robots)
 from app.services.scrapers.quality import check_quality
 
 logger = logging.getLogger(__name__)
@@ -42,6 +47,8 @@ class CrawlTarget:
 # pages fetched at the same time; the database work stays on the calling thread, so this is
 # network latency that overlaps, not extra load
 FETCH_CONCURRENCY = 8
+PAGE_CACHE = "crawl_page"  # search_cache provider for pages already read (CRAWL_CACHE_TTL_HOURS)
+PAGE_CACHE_CHARS = 200_000
 
 
 @dataclass
@@ -63,6 +70,8 @@ class _Prepared:
     extracted: object | None = None
     adapter: object | None = None
     domain: str | None = None
+    cached: bool = False  # read from the page cache, not downloaded
+    raw_size: int = 0
 
 
 @dataclass
@@ -124,14 +133,20 @@ class Crawler:
         self.project_id = project_id
         self.category = category
         self.topic_terms = topic_terms
-        self.robots = robots or RobotsCache(settings.crawler_user_agent)
-        self.limiter = limiter or DomainRateLimiter(settings.scraper_min_delay_seconds)
+        self.robots = robots or shared_robots(settings.crawler_user_agent)
+        self.limiter = limiter or DomainRateLimiter(
+            settings.scraper_min_delay_seconds,
+            overrides=parse_domain_delays(settings.scraper_domain_delays) if settings.scraper_min_delay_seconds else {},
+        )
         self.fetch = fetcher
         self.deadline = deadline
         self.max_pages = settings.scraper_max_pages_per_run
         self.min_words = settings.scraper_min_words
         self.respect_robots = settings.scraper_respect_robots
+        self.max_link_density = settings.scraper_max_link_density
         self._domain_sigs: dict[str, list[set[str]]] = {}
+        self._digests: set[str] = set()  # exact page texts already handled in this crawl
+        self._cache: dict[str, dict] = {}
 
     def _log(self, target: CrawlTarget, **fields) -> CrawlPage:
         page = CrawlPage(
@@ -184,25 +199,98 @@ class Crawler:
             except Exception:  # noqa: BLE001 - progress must never stop the crawl
                 self.db.rollback()
 
+        self._cache = self._load_cache(queue)
+        # a sliding window: up to FETCH_CONCURRENCY pages download at once and a finished slot is
+        # refilled at once (no waiting for the slowest page of a batch); pages are still stored in
+        # the planned order, and every page has its own time budget (fetcher.fetch)
+        pool = ThreadPoolExecutor(max_workers=FETCH_CONCURRENCY, thread_name_prefix="crawl")
+        pending: deque = deque()
         position = 0
-        while position < len(queue):
-            if self.deadline is not None and time.monotonic() > self.deadline:
-                logger.info("crawl deadline reached; stopping with partial results")
-                break
-            room = self.max_pages - stats.fetched
-            if room <= 0:
-                break
-            window = queue[position:position + min(FETCH_CONCURRENCY, room)]
-            position += len(window)
-            with ThreadPoolExecutor(max_workers=len(window), thread_name_prefix="crawl") as pool:
-                prepared = list(pool.map(self._prepare, window))
-            for item in prepared:
+        try:
+            while True:
+                while (position < len(queue) and len(pending) < FETCH_CONCURRENCY
+                       and stats.fetched + len(pending) < self.max_pages
+                       and not (self.deadline is not None and time.monotonic() > self.deadline)):
+                    pending.append(pool.submit(self._prepare, queue[position]))
+                    position += 1
+                if not pending:
+                    if position < len(queue) and self.deadline is not None and time.monotonic() > self.deadline:
+                        logger.info("crawl deadline reached; stopping with partial results")
+                    break
+                item = pending.popleft().result()
                 stats.requested += 1
                 self._store(item, stats)
                 publish()
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
 
         publish()
         return stats
+
+    # ------------------------------------------------------------ page cache
+
+    @staticmethod
+    def _cache_key(url: str) -> str:
+        return hashlib.sha256(f"{PAGE_CACHE}|{url}".encode()).hexdigest()
+
+    def _load_cache(self, queue: list[CrawlTarget]) -> dict[str, dict]:
+        """Pages read in the last ``CRAWL_CACHE_TTL_HOURS`` (any project), by URL."""
+        ttl = get_settings().crawl_cache_ttl_hours
+        if ttl <= 0 or not queue:
+            return {}
+        keys = {self._cache_key(t.url): t.url for t in queue}
+        try:
+            rows = self.db.scalars(select(SearchCache).where(SearchCache.provider == PAGE_CACHE,
+                                                             SearchCache.cache_key.in_(list(keys)))).all()
+        except Exception:  # noqa: BLE001 - the cache is an optimisation only
+            self.db.rollback()
+            return {}
+        fresh_after = _utcnow() - timedelta(hours=ttl)
+        out = {}
+        for row in rows:
+            if row.created_at >= fresh_after and row.results:
+                out[keys[row.cache_key]] = row.results[0]
+        return out
+
+    def _save_cache(self, item: _Prepared) -> None:
+        ex = item.extracted
+        if get_settings().crawl_cache_ttl_hours <= 0 or item.cached or ex is None:
+            return
+        payload = {
+            "title": ex.title, "text": item.text[:PAGE_CACHE_CHARS], "publisher": ex.publisher,
+            "published_at": ex.published_at.isoformat() if ex.published_at else None,
+            "licence_note": ex.licence_note, "source_type": ex.source_type,
+            "link_density": getattr(ex, "link_density", 0.0), "raw_size": item.raw_size,
+            "common": item.common,
+        }
+        try:
+            with self.db.begin_nested():
+                self.db.merge(SearchCache(cache_key=self._cache_key(item.target.url), provider=PAGE_CACHE,
+                                          query=item.target.url[:1000], results=[payload], created_at=_utcnow()))
+        except Exception as exc:  # noqa: BLE001
+            logger.info("page cache write failed for %s: %s", item.target.url, exc)
+
+    def _from_cache(self, item: _Prepared, hit: dict) -> _Prepared:
+        published = hit.get("published_at")
+        item.extracted = adapters.Extracted(
+            title=hit.get("title") or "", text=hit.get("text") or "",
+            published_at=date.fromisoformat(published) if published else None,
+            publisher=hit.get("publisher"), licence_note=hit.get("licence_note") or "",
+            source_type=hit.get("source_type") or "web", link_density=hit.get("link_density") or 0.0,
+        )
+        item.fetched, item.cached = True, True
+        item.common = dict(hit.get("common") or {}, fetch_ms=0)
+        text = clean_text(item.extracted.text)
+        item.digest = content_hash(text)
+        item.raw_size = hit.get("raw_size") or len(text)
+        # the topic check depends on the project, so it runs again on the cached text
+        reason = check_quality(text, raw_size=item.raw_size, min_words=self.min_words, topic_terms=self.topic_terms,
+                               link_density=item.extracted.link_density, max_link_density=self.max_link_density)
+        if reason:
+            item.skip_reason = reason
+            return item
+        item.outcome, item.text = "page", text
+        return item
 
     def _prepare(self, target: CrawlTarget) -> _Prepared:
         """The network half of one page: guard, robots.txt, fetch, extract, quality, dedupe.
@@ -221,13 +309,23 @@ class Crawler:
             item.skip_reason = f"blocked: {blocked}"
             return item
 
+        hit = self._cache.get(target.url)
+        if hit is not None:
+            return self._from_cache(item, hit)
+
         decision = self.robots.check(fetch_url)
         if not decision.allowed and (self.respect_robots or decision.reason != "disallowed by robots.txt"):
             item.outcome = "robots"
             item.skip_reason = decision.reason
             return item
 
-        self.limiter.wait(domain, decision.crawl_delay)
+        max_wait = get_settings().scraper_max_domain_wait_seconds
+        waited = self.limiter.wait(domain, decision.crawl_delay, max_wait=max_wait if max_wait > 0 else None)
+        if waited is None:
+            # the site's Crawl-delay (Hacker News asks for 30 s) puts its next allowed request too far
+            # away: skip the page rather than hold the crawl; the delay itself is never shortened
+            item.skip_reason = f"crawl delay: next allowed request more than {max_wait:g} s away"
+            return item
         result = self.fetch(fetch_url)
         item.fetched = True
         if result.ok and result.content_type in (None, "text/html") and len(result.body) < 3_000:
@@ -256,8 +354,10 @@ class Crawler:
 
         text = clean_text(extracted.text)
         digest = content_hash(text)
+        item.raw_size = len(result.body)
         reason = check_quality(
-            text, raw_size=len(result.body), min_words=self.min_words, topic_terms=self.topic_terms
+            text, raw_size=len(result.body), min_words=self.min_words, topic_terms=self.topic_terms,
+            link_density=getattr(extracted, "link_density", 0.0), max_link_density=self.max_link_density,
         )
         if reason:
             item.skip_reason = reason
@@ -290,6 +390,14 @@ class Crawler:
                       content_hash=item.digest, **item.common)
             return
 
+        # exact duplicate of a page already handled in this crawl (mirrors, ?ref= variants):
+        # skipped before shingling, ingest, chunking or any model call
+        if item.digest in self._digests:
+            stats.duplicates += 1
+            self._log(target, skip_reason="duplicate content", content_hash=item.digest, **item.common)
+            return
+        self._digests.add(item.digest)
+
         extracted, adapter, domain = item.extracted, item.adapter, item.domain
         sig = shingles(item.text[:20_000])
         seen_sigs = self._domain_sigs.setdefault(domain, [])
@@ -299,6 +407,7 @@ class Crawler:
                       content_hash=item.digest, **item.common)
             return
         seen_sigs.append(sig)
+        self._save_cache(item)
         outcome = ingest_document(
             self.db,
             DocumentIn(

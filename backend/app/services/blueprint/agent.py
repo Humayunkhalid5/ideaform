@@ -297,6 +297,27 @@ def knowledge_support(db: Session, project: Project, structured: dict | None, *,
 # ------------------------------------------------------------------ run
 
 
+_PLACES_POOL = None
+
+
+def _places_pool():
+    global _PLACES_POOL
+    if _PLACES_POOL is None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        _PLACES_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="places")
+    return _PLACES_POOL
+
+
+def _places_in_own_session(location: str) -> list[dict]:
+    from app.db.session import SessionLocal
+
+    with SessionLocal() as session:
+        places = openweb.local_places(session, location)
+        session.commit()  # keeps the search cache rows
+        return places
+
+
 def run_blueprint(
     db: Session,
     project_id: uuid.UUID,
@@ -345,9 +366,16 @@ def run_blueprint(
             if set(wanted) & generators.USES_LOCAL_SUPPORT
             else []
         )
+        # OpenStreetMap places can take tens of seconds (Overpass): look them up on the side while
+        # the sections before the launch plan are written, and wait for them only when it is next
+        places_job = (
+            _places_pool().submit(_places_in_own_session, project.location)
+            if set(wanted) & generators.USES_LOCAL_SUPPORT and project.location and len(wanted) > 1
+            else None
+        )
         places = (
             openweb.local_places(db, project.location)
-            if set(wanted) & generators.USES_LOCAL_SUPPORT and project.location
+            if set(wanted) & generators.USES_LOCAL_SUPPORT and project.location and places_job is None
             else []
         )
         local += place_sources(places, project.location or "", start=len(local) + 1)
@@ -383,6 +411,16 @@ def run_blueprint(
         made: dict[str, int] = {}
         latest = latest_artifacts(db, version.id)
         for artifact_type in wanted:
+            if artifact_type in generators.USES_LOCAL_SUPPORT and places_job is not None:
+                try:
+                    places = places_job.result(timeout=openweb.OVERPASS_BUDGET_SECONDS + 30)
+                except Exception as exc:  # noqa: BLE001 - the plan is written without places
+                    logger.info("places lookup failed: %s", exc)
+                    places = []
+                places_job = None
+                ctx.local_places = places
+                ctx.local_support = local + place_sources(places, project.location or "", start=len(local) + 1)
+                ctx.local_search = "ok" if ctx.local_support else "empty"
             upstream = {t: _upstream(row) for t, row in latest.items()}
             section = generators.generate_section(
                 provider or get_llm(),

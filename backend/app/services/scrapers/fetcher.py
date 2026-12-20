@@ -1,4 +1,9 @@
-"""HTTP fetcher: identifying User-Agent, size and type caps, 3 retries with backoff."""
+"""HTTP fetcher: identifying User-Agent, size and type caps, 3 retries with backoff.
+
+Each page also has a wall-clock budget (``SCRAPER_PAGE_BUDGET_SECONDS``, 6 s by default) over
+all its attempts: httpx timeouts are per connect/read, so a slow server that trickles bytes, or
+three timed-out attempts, could otherwise hold a crawl slot for a minute.
+"""
 
 from __future__ import annotations
 
@@ -35,14 +40,18 @@ class FetchResult:
         return self.body.decode("utf-8", errors="replace")
 
 
-def fetch(url: str, *, client: httpx.Client | None = None, attempts: int = 3) -> FetchResult:
+def fetch(url: str, *, client: httpx.Client | None = None, attempts: int = 3,
+          budget: float | None = None) -> FetchResult:
     settings = get_settings()
+    budget = settings.scraper_page_budget_seconds if budget is None else budget
+    deadline = time.perf_counter() + budget if budget and budget > 0 else None
     reason = blocked_reason(url)  # SSRF: never fetch internal or private addresses
     if reason:
         return FetchResult(url=url, error=f"blocked: {reason}")
     own = client is None
+    timeout = min(settings.scraper_timeout_seconds, budget) if deadline else settings.scraper_timeout_seconds
     client = client or httpx.Client(
-        timeout=settings.scraper_timeout_seconds,
+        timeout=timeout,
         follow_redirects=True,
         event_hooks={"request": [check_request]},  # every redirect hop is checked too
         headers={
@@ -76,6 +85,9 @@ def fetch(url: str, *, client: httpx.Client | None = None, attempts: int = 3) ->
                             break
                         chunks, size = [], 0
                         for part in resp.iter_bytes():
+                            if deadline is not None and time.perf_counter() > deadline:
+                                result.error = f"page took longer than {budget:g} s"
+                                break
                             size += len(part)
                             if size > settings.scraper_max_bytes_per_page:
                                 result.error = (
@@ -83,14 +95,16 @@ def fetch(url: str, *, client: httpx.Client | None = None, attempts: int = 3) ->
                                 )
                                 break
                             chunks.append(part)
-                        result.body = b"".join(chunks)
                         if result.error is None:
-                            break
+                            result.body = b"".join(chunks)
                         break
             except httpx.HTTPError as exc:
                 result.error = f"{type(exc).__name__}: {exc}"[:300]
             if attempt < attempts:
-                time.sleep(min(2 ** (attempt - 1) + random.random(), 8))
+                pause = min(2 ** (attempt - 1) + random.random(), 8)
+                if deadline is not None and time.perf_counter() + pause >= deadline:
+                    break  # no time left for another attempt: give up on this page
+                time.sleep(pause)
                 result.error = None
     finally:
         if own:

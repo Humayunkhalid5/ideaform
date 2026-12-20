@@ -22,6 +22,7 @@ class Extracted:
     publisher: str | None
     licence_note: str
     source_type: str
+    link_density: float = 0.0  # share of the main text that is link anchors (HTML only)
 
 
 class Adapter:
@@ -58,6 +59,7 @@ class Adapter:
             publisher=self.publisher(url),
             licence_note=self.licence_note,
             source_type=self.source_type,
+            link_density=loaded.link_density,
         )
 
 
@@ -65,7 +67,8 @@ class WikipediaAdapter(Adapter):
     name = "wikipedia"
     source_type = "wikipedia"
     licence_note = "CC BY-SA 4.0 (Wikipedia): attribute and link, share-alike"
-    _TAIL = re.compile(r"\n(See also|References|External links|Further reading|Notes)\n.*", re.S)
+    # the heading is plain ("See also") or Markdown ("## See also")
+    _TAIL = re.compile(r"\n(?:#{1,6}[ \t]*)?(See also|References|External links|Further reading|Notes)[ \t]*\n.*", re.S)
 
     def matches(self, url: str) -> bool:
         return (urlsplit(url).hostname or "").endswith("wikipedia.org")

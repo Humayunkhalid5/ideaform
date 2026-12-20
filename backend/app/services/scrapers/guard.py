@@ -26,6 +26,7 @@ BLOCKED_HOSTS = (
     "tiktok.com",
 )
 ROBOTS_TTL_SECONDS = 24 * 3600
+ROBOTS_RETRY_SECONDS = 600  # an unreachable robots.txt is asked again after 10 minutes, not a day
 
 
 @dataclass
@@ -51,11 +52,15 @@ class RobotsCache:
         self._fetch = fetch or self._http_fetch
         self._cache: dict[str, tuple[float, RobotFileParser | None, str | None]] = {}
         self._lock = threading.Lock()
+        self._host_locks: dict[str, threading.Lock] = {}  # one robots.txt download per host at a time
 
     def _http_fetch(self, robots_url: str) -> tuple[int, str]:
         settings = get_settings()
+        budget = settings.scraper_page_budget_seconds
         with httpx.Client(
-            timeout=settings.scraper_timeout_seconds,
+            # robots.txt is tiny: a server that cannot send it in a page's budget is "unreachable"
+            timeout=min(settings.scraper_timeout_seconds, budget) if budget and budget > 0
+            else settings.scraper_timeout_seconds,
             follow_redirects=True,
             headers={"User-Agent": self.user_agent},
             event_hooks={"request": [check_request]},
@@ -80,6 +85,12 @@ class RobotsCache:
         parser.parse(body.splitlines())
         return parser, None
 
+    def _fresh(self, cached) -> bool:
+        if cached is None:
+            return False
+        ttl = min(self.ttl, ROBOTS_RETRY_SECONDS) if cached[2] and "unreachable" in cached[2] else self.ttl
+        return time.monotonic() - cached[0] <= ttl
+
     def check(self, url: str) -> Decision:
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https") or not parts.hostname:
@@ -89,14 +100,18 @@ class RobotsCache:
             return Decision(False, "host excluded by terms policy")
 
         key = f"{parts.scheme}://{host}"
-        now = time.monotonic()
         with self._lock:
             cached = self._cache.get(key)
-        if cached is None or now - cached[0] > self.ttl:
-            parser, reason = self._load(parts.scheme, host)
-            cached = (now, parser, reason)
-            with self._lock:
-                self._cache[key] = cached
+            host_lock = self._host_locks.setdefault(key, threading.Lock())
+        if not self._fresh(cached):
+            with host_lock:  # pages of one host prepared side by side wait for a single download
+                with self._lock:
+                    cached = self._cache.get(key)
+                if not self._fresh(cached):
+                    parser, reason = self._load(parts.scheme, host)
+                    cached = (time.monotonic(), parser, reason)
+                    with self._lock:
+                        self._cache[key] = cached
         _, parser, reason = cached
 
         if reason:
@@ -109,23 +124,67 @@ class RobotsCache:
         return Decision(True, crawl_delay=float(delay) if delay else None)
 
 
-class DomainRateLimiter:
-    """At most one request per ``delay`` seconds per domain (token bucket of size 1)."""
+_shared: dict[str, RobotsCache] = {}
+_shared_lock = threading.Lock()
 
-    def __init__(self, min_delay: float, clock=time.monotonic, sleep=time.sleep) -> None:
+
+def shared_robots(user_agent: str) -> RobotsCache:
+    """One robots.txt cache per User-Agent for the whole process, so each run does not
+    download the same robots files again (they are kept ``ROBOTS_TTL_SECONDS``)."""
+    with _shared_lock:
+        cache = _shared.get(user_agent)
+        if cache is None:
+            cache = _shared[user_agent] = RobotsCache(user_agent)
+        return cache
+
+
+def parse_domain_delays(raw: str | None) -> dict[str, float]:
+    """``"wikipedia.org=0.5,example.com=1"`` -> {domain suffix: seconds}."""
+    out: dict[str, float] = {}
+    for part in (raw or "").split(","):
+        name, _, value = part.partition("=")
+        try:
+            if name.strip() and value.strip():
+                out[name.strip().lower().lstrip(".")] = max(0.0, float(value))
+        except ValueError:
+            continue
+    return out
+
+
+class DomainRateLimiter:
+    """At most one request per ``delay`` seconds per domain (token bucket of size 1).
+
+    ``overrides`` sets the interval of domains (and their subdomains) that publish a higher
+    allowed rate; a robots.txt Crawl-delay still wins when it is longer.
+    """
+
+    def __init__(self, min_delay: float, clock=time.monotonic, sleep=time.sleep,
+                 overrides: dict[str, float] | None = None) -> None:
         self.min_delay = min_delay
+        self.overrides = overrides or {}
         self._clock = clock
         self._sleep = sleep
         self._next_ok: dict[str, float] = {}
         self._lock = threading.Lock()
 
-    def wait(self, domain: str, crawl_delay: float | None = None) -> float:
-        """Block until ``domain`` may be hit again; return the seconds waited."""
-        delay = max(self.min_delay, crawl_delay or 0.0)
+    def wait(self, domain: str, crawl_delay: float | None = None, max_wait: float | None = None) -> float | None:
+        """Block until ``domain`` may be hit again; return the seconds waited.
+
+        With ``max_wait``, a slot further away than that is not taken: nothing is reserved and
+        None is returned, so the caller can skip the page instead of holding a crawl slot.
+        """
+        base = self.min_delay
+        for suffix, seconds in self.overrides.items():
+            if domain == suffix or domain.endswith("." + suffix):
+                base = seconds
+                break
+        delay = max(base, crawl_delay or 0.0)
         with self._lock:
             now = self._clock()
             ready_at = self._next_ok.get(domain, now)
             wait = max(0.0, ready_at - now)
+            if max_wait is not None and wait > max_wait:
+                return None
             self._next_ok[domain] = max(now, ready_at) + delay
         if wait:
             self._sleep(wait)

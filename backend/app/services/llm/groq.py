@@ -11,6 +11,7 @@ import random
 import re
 import threading
 import time
+from collections import deque
 
 import httpx
 
@@ -129,6 +130,31 @@ def _usable_keys(keys: list[str], model: str) -> list[str]:
     return [k for k in ordered if _BLOCKED_UNTIL.get((k, model), 0) <= now]
 
 
+# ---- counters for the QA & Status agent: when Groq answered 429, in this process
+_RATE_LIMIT_EVENTS: deque[tuple[float, bool]] = deque(maxlen=2000)  # (time, daily cap?)
+_CALLS = {"ok": 0, "failed": 0}
+
+
+def _note_rate_limit(daily: bool) -> None:
+    _RATE_LIMIT_EVENTS.append((time.time(), daily))
+
+
+def rate_limit_stats() -> dict:
+    """429s in the last hour and day, calls since start, and keys blocked right now."""
+    now = time.time()
+    hour = [daily for at, daily in _RATE_LIMIT_EVENTS if now - at <= 3600]
+    day = [daily for at, daily in _RATE_LIMIT_EVENTS if now - at <= 86400]
+    blocked = sum(1 for until in _BLOCKED_UNTIL.values() if until > now)
+    return {
+        "rate_limited_last_hour": len(hour),
+        "rate_limited_last_24h": len(day),
+        "daily_cap_hits_last_24h": sum(1 for daily in day if daily),
+        "calls_ok": _CALLS["ok"],
+        "calls_failed": _CALLS["failed"],
+        "blocked_key_models": blocked,
+    }
+
+
 def _block(key: str, model: str, seconds: float) -> None:
     _BLOCKED_UNTIL[(key, model)] = max(_BLOCKED_UNTIL.get((key, model), 0), time.time() + seconds)
 
@@ -226,7 +252,10 @@ class GroqProvider(LLMProvider):
                 logger.warning("groq transport error (attempt %s/%s)", attempt, MAX_ATTEMPTS)
             else:
                 if response.status_code == 200:
+                    _CALLS["ok"] += 1
                     return self._parse(response, model, started)
+                if response.status_code == 429:
+                    _note_rate_limit(_daily_cap(response))
                 last_error = f"HTTP {response.status_code}: {self._error_detail(response)}"
                 shrunk = _fit_to_tpm(response, payload) if response.status_code == 413 else None
                 if shrunk is not None and attempt < MAX_ATTEMPTS:
@@ -243,6 +272,7 @@ class GroqProvider(LLMProvider):
                     payload = {**payload, "temperature": min(1.0, float(payload.get("temperature") or 0) + 0.15)}
                     continue
                 if response.status_code not in RETRYABLE_STATUS:
+                    _CALLS["failed"] += 1
                     raise LLMError(f"Groq request failed ({last_error})")
                 if response.status_code == 429 and _daily_cap(response) and key:
                     _block(key, payload["model"], DAILY_BLOCK_SECONDS)
@@ -260,6 +290,7 @@ class GroqProvider(LLMProvider):
                         payload = {**payload, "model": self.fast_model}
                         model, fell_back = self.fast_model, True
                         continue
+                    _CALLS["failed"] += 1
                     raise LLMError(
                         "Groq's daily token limit is used up on every configured API key "
                         f"({last_error[:160]}). It resets within 24 hours; try again later."
@@ -287,6 +318,7 @@ class GroqProvider(LLMProvider):
                 wait = min(2 ** (attempt - 1) + random.random(), 8)
             time.sleep(wait + random.random() * 0.5)
 
+        _CALLS["failed"] += 1
         raise LLMError(f"Groq request failed after {attempt} attempts ({last_error})")
 
     def _parse(self, response: httpx.Response, model: str, started: float) -> LLMResult:

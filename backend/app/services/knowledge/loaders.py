@@ -1,11 +1,15 @@
-"""Turn uploaded files and fetched HTML into plain text."""
+"""Turn uploaded files and fetched HTML into text.
+
+HTML becomes Markdown, so headings, tables and lists keep their layout: an address stays on
+its own line and a table keeps its rows, which the chunker and the grounding check rely on.
+"""
 
 from __future__ import annotations
 
 import io
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import PurePath
 
@@ -23,6 +27,8 @@ class LoadedText:
     title: str
     text: str
     published_at: date | None = None
+    links: list[str] = field(default_factory=list)  # link targets found in the main text
+    link_density: float = 0.0  # share of the main text's characters that are link anchors
 
 
 _FRONT_TITLE = re.compile(r"^title:\s*[\"']?(.+?)[\"']?\s*$", re.I | re.M)
@@ -103,23 +109,87 @@ def _parse_date(value: str | None) -> date | None:
         return None
 
 
-def html_to_text(html: str, url: str | None = None) -> LoadedText | None:
-    """Main-text extraction with trafilatura (drops nav, ads, scripts, banners)."""
+_MD_LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+
+
+def unlink_markdown(markdown: str) -> tuple[str, list[str], float]:
+    """(text with each ``[anchor](url)`` reduced to its anchor, the urls, link density).
+
+    The link targets are kept apart: a URL inside a passage adds noise tokens to the keyword
+    index and the embedding, and the citation already carries the page address. Images
+    (``![alt](src)``) are dropped from the text.
+    """
+    links: list[str] = []
+    anchor_chars = 0
+
+    def repl(match: re.Match) -> str:
+        nonlocal anchor_chars
+        if match.group(1):  # image
+            return ""
+        links.append(match.group(3))
+        anchor_chars += len(re.sub(r"\s+", "", match.group(2)))
+        return match.group(2)
+
+    text = _MD_LINK.sub(repl, markdown)
+    visible = len(re.sub(r"\s+", "", text)) or 1
+    return text, links, min(1.0, anchor_chars / visible)
+
+
+def _fallback_text(html: str) -> str:
+    """All visible text of the page when trafilatura finds no main content."""
+    try:
+        from lxml import html as lxml_html
+
+        tree = lxml_html.fromstring(html)
+    except Exception:  # noqa: BLE001 - unparseable markup
+        return ""
+    for junk in tree.xpath("//script|//style|//noscript|//nav|//header|//footer|//form"):
+        junk.drop_tree()
+    blocks = []
+    for el in tree.xpath("//h1|//h2|//h3|//h4|//p|//li|//td|//th|//pre"):
+        flat = " ".join(el.text_content().split())
+        if flat:
+            level = el.tag[1] if el.tag in ("h1", "h2", "h3", "h4") else ""
+            blocks.append(f"{'#' * int(level)} {flat}" if level else flat)
+    return "\n\n".join(blocks)
+
+
+def html_to_markdown(html: str, url: str | None = None) -> str:
+    """Main content as Markdown (tables and links kept); plain text, then raw blocks, as fallbacks."""
     import trafilatura
 
-    extracted = trafilatura.bare_extraction(
-        html,
-        url=url,
-        include_comments=False,
-        include_tables=True,
-        favor_precision=True,
-        with_metadata=True,
-    )
-    if not extracted:
+    for options in (
+        dict(output_format="markdown", include_tables=True, include_links=True, favor_precision=True),
+        dict(output_format="markdown", include_tables=True, include_links=True, favor_recall=True),
+        dict(output_format="txt", include_tables=True, favor_recall=True),
+    ):
+        try:
+            out = trafilatura.extract(html, url=url, include_comments=False, **options)
+        except Exception as exc:  # noqa: BLE001 - one bad page must not stop the crawl
+            logger.info("trafilatura failed for %s: %s", url, exc)
+            out = None
+        if out and out.strip():
+            return out
+    return _fallback_text(html)
+
+
+def html_to_text(html: str, url: str | None = None) -> LoadedText | None:
+    """Main-content extraction with trafilatura (drops nav, ads, scripts, banners), as Markdown."""
+    import trafilatura
+
+    markdown = html_to_markdown(html, url)
+    if not markdown.strip():
         return None
-    doc = extracted if isinstance(extracted, dict) else extracted.as_dict()
-    text = doc.get("text") or ""
+    text, links, density = unlink_markdown(markdown)
     if not text.strip():
         return None
-    title = (doc.get("title") or "").strip() or _title_from_text(text, url or "Untitled page")
-    return LoadedText(title=title[:300], text=text, published_at=_parse_date(doc.get("date")))
+    try:
+        meta = trafilatura.extract_metadata(html, default_url=url)
+    except Exception:  # noqa: BLE001
+        meta = None
+    meta_doc = (meta.as_dict() if meta is not None else {}) or {}
+    title = (meta_doc.get("title") or "").strip() or _title_from_text(text, url or "Untitled page")
+    return LoadedText(
+        title=title[:300], text=text, published_at=_parse_date(meta_doc.get("date")),
+        links=links, link_density=round(density, 3),
+    )
