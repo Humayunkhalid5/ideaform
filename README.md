@@ -186,6 +186,27 @@ Wikipedia and SEC EDGAR need a contact in the crawler User-Agent: set `SCRAPER_C
 and `SEC_CONTACT_EMAIL` in `.env`. Models download from Hugging Face on first use
 (`HF_HOME` picks the cache folder). Design notes and results: `docs/phase2_intelligence.md`.
 
+### Embedding backends: MiniLM or our own Word2Vec
+
+`EMBEDDING_BACKEND` in `.env` picks the vector model; both give 384-d vectors.
+`sentence-transformers` (the default) is the pretrained `all-MiniLM-L6-v2`. `word2vec` is a
+skip-gram model with negative sampling written and trained in this repo with NumPy only
+(`backend/app/services/knowledge/word2vec.py`, maths in `docs/AI_DESIGN.md` §3.4.1). Search only
+compares a query with vectors of the active model, so re-embed after every switch:
+
+```powershell
+backend\.venv\Scripts\python scripts\train_word2vec.py              # KB-A + KB-B only (never KB-C); writes WORD2VEC_MODEL_PATH
+powershell -ExecutionPolicy Bypass -File scripts\backup_db.ps1 -Database " ideaform"
+# stop the API and workers, set EMBEDDING_BACKEND=word2vec in .env
+backend\.venv\Scripts\python scripts\reembed_all.py --dry-run       # counts per model, changes nothing
+backend\.venv\Scripts\python scripts\reembed_all.py                 # every KB, one transaction
+backend\.venv\Scripts\python scripts\eval_retrieval.py              # report names the active model
+```
+
+Roll back: set `EMBEDDING_BACKEND=sentence-transformers` and run `reembed_all.py` again (or
+restore the backup). Retraining gives a new model name, so it also needs `reembed_all.py`.
+The cross-encoder reranker is pretrained too; `RERANKER_ENABLED=false` turns it off.
+
 ## Scripts and data
 
 | Script | Purpose |
@@ -199,6 +220,8 @@ and `SEC_CONTACT_EMAIL` in `.env`. Models download from Hugging Face on first us
 | `scripts/backup_db.ps1` | `pg_dump` the database into `backups/` |
 | `scripts/seed_kb/*.py` | Collect and ingest the shared knowledge bases (see above) |
 | `scripts/eval_retrieval.py` | Retrieval comparison on `data/eval/retrieval_queries.json` |
+| `scripts/train_word2vec.py` | Train the from-scratch Word2Vec embedding model on KB-A + KB-B |
+| `scripts/reembed_all.py` | Re-embed every chunk (KB-A, B, C) with the active embedding model (`--dry-run`) |
 | `scripts/research_sample_ideas.py` | Phase 2 gate: research all 10 sample ideas and check passages and links |
 | `scripts/blackbox_api_test.py` | HTTP-only test of every endpoint against a running API (uses Groq and the open discovery APIs) |
 

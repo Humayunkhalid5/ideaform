@@ -106,9 +106,81 @@ flowchart LR
 `kb` (A/B/C), `source_id`, `url`, `title`, `published_at`, `retrieved_at`, `category/industry`, `source_type`, `user_id` and `project_id` (for KB-C only).
 
 ### 3.4 Embedding model
-- Default: `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions, fast, runs on CPU).
-- Upgrade option: a larger model (for example `bge-base`), which needs the vector column dimension changed and re-embedding.
-- Store `model_name` with each embedding. Embeddings are cached by content hash.
+`EMBEDDING_BACKEND` picks one of two real models (both give 384 numbers, so the
+`VECTOR(384)` column never changes):
+
+| Backend | Model | Where its weights come from |
+| --- | --- | --- |
+| `sentence-transformers` (default) | `all-MiniLM-L6-v2` | Pretrained, downloaded from Hugging Face |
+| `word2vec` | `word2vec-scratch-384-<hash>` | Written and trained in this repo (`knowledge/word2vec.py`), NumPy only, on KB-A + KB-B |
+| `hashing` | `hashing-384` | Tests only; not meant for retrieval |
+
+- Every stored vector keeps its `model_name`. Documents and queries both go through
+  `get_embedder()`, and `semantic_search()` only compares the query with rows whose
+  `model_name` is the active model (a bound parameter, in both the pgvector and the `REAL[]`
+  path). Vectors from another model are ignored, and the API logs one warning naming them.
+- After switching the backend, or retraining, run `scripts/reembed_all.py`.
+- Upgrade option: a larger pretrained model (for example `bge-base`), which needs the vector
+  column dimension changed and re-embedding.
+
+#### 3.4.1 Word2Vec from scratch (skip-gram with negative sampling)
+All maths is in `backend/app/services/knowledge/word2vec.py`; no gensim, torch or pretrained
+vectors. Each vocabulary word `w` has an input vector `v_w` (kept as the embedding) and an
+output vector `u_w` (used only while training).
+
+| Step | Formula / rule |
+| --- | --- |
+| Tokens | `words()` from `knowledge/text.py`, the same function at training and at query time |
+| Vocabulary | words seen at least `min_count` = 3 times |
+| Subsampling | keep a word with probability `min(1, sqrt(t/p(w)) + t/p(w))`, `t` = 1e-4 |
+| Pairs | each centre word, its neighbours within a random window of 1..5 words, never across chunks |
+| Negatives | K = 5 words drawn from `P(w) = count(w)^0.75 / sum count^0.75` |
+| Loss | `L = -log σ(u_o·v_c) - Σ_k log σ(-u_k·v_c)`, `σ(x) = 1/(1+e^-x)` |
+| Gradients | `dL/du_o = (σ(u_o·v_c)-1) v_c`, `dL/du_k = σ(u_k·v_c) v_c`, `dL/dv_c = (σ(u_o·v_c)-1) u_o + Σ_k σ(u_k·v_c) u_k` (checked numerically in the tests) |
+| Updates | mini-batches of 1,024 pairs, learning rate falling linearly 0.025 → 0.0001, 15 epochs, seed 42 |
+| Text vector | SIF: `Σ a/(a+p(w)) v_w / n` with `a` = 1e-3, minus its projection on the common component `c` (first singular vector of the training texts' averages), then divided by its length |
+| No known word | a deterministic hashed unit vector (never zeros or NaN, which would break cosine) |
+
+The model file (`word2vec.npz`, loaded with `allow_pickle=False`) holds the vocabulary, the word
+vectors, the word frequencies `p(w)` and `c`; `word2vec.json` holds the training report. The
+model name ends in a hash of all of these, so a retrained model gets a new name and its old
+vectors stop counting until `reembed_all.py` runs.
+
+Train, switch and roll back (backend venv is `backend\.venv`):
+
+```powershell
+backend\.venv\Scripts\python scripts\train_word2vec.py          # reads KB-A and KB-B only, never KB-C
+# set EMBEDDING_BACKEND=word2vec in .env, stop the API and workers, back up the database, then
+backend\.venv\Scripts\python scripts\reembed_all.py --dry-run
+backend\.venv\Scripts\python scripts\reembed_all.py              # one transaction: a failure keeps the old vectors
+# roll back: EMBEDDING_BACKEND=sentence-transformers, then run reembed_all.py again
+```
+
+**Training run (2026-12-20):** 5,672 KB-A + KB-B chunks, 713,516 tokens, vocabulary 13,238,
+about 2.3 million pairs per epoch, loss 2.94 → 1.85 over 15 epochs, 40 minutes on CPU, model
+`word2vec-scratch-384-b97420d889c1`. Nearest neighbours: *database* → mysql, relational, nosql;
+*customer* → relationship, retention, ltv, cac.
+
+**MiniLM vs Word2Vec** (`scripts/eval_retrieval.py`, 40 labelled queries over KB-A/B, same
+reranker; default settings, nothing tuned on these queries; reports in `data/eval/results/`
+`retrieval_20261220_193306.md` and `retrieval_20261220_194516.md`):
+
+| Mode | Model | P@5 | R@10 | MRR | nDCG@10 |
+| --- | --- | --- | --- | --- | --- |
+| keyword | (no vectors) | 0.405 | 0.672 | 0.726 | 0.497 |
+| vector | MiniLM | 0.545 | 0.767 | 0.874 | 0.645 |
+| vector | Word2Vec | 0.505 | 0.683 | 0.792 | 0.589 |
+| hybrid | MiniLM | 0.520 | 0.820 | 0.866 | 0.647 |
+| hybrid | Word2Vec | 0.485 | 0.703 | 0.755 | 0.574 |
+| hybrid + rerank | MiniLM | 0.545 | 0.841 | 0.950 | 0.685 |
+| hybrid + rerank | Word2Vec | 0.520 | 0.759 | 0.875 | 0.621 |
+
+Word2Vec is weaker than MiniLM on every metric (vector-only nDCG@10 0.589 vs 0.645), as expected
+for a model that ignores word order and was trained on 0.7 M tokens instead of more than a billion
+sentence pairs, but it clearly beats keyword search on its own.
+
+The cross-encoder reranker (`ms-marco-MiniLM-L-6-v2`) is pretrained as well. It is left on;
+`RERANKER_ENABLED=false` turns it off, so the ranking is only the fused keyword and vector lists.
 
 ### 3.5 Knowledge bases content plan
 | KB | Content | Examples of sources to collect |
