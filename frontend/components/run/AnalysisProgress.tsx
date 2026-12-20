@@ -2,14 +2,13 @@
 
 import { AlertTriangle, ArrowRight, Check, Clock, Download, Loader2, Minus } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
 
-import { RadialGauge } from "@/components/scores/RadialGauge";
+import { PipelineLiveTracker } from "@/components/run/PipelineLiveTracker";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { api } from "@/lib/api";
-import type { AnalysisOutput, AnalysisStep, StepName, TrackedRun } from "@/lib/types";
+import type { AnalysisStep, StepName } from "@/lib/types";
+import { useRunStream } from "@/lib/use-run-stream";
 import { cn } from "@/lib/utils";
 
 const PIPELINE: { step: StepName; label: string; detail: string; href: string }[] = [
@@ -105,62 +104,53 @@ function StepIcon({ status }: { status?: AnalysisStep["status"] }) {
   return <span className="size-3 rounded-full border border-line" aria-hidden="true" />;
 }
 
-/** Live progress of a full analysis run (one row per agent step). */
+/** Live progress of a full analysis run: the streamed tracker, then one card per agent step. */
 export function AnalysisProgress({ runId, projectId }: { runId: string; projectId: string }) {
-  const [run, setRun] = useState<TrackedRun | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { snapshot, events, mode, error } = useRunStream(runId);
 
-  const load = useCallback(async () => {
-    try {
-      setRun(await api.trackedRun(runId));
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not read the run.");
-    }
-  }, [runId]);
-
-  const done = run?.status === "succeeded" || run?.status === "failed";
-  useEffect(() => {
-    void load();
-    if (done) return;
-    const timer = setInterval(() => void load(), 2500);
-    return () => clearInterval(timer);
-  }, [load, done]);
-
-  const output = (run?.output ?? null) as AnalysisOutput | null;
-  const steps = Object.fromEntries((output?.steps ?? []).map((s) => [s.step, s])) as Partial<Record<StepName, AnalysisStep>>;
+  const steps = Object.fromEntries((snapshot?.steps ?? []).map((s) => [s.step, s])) as Partial<Record<StepName, AnalysisStep>>;
+  const status = snapshot?.status;
+  const done = status === "succeeded" || status === "failed";
   const finished = PIPELINE.filter((p) => steps[p.step] && steps[p.step]?.status !== "running").length;
-  const progress = run?.status === "succeeded" ? 100 : Math.max(4, Math.round((finished / PIPELINE.length) * 100));
-  const failed = run?.status === "failed";
-  const seconds = output?.seconds ?? run?.duration_seconds ?? null;
+  const seconds = snapshot?.seconds ?? null;
+  const output = snapshot
+    ? {
+        low_confidence: snapshot.low_confidence ?? [],
+        notices: snapshot.notices ?? [],
+        errors: snapshot.errors ?? [],
+        stopped: snapshot.stopped ?? null,
+      }
+    : null;
 
   const stats: { label: string; value: string }[] = [
-    { label: "Status", value: run?.status ?? "connecting" },
-    { label: "Help level", value: output?.depth ?? String(run?.input?.depth ?? "—") },
-    { label: "Time", value: seconds != null ? `${Math.round(seconds)} s` : "—" },
-    { label: "Tokens", value: (output?.tokens ?? 0).toLocaleString() },
-    { label: "Overall score", value: output?.overall_score != null ? String(output.overall_score) : "—" },
-    { label: "Sources stored", value: output?.sources != null ? String(output.sources) : "—" },
+    { label: "Status", value: status ?? "connecting" },
+    { label: "Help level", value: snapshot?.depth ?? "—" },
+    { label: "Steps ready", value: `${finished} of ${PIPELINE.length}` },
+    { label: "Tokens", value: (snapshot?.tokens ?? 0).toLocaleString() },
+    {
+      label: "Overall score",
+      value: snapshot?.overall_score != null
+        ? String(snapshot.overall_score)
+        : snapshot?.evaluation?.overall_score != null
+          ? String(snapshot.evaluation.overall_score)
+          : "—",
+    },
+    { label: "Sources stored", value: snapshot?.research ? String(snapshot.research.sources_count) : "—" },
   ];
+  const failed = status === "failed";
 
   return (
     <div className="flex flex-col gap-4">
-      {error && <ErrorNotice message={error} onRetry={load} />}
+      {error && mode !== "live" && <ErrorNotice message={error} />}
+      <PipelineLiveTracker snapshot={snapshot} events={events} mode={mode} projectId={projectId} />
       <Card className="flex flex-col gap-6">
-        {/* one full-width view: a side panel of six numbers left most of its column empty */}
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-          <RadialGauge value={progress} size={116} stroke={9} label="progress" suffix="%" />
-          <div className="flex min-w-[260px] flex-1 flex-col gap-1.5">
-            <span className="t-label text-primary">Full analysis</span>
-            <h3 className="t-section text-ink">
-              {failed ? "The analysis stopped." : run?.status === "succeeded" ? "Analysis complete." : "Analysing your idea."}
-            </h3>
-            <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted">
-              {failed
-                ? "Understanding failed, so nothing after it could run. Fix the idea text or try again; finished work is kept."
-                : `${finished} of ${PIPELINE.length} sections ready. Each step starts as soon as its inputs exist: research begins while the idea is read, quick scores and the design sections form while research runs, and the full evaluation replaces the quick scores. Every tab fills in the moment its part lands.`}
-            </p>
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <h3 className="t-sub text-ink">Every step</h3>
+          <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted">
+            Each step starts as soon as its inputs exist: research begins while the idea is read, quick scores and
+            the design sections form while research runs, and the full evaluation replaces the quick scores.
+            {seconds != null && ` Run time so far ${Math.round(seconds)} s.`}
+          </p>
         </div>
 
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 xl:grid-cols-6">
@@ -170,7 +160,7 @@ export function AnalysisProgress({ runId, projectId }: { runId: string; projectI
               <dd
                 className={cn(
                   "font-mono text-[14px] text-ink",
-                  item.label === "Status" && (failed ? "text-danger" : run?.status === "succeeded" ? "text-success" : "text-primary"),
+                  item.label === "Status" && (failed ? "text-danger" : status === "succeeded" ? "text-success" : "text-primary"),
                 )}
               >
                 {item.value}
@@ -234,7 +224,7 @@ export function AnalysisProgress({ runId, projectId }: { runId: string; projectI
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          {run?.status === "succeeded" ? (
+          {status === "succeeded" ? (
             <div className="flex flex-wrap items-center gap-2">
               <Link href={`/projects/${projectId}/documents`} className={buttonStyles("primary", "md")}>
                 Open the reports <ArrowRight className="size-4" />
@@ -248,7 +238,7 @@ export function AnalysisProgress({ runId, projectId }: { runId: string; projectI
           )}
           <p className="flex items-center gap-1.5 text-[11.5px] text-muted">
             <Clock className="size-3.5" />
-            {done ? "Finished. Every step is listed on the Versions tab." : "Updates every few seconds. You can leave this page; the run continues."}
+            {done ? "Finished. Every step is listed on the Versions tab." : "You can leave this page; the run continues and every tab fills in as its part lands."}
           </p>
         </div>
       </Card>

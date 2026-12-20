@@ -58,6 +58,7 @@ from app.models.agent import AgentRun, ProjectArtifact
 from app.models.evaluation import DIMENSIONS, Evaluation
 from app.models.project import Project, ProjectVersion
 from app.schemas.blueprint import BLUEPRINT_TYPES, applicable_types
+from app.services import run_events
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +140,7 @@ class Orchestrator:
                  crawler_factory=None) -> None:
         self.db = db
         self.parent = parent
+        self._parent_id = parent.id  # worker threads use the id, never this session's row
         self.provider = provider
         self.search_provider = search_provider
         self.crawler_factory = crawler_factory
@@ -217,6 +219,7 @@ class Orchestrator:
             "seconds": round(time.monotonic() - self.started, 1),
         }
         self.db.commit()
+        run_events.notify(self._parent_id)  # open /runs/{id}/stream connections read it now
 
     def run_step(self, state: ProjectState, step: str, call: Callable[[uuid.UUID], Any],
                  check: Callable[[Any], list[str]], *, retries: int = 1) -> tuple[Any, dict]:
@@ -737,7 +740,7 @@ class Orchestrator:
         def work() -> ProjectState:
             session = Session(bind=bind, autoflush=False, expire_on_commit=False)
             try:
-                worker = Orchestrator(session, session.get(AgentRun, self.parent.id), provider=self.provider,
+                worker = Orchestrator(session, session.get(AgentRun, self._parent_id), provider=self.provider,
                                       search_provider=self.search_provider, crawler_factory=self.crawler_factory)
                 worker.started, worker._live, worker._lock = self.started, self._live, self._lock
                 worker._early_types = early
@@ -815,11 +818,12 @@ class Orchestrator:
         self.db.commit()  # everything so far must be visible to the other session
         self._share_live(state)
         bind = self.db.get_bind()
+        parent_id = self.parent.id  # read here: the parent row belongs to this thread's session
 
         def work() -> ProjectState:
             session = Session(bind=bind, autoflush=False, expire_on_commit=False)
             try:
-                worker = Orchestrator(session, session.get(AgentRun, self.parent.id), provider=self.provider,
+                worker = Orchestrator(session, session.get(AgentRun, parent_id), provider=self.provider,
                                       search_provider=self.search_provider, crawler_factory=self.crawler_factory)
                 worker.started, worker._live, worker._lock = self.started, self._live, self._lock
                 return worker.guarded(step, getattr(worker, node_name))(state)
@@ -955,7 +959,7 @@ class Orchestrator:
         def run(step: str) -> ProjectState:
             session = Session(bind=bind, autoflush=False, expire_on_commit=False)
             try:
-                worker = Orchestrator(session, session.get(AgentRun, self.parent.id), provider=self.provider,
+                worker = Orchestrator(session, session.get(AgentRun, self._parent_id), provider=self.provider,
                                       search_provider=self.search_provider, crawler_factory=self.crawler_factory)
                 worker.started, worker._live, worker._lock = self.started, live, lock
                 if step == "documentation":
@@ -1112,6 +1116,7 @@ def run_analysis(
         project = db.get(Project, project_id)
         project.status = "ready" if project.status == "analysing" else project.status
         db.commit()
+        run_events.notify(run_id)
         raise
     finally:
         orchestrator.close()
@@ -1153,6 +1158,7 @@ def run_analysis(
     project = db.get(Project, project_id)
     project.status = "ready" if understood else "failed"
     db.commit()
+    run_events.notify(run_id)
     return summary
 
 
