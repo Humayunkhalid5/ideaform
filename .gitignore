@@ -52,3 +52,7 @@ data/exports/
 
 # QA agent visual test reports (screenshots), removed after each run
 backend/data/qa_agent/
+
+# third-party agent skills: reinstall from skills-lock.json; only the project skill is kept
+.claude/skills/*
+!.claude/skills/ideaform-ui-taste/
