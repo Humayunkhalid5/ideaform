@@ -1,8 +1,12 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import { ArrowRight, Briefcase, Check, Code, Cpu, UserRound, Wrench } from "lucide-react";
 import Link from "next/link";
 
 import { Logo } from "@/components/brand/Logo";
-import { HeroScene } from "@/components/landing/HeroScene";
+import { DEFAULT_BUST_SRC, PORTRAIT_SRC } from "@/components/landing/bust-sources";
+import { EditorialHero } from "@/components/landing/EditorialHero";
 import { Reveal, TiltSurface } from "@/components/landing/Reveal";
 import { StagesScene, type Stage } from "@/components/landing/StagesScene";
 import { buttonStyles } from "@/components/ui/button";
@@ -94,30 +98,45 @@ const principles = [
   },
 ];
 
+/** Your own portrait when the file is there, else the built-in bust (saves a failed request). */
+function bustSource(): string {
+  return existsSync(join(process.cwd(), "public", PORTRAIT_SRC)) ? PORTRAIT_SRC : DEFAULT_BUST_SRC;
+}
+
 export default function LandingPage() {
   return (
     <div className="bg-canvas">
+      {/* the editorial headline face, loaded on this page only */}
+      <link
+        rel="stylesheet"
+        precedence="default"
+        href="https://fonts.googleapis.com/css2?family=Gloock&display=swap"
+      />
+
       {/* ---------------- Nav ---------------- */}
       <header className="fixed inset-x-0 top-0 z-50 bg-canvas/70 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-[1180px] items-center gap-6 px-5 py-4 sm:px-8">
-          <Logo href="/" size="size-10" />
-          <nav className="ml-2 hidden items-center gap-7 text-[13px] text-muted md:flex">
+        <div className="mx-auto grid w-full max-w-[1180px] grid-cols-[1fr_auto] items-center gap-4 px-5 py-4 sm:px-8 md:grid-cols-[1fr_auto_1fr]">
+          <Logo href="/" size="size-10" className="justify-self-start" />
+          <nav className="hidden items-center gap-7 text-[13px] text-muted md:flex">
             <a className="transition-colors duration-150 hover:text-ink" href="#stages">Stages</a>
             <a className="transition-colors duration-150 hover:text-ink" href="#modes">Who it is for</a>
             <a className="transition-colors duration-150 hover:text-ink" href="#evaluation">Evaluation</a>
             <a className="transition-colors duration-150 hover:text-ink" href="#principles">Principles</a>
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex items-center gap-1 justify-self-end sm:gap-2">
             <ThemeToggle />
             <Link href="/login" className={buttonStyles("ghost", "sm")}>
               Sign in
+            </Link>
+            <Link href="/register" className={buttonStyles("solid", "md", "rounded-full px-4 font-semibold sm:px-5")}>
+              Start a project
             </Link>
           </div>
         </div>
       </header>
 
       <main>
-        <HeroScene />
+        <EditorialHero imageSrc={bustSource()} />
         <StagesScene stages={stages} />
 
         {/* ---------------- Two ways to work ---------------- */}
