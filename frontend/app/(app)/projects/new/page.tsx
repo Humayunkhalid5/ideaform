@@ -244,7 +244,7 @@ export default function NewProjectPage() {
                     <span
                       className={cn(
                         "grid size-6 place-items-center rounded-full font-mono text-[11px]",
-                        active && "bg-primary text-white",
+                        active && "bg-primary-solid text-on-primary",
                         done && "bg-success-soft text-success",
                         !active && !done && "bg-surface-soft text-muted",
                       )}
@@ -351,7 +351,7 @@ export default function NewProjectPage() {
                         <span
                           className={cn(
                             "grid size-9 place-items-center rounded-lg",
-                            selected ? "bg-primary text-white" : "bg-surface-soft text-primary",
+                            selected ? "bg-primary-solid text-on-primary" : "bg-surface-soft text-primary",
                           )}
                         >
                           <Icon className="size-4.5" />
@@ -404,7 +404,7 @@ export default function NewProjectPage() {
                         <span
                           className={cn(
                             "grid size-9 place-items-center rounded-lg",
-                            selected ? "bg-primary text-white" : "bg-surface-soft text-primary",
+                            selected ? "bg-primary-solid text-on-primary" : "bg-surface-soft text-primary",
                           )}
                         >
                           <Icon className="size-4.5" />

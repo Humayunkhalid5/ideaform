@@ -11,7 +11,7 @@ function shortDay(day: string) {
   return new Intl.DateTimeFormat("en", { day: "numeric", month: "short", timeZone: "UTC" }).format(d);
 }
 
-/** One series per day: thin bars in the primary token, rounded data ends, hover tooltip. */
+/** One series per day: thin bars in the key chart token (Cosmic Teal), rounded data ends, hover tooltip. */
 export function DailyBars({ data, label, height = 200 }: { data: Point[]; label: string; height?: number }) {
   const total = data.reduce((sum, p) => sum + p.value, 0);
   return (
@@ -22,7 +22,7 @@ export function DailyBars({ data, label, height = 200 }: { data: Point[]; label:
       <div style={{ height }} aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 6, right: 4, bottom: 0, left: -12 }} barCategoryGap={2}>
-            <CartesianGrid vertical={false} stroke="var(--if-line)" strokeDasharray="0" />
+            <CartesianGrid vertical={false} stroke="var(--if-chart-grid)" strokeDasharray="0" />
             <XAxis
               dataKey="day"
               tickFormatter={shortDay}
@@ -44,6 +44,7 @@ export function DailyBars({ data, label, height = 200 }: { data: Point[]; label:
               contentStyle={{
                 background: "var(--if-surface)",
                 border: "1px solid var(--if-line)",
+                boxShadow: "var(--if-shadow-2)",
                 borderRadius: 8,
                 fontSize: 12,
                 color: "var(--if-ink)",
@@ -51,7 +52,7 @@ export function DailyBars({ data, label, height = 200 }: { data: Point[]; label:
               labelFormatter={(d) => shortDay(String(d))}
               formatter={(v) => [fmtNumber(Number(v)), label]}
             />
-            <Bar dataKey="value" fill="var(--if-primary)" radius={[4, 4, 0, 0]} maxBarSize={18} />
+            <Bar dataKey="value" fill="var(--if-chart-1)" radius={[4, 4, 0, 0]} maxBarSize={18} />
           </BarChart>
         </ResponsiveContainer>
       </div>

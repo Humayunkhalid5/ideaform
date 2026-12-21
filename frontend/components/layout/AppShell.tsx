@@ -180,7 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
 
       {/* ---------------- Sidebar ---------------- */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] flex-col border-r border-line bg-surface lg:flex">
+      <aside className="if-navy-scope fixed inset-y-0 left-0 z-40 hidden w-[248px] flex-col border-r border-line bg-canvas lg:flex">
         <div className="flex h-14 items-center gap-2 border-b border-line px-4">
           <Logo href="/dashboard" />
         </div>

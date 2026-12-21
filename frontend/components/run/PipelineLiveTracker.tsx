@@ -211,7 +211,7 @@ export function PipelineLiveTracker({
         </div>
 
         <div
-          className="h-1.5 overflow-hidden rounded-full bg-line/60"
+          className="h-1.5 overflow-hidden rounded-full bg-line"
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
@@ -233,10 +233,10 @@ export function PipelineLiveTracker({
                 key={phase.key}
                 className={cn(
                   "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 transition-colors duration-200",
-                  (state === "running" || state === "partial") && "border-primary/40 bg-primary/5",
+                  (state === "running" || state === "partial") && "border-primary/45 bg-primary-soft",
                   state === "done" && "border-success/30 bg-success-soft/40",
                   state === "failed" && "border-danger/30 bg-danger-soft/40",
-                  state === "waiting" && "border-line bg-surface",
+                  state === "waiting" && "border-dashed border-line bg-surface",
                 )}
               >
                 <span className="grid size-5 shrink-0 place-items-center">

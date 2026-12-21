@@ -8,9 +8,6 @@ import { APP_NAME, TAGLINE } from "@/lib/constants";
 import "./globals.css";
 import "./motion.css";
 
-// admin-only QA & Status panel; inlined at build time, so with the flag off nothing ships
-const QA_AGENT_ENABLED = process.env.NEXT_PUBLIC_ENABLE_QA_AGENT === "true";
-
 export const metadata: Metadata = {
   title: {
     default: `${APP_NAME} — ${TAGLINE}`,
@@ -35,7 +32,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <MotionFX />
         {children}
-        {QA_AGENT_ENABLED && <QAAgentMount />}
+        {/* project assistant for every owner, plus the admin QA tools when enabled */}
+        <QAAgentMount />
       </body>
     </html>
   );

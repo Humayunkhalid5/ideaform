@@ -137,12 +137,12 @@ function RisksSection({ ev, evidence }: { ev: Evaluation; evidence: Map<string, 
       </Card>
 
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 rounded-xl bg-ink p-5 text-canvas shadow-sm">
-          <p className="flex items-center gap-2 t-label text-canvas/70">
+        <div className="if-navy-scope flex flex-col gap-3 rounded-xl border border-line bg-canvas p-5 text-ink shadow-sm">
+          <p className="flex items-center gap-2 t-label text-muted">
             <Skull className="size-3.5" /> Devil&apos;s Advocate
           </p>
           <h3 className="t-title">Why this idea might fail</h3>
-          <p className="whitespace-pre-line text-[13px] leading-relaxed text-canvas/90">
+          <p className="whitespace-pre-line text-[13px] leading-relaxed text-ink/90">
             <CitedText text={ev.devils_advocate || "No critique was returned."} evidence={evidence} />
           </p>
         </div>

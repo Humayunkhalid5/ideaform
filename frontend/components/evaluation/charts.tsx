@@ -27,10 +27,11 @@ const SHORT: Record<string, string> = {
 
 const tooltipStyle = {
   background: "var(--if-surface)",
-  border: "1px solid var(--if-border)",
+  border: "1px solid var(--if-line)",
+  boxShadow: "var(--if-shadow-2)",
   borderRadius: 8,
   fontSize: 12,
-  color: "var(--if-text)",
+  color: "var(--if-ink)",
 };
 
 export interface RadarPoint {
@@ -56,29 +57,29 @@ export function DimensionRadar({
     <div className={className ?? "h-[260px] w-full"}>
       <ResponsiveContainer width="100%" height="100%">
         <RadarChart data={rows} outerRadius="72%">
-          <PolarGrid stroke="var(--if-border)" />
+          <PolarGrid stroke="var(--if-chart-grid)" />
           <PolarAngleAxis dataKey="axis" tick={{ fill: "var(--if-muted)", fontSize: 11 }} />
           <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
           {hasPrevious && (
             <Radar
               name={previousLabel ?? "Previous version"}
               dataKey="previous"
-              stroke="var(--if-muted)"
+              stroke="var(--if-chart-2)"
               strokeDasharray="4 3"
-              fill="var(--if-muted)"
-              fillOpacity={0.08}
+              fill="var(--if-chart-2)"
+              fillOpacity={0.12}
             />
           )}
           <Radar
             name="This version"
             dataKey="score"
-            stroke="var(--if-primary)"
-            fill="var(--if-primary)"
-            fillOpacity={0.22}
+            stroke="var(--if-chart-1)"
+            fill="var(--if-chart-1)"
+            fillOpacity={0.24}
             strokeWidth={2}
           />
           <Tooltip contentStyle={tooltipStyle} />
-          {hasPrevious && <Legend wrapperStyle={{ fontSize: 11 }} />}
+          {hasPrevious && <Legend wrapperStyle={{ fontSize: 11, color: "var(--if-muted)" }} />}
         </RadarChart>
       </ResponsiveContainer>
       <table className="sr-only">
@@ -111,13 +112,13 @@ export function ScoreBars({
     <div className="h-[260px] w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} barGap={2} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
-          <CartesianGrid stroke="var(--if-border)" vertical={false} />
+          <CartesianGrid stroke="var(--if-chart-grid)" vertical={false} />
           <XAxis dataKey="axis" tick={{ fill: "var(--if-muted)", fontSize: 11 }} axisLine={false} tickLine={false} />
           <YAxis domain={[0, 100]} tick={{ fill: "var(--if-muted)", fontSize: 11 }} axisLine={false} tickLine={false} />
           <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--if-surface-soft)" }} />
-          <Legend wrapperStyle={{ fontSize: 11 }} />
-          <Bar dataKey="a" name={labelA} fill="var(--if-muted)" fillOpacity={0.45} radius={[4, 4, 0, 0]} />
-          <Bar dataKey="b" name={labelB} fill="var(--if-primary)" radius={[4, 4, 0, 0]} />
+          <Legend wrapperStyle={{ fontSize: 11, color: "var(--if-muted)" }} />
+          <Bar dataKey="a" name={labelA} fill="var(--if-chart-2)" fillOpacity={0.7} radius={[4, 4, 0, 0]} />
+          <Bar dataKey="b" name={labelB} fill="var(--if-chart-1)" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

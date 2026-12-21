@@ -233,7 +233,7 @@
   height: 2px;
   width: 100px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--if-primary), color-mix(in srgb, var(--if-primary) 55%, var(--if-brand-teal)));
+  background: linear-gradient(90deg, var(--if-primary), color-mix(in srgb, var(--if-primary) 55%, var(--if-steel)));
   transform-origin: left;
   transform: translateX(var(--tab-x, 0px)) scaleX(var(--tab-w, 0));
   transition: transform 0.45s var(--if-ease);

@@ -45,15 +45,21 @@ import { Logo, BrandMark } from "@/components/brand/Logo";
 
 ## 2. Tokens (the only colours, radii and shadows)
 
-All live in `frontend/app/globals.css` (`:root` and `.dark`, mapped in `@theme inline`).
+All live in `frontend/app/globals.css` (`:root` and `.dark`, mapped in `@theme inline`). The palette is
+"Cosmic Artistry": Deep Space Navy `#212A31`, Slate Charcoal `#2E3944`, Cosmic Teal `#124E66`, Muted
+Steel `#748D92`, Mist Grey `#D3D9D4` (raw tokens `--if-navy` … `--if-mist`; components use the semantic
+tokens only). Light: Mist canvas, Mist-tint cards, Navy ink. Dark: Navy canvas, Charcoal cards, Mist ink.
+A navy surface inside the light theme (the sidebar, the Devil's Advocate card) uses `.if-navy-scope`.
 
 | Use | Tailwind |
 | --- | --- |
 | Page / card / soft panel | `bg-canvas`, `bg-surface` / `if-card`, `bg-surface-soft` |
 | Text | `text-ink` (primary), `text-muted` (secondary) |
 | Lines | `border-line` |
-| Primary action, active state, links | `primary`, `primary-hover`, `primary-soft` (indigo) |
-| Accent (rare highlight) | `accent`, `accent-soft` (teal) |
+| Primary action, active state, links | `primary`, `primary-hover`, `primary-soft` (Cosmic Teal; text, rings, active states) |
+| Filled CTA | `primary-solid`, `primary-solid-hover`, `on-primary` (true Cosmic Teal with white / Mist text in both themes) |
+| Charts | `chart-1` (key series, teal), `chart-2` (secondary, steel), `chart-3`, `chart-4`, `--if-chart-grid` |
+| Accent (rare highlight) | `accent`, `accent-soft` (steel-teal) |
 | Status only | `success`, `warning`, `danger`, `info` (+ `-soft`) |
 | Brand | `brand-copper`, `brand-teal`, `brand-navy` |
 | Radius | `rounded-lg` controls, `if-card` / `rounded-xl` cards (12px), `rounded-input` fields |
@@ -82,7 +88,8 @@ Inter only (400–800), JetBrains Mono for numbers, ids and code. Use the classe
 | `t-mono`, `t-mono-xs` | numbers, versions, ids (tabular) |
 
 Big marketing headings on the landing page use `clamp()` sizes with `tracking-[-0.03em]` to
-`-0.045em`; nowhere else.
+`-0.045em`; nowhere else. The landing hero headline alone is set in the serif Gloock (user decision:
+editorial hero), loaded by `app/page.tsx` only. Never use it on another heading or page.
 
 ## 4. Page tiers
 
@@ -219,17 +226,29 @@ hand-write per-page keyframes: use the classes above so every page stays the sam
 show everything in its final state, and scroll scenes switch to a static layout. Nothing may stay
 hidden, and nothing is hidden when JavaScript is off (the reveal only applies under `.fx-ready`).
 
-No animation library is installed. Do not add GSAP, Three.js or framer-motion/motion without
-asking the user first; the landing page proves CSS + one rAF is enough.
+`motion` is installed for the landing hero only (user decision): it supplies the springs for the
+cursor tilt and scroll speed from `motion/react`. Everywhere else stays CSS + one rAF. Do not add
+GSAP or Three.js, or use `motion` on Product screens, without asking the user first.
 
 ## 7. The landing page (how it works, so it can be extended)
 
 - `app/page.tsx` (server) composes `components/landing/*` and imports `app/landing.css`.
 - `useScrollScene(ref, update)` gives a sticky scene its scroll progress 0..1 once per frame;
-  `update` only writes CSS custom properties (`--fly`, `--fade`, `--reveal`, `--a`, `--p`).
+  `update` only writes CSS custom properties (`--a`, `--p`).
   All visuals read those variables in `landing.css` through `transform` / `opacity`.
-- `HeroScene`: the `IDEAFORM` letters (`--i` 0..7) fly past the camera, the statement behind
-  them comes forward. `StagesScene`: stage names on a 3D drum, one face per stage. When a phase
+- `EditorialHero` has three layers, back to front (classes `.ed-*` in `landing.css`):
+  1. `WorkMarquee`: an endless band of tilted cards, one per product step or output. Invented
+     content is marked "Example"; keep its scores equal to the evaluation preview.
+  2. `AssistantBust`: the figure, with chrome-glass liquid drawn by one WebGL2 shader (`liquid.ts`,
+     7 s loop, no library) and masked by the picture's own alpha. It shows
+     `public/assistant-bust.png` when that file exists, otherwise the built-in
+     `public/assistant-bust.svg`; the prompt for the PNG is at the top of `EditorialHero.tsx`.
+  3. Headline, summary, call to action and `AssistantStatus`, which polls the API's `/health` and
+     says so honestly when the API is down. It reports availability, never release status.
+  The pause button stops the band and the liquid. Reduced motion shows one still frame; without
+  WebGL or JavaScript the plain picture shows.
+- Pill-shaped buttons belong to the landing header and hero only; everywhere else `rounded-lg`.
+- `StagesScene`: stage names on a 3D drum, one face per stage. When a phase
   ships, edit the `stages` array in `app/page.tsx` (status `"Live"`).
 - `Reveal` shows a whole section once; `TiltSurface` leans toward the pointer.
 - Copy on the landing page must be true today. Example numbers are labelled "Example output".
