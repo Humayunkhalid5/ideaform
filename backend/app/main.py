@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api import advisor, auth, blueprint, evaluation, health, orchestration, places, projects, research, runs, versions
-from app.api import account, platform, qa_agent, support
+from app.api import account, assistant, platform, qa_agent, support
 from app.config import check_jwt_secret, get_settings
 
 settings = get_settings()
@@ -109,6 +109,7 @@ app.include_router(runs.router)
 app.include_router(support.router)
 app.include_router(platform.router)
 app.include_router(account.router)
+app.include_router(assistant.router)  # project assistant for every signed-in owner
 # off unless ENABLE_QA_AGENT=true: every /qa-agent route answers 404 then
 app.include_router(qa_agent.router)
 

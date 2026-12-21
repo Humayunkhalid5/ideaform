@@ -1,20 +1,25 @@
 "use client";
 
-// QA & Status agent: a floating panel for admins with live system status, a headless
-// visual end-to-end check and AI fix proposals. Mounted only when
-// NEXT_PUBLIC_ENABLE_QA_AGENT=true (see QAAgentMount). It stays hidden for anyone the API
-// does not allow (404 while ENABLE_QA_AGENT is off, 403 for non-admins), and it polls only
-// while the panel is open on the status tab or a visual test is running.
+// Floating assistant, mounted once in the root layout (QAAgentMount), fixed to the corner of
+// every page above the sidebar, the mobile tab bar and Leaflet maps.
+// - "Ask": every signed-in owner, on any page of one of their projects. Short answers about
+//   that project (what is done, what runs now, roughly how long the rest takes), built by the
+//   API from the project's understanding, research and analysis run (Groq, Gemini fallback).
+// - "Live status", "Visual tests", "AI fix": admins only, and only when the build has
+//   NEXT_PUBLIC_ENABLE_QA_AGENT=true and the API has ENABLE_QA_AGENT=true (404 while off,
+//   403 for non-admins). Status polls only while that tab is open or a visual test runs.
 
 import {
   Activity,
   AlertTriangle,
+  ArrowUp,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   CircleDashed,
   Copy,
   Loader2,
+  MessageCircle,
   Play,
   RefreshCw,
   Sparkles,
@@ -30,6 +35,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, getToken } from "@/lib/api";
 import {
+  assistantApi,
+  projectIdFromPath,
+  type AssistantProgress,
+  type AssistantTurn,
+} from "@/lib/assistant";
+import {
   failureFromRun,
   failureFromStep,
   qaApi,
@@ -43,18 +54,27 @@ import {
 } from "@/lib/qa-agent";
 import { cn } from "@/lib/utils";
 
-type Tab = "status" | "visual" | "fix";
+type Tab = "ask" | "status" | "visual" | "fix";
 type Access = "unknown" | "allowed" | "denied";
 type Tone = "success" | "warning" | "danger" | "neutral" | "accent";
 
+// inlined at build time: without it the admin tools never call the API
+const ADMIN_TOOLS = process.env.NEXT_PUBLIC_ENABLE_QA_AGENT === "true";
 const STATUS_POLL_MS = 10_000;
 const TEST_POLL_MS = 3_000;
+const PROGRESS_POLL_MS = 15_000;
+
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
 
 export function FloatingQAAgent() {
   const pathname = usePathname();
-  const [access, setAccess] = useState<Access>("unknown");
+  const projectId = projectIdFromPath(pathname);
+  const [signedIn, setSignedIn] = useState(false);
+  const [access, setAccess] = useState<Access>(ADMIN_TOOLS ? "unknown" : "denied");
+  const [assistantOn, setAssistantOn] = useState(true);
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<Tab>("status");
+  const [tab, setTab] = useState<Tab>("ask");
   const [status, setStatus] = useState<QAStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [report, setReport] = useState<VisualReport | null>(null);
@@ -69,31 +89,50 @@ export function FloatingQAAgent() {
     } catch (err) {
       if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
         setAccess("denied");
-        setOpen(false);
       } else {
         setStatusError(err instanceof Error ? err.message : "Status unavailable");
       }
     }
   }, []);
 
-  // one access check per sign-in (the path changes after signing in or out); no polling
+  // the token is read on every navigation (sign-in and sign-out change the path)
   useEffect(() => {
-    if (!getToken()) {
-      setAccess("unknown");
+    const has = Boolean(getToken());
+    setSignedIn(has);
+    if (!has) {
+      setOpen(false);
+      if (ADMIN_TOOLS) setAccess("unknown");
       return;
     }
-    if (access === "unknown") void loadStatus();
+    if (ADMIN_TOOLS && access === "unknown") void loadStatus();
   }, [pathname, access, loadStatus]);
+
+  // a 404 from the assistant hides Ask for that project only
+  useEffect(() => setAssistantOn(true), [projectId]);
+
+  const isAdmin = access === "allowed";
+  const canAsk = Boolean(projectId) && assistantOn;
+  const tabs: [Tab, string][] = [
+    ...(canAsk ? ([["ask", "Ask"]] as [Tab, string][]) : []),
+    ...(isAdmin
+      ? ([
+          ["status", "Live status"],
+          ["visual", "Visual tests"],
+          ["fix", "AI fix"],
+        ] as [Tab, string][])
+      : []),
+  ];
+  const activeTab: Tab | null = tabs.some(([key]) => key === tab) ? tab : (tabs[0]?.[0] ?? null);
 
   // live status: only while the panel is open on that tab and the page is visible
   useEffect(() => {
-    if (!open || tab !== "status" || access !== "allowed") return;
+    if (!open || activeTab !== "status" || !isAdmin) return;
     void loadStatus();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void loadStatus();
     }, STATUS_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [open, tab, access, loadStatus]);
+  }, [open, activeTab, isAdmin, loadStatus]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,7 +143,7 @@ export function FloatingQAAgent() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  if (access !== "allowed") return null;
+  if (!signedIn || activeTab === null) return null;
 
   const diagnose = (target: FailureReport) => {
     setFixTarget(target);
@@ -112,6 +151,7 @@ export function FloatingQAAgent() {
   };
 
   const overall = summarize(status);
+  const title = canAsk ? "Project assistant" : "QA & Status";
 
   return (
     <div data-qa-agent className="print:hidden">
@@ -119,75 +159,300 @@ export function FloatingQAAgent() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Open QA and status panel"
-          className="fixed right-4 bottom-20 z-50 inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-4 text-[13px] font-medium text-ink shadow-e2 transition-[background-color,transform] duration-150 ease-out hover:bg-surface-soft active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45 lg:bottom-5"
+          aria-label={canAsk ? "Ask about this project" : "Open QA and status panel"}
+          className={cn(
+            "fixed right-4 bottom-20 z-[1100] inline-flex h-11 items-center gap-2 rounded-full border border-steel/70 bg-teal px-4 text-[13px] font-medium text-white shadow-e2 transition-[background-color,transform] duration-150 ease-out-soft hover:bg-primary-solid-hover active:scale-[0.98] sm:right-6 lg:bottom-6",
+            focusRing,
+          )}
         >
-          <span className={cn("size-2 rounded-full", dotClass(overall))} aria-hidden />
-          <Activity className="size-4" aria-hidden />
-          QA &amp; Status
+          {isAdmin && <span className={cn("size-2 rounded-full ring-2 ring-white/70", dotClass(overall))} aria-hidden />}
+          {canAsk ? <MessageCircle className="size-4" aria-hidden /> : <Activity className="size-4" aria-hidden />}
+          {canAsk ? "Ask about this project" : "QA & Status"}
         </button>
       )}
 
       {open && (
         <section
           role="dialog"
-          aria-label="QA and status"
-          className="animate-rise fixed rounded-card border border-line bg-surface inset-x-2 bottom-20 z-50 flex max-h-[min(78vh,720px)] flex-col overflow-hidden shadow-e3 sm:inset-x-auto sm:right-4 sm:w-[440px] lg:bottom-5"
+          aria-label={title}
+          className="animate-rise fixed inset-x-2 bottom-20 z-[1100] flex h-[min(calc(100dvh-7rem),860px)] flex-col overflow-hidden rounded-card border border-steel/50 bg-surface-soft text-ink shadow-e3 sm:inset-x-auto sm:right-6 sm:w-[460px] lg:bottom-6 lg:h-[min(calc(100dvh-3rem),880px)] dark:bg-surface"
         >
-          <header className="flex items-center gap-2 border-b border-line px-4 py-3">
-            <Activity className="size-4 text-primary" aria-hidden />
-            <h2 className="text-[14px] font-semibold text-ink">QA &amp; Status</h2>
-            <span className="t-meta ml-1 text-muted">Admins only</span>
+          <header className="if-navy-scope flex items-center gap-2 bg-canvas px-4 py-3 text-ink">
+            {canAsk ? <MessageCircle className="size-4 text-primary" aria-hidden /> : <Activity className="size-4 text-primary" aria-hidden />}
+            <h2 className="text-[14px] font-semibold">{title}</h2>
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close panel"
-              className="ml-auto rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45"
+              className={cn("ml-auto rounded-lg p-1.5 text-muted transition-colors hover:bg-surface hover:text-ink", focusRing)}
             >
               <X className="size-4" />
             </button>
           </header>
 
-          <nav role="tablist" aria-label="QA sections" className="flex gap-1 border-b border-line px-2">
-            {(
-              [
-                ["status", "Live status"],
-                ["visual", "Visual tests"],
-                ["fix", "AI fix"],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                role="tab"
-                type="button"
-                aria-selected={tab === key}
-                onClick={() => setTab(key)}
-                className={cn(
-                  "relative px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45",
-                  tab === key ? "text-ink" : "text-muted hover:text-ink",
-                )}
-              >
-                {label}
-                {key === "visual" && report?.status === "running" && (
-                  <Loader2 className="ml-1.5 inline size-3 animate-spin" aria-label="running" />
-                )}
-                {tab === key && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />}
-              </button>
-            ))}
-          </nav>
+          {tabs.length > 1 && (
+            <nav role="tablist" aria-label="Assistant sections" className="flex gap-1 overflow-x-auto border-b border-line px-2">
+              {tabs.map(([key, label]) => (
+                <button
+                  key={key}
+                  role="tab"
+                  type="button"
+                  aria-selected={activeTab === key}
+                  onClick={() => setTab(key)}
+                  className={cn(
+                    "relative shrink-0 px-3 py-2.5 text-[13px] font-medium transition-colors",
+                    focusRing,
+                    activeTab === key ? "text-ink" : "text-muted hover:text-ink",
+                  )}
+                >
+                  {label}
+                  {key === "visual" && report?.status === "running" && (
+                    <Loader2 className="ml-1.5 inline size-3 animate-spin" aria-label="running" />
+                  )}
+                  {activeTab === key && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />}
+                </button>
+              ))}
+            </nav>
+          )}
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {tab === "status" && (
-              <StatusTab status={status} error={statusError} onRefresh={loadStatus} onDiagnose={diagnose} />
-            )}
-            {tab === "visual" && <VisualTab report={report} setReport={setReport} onDiagnose={diagnose} />}
-            {tab === "fix" && <FixTab target={fixTarget} />}
-          </div>
+          {/* the Ask tab owns its scroll and its composer; the admin tabs scroll as a whole */}
+          {activeTab === "ask" && projectId ? (
+            <AskTab key={projectId} projectId={projectId} onUnavailable={() => setAssistantOn(false)} />
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              {activeTab === "status" && (
+                <StatusTab status={status} error={statusError} onRefresh={loadStatus} onDiagnose={diagnose} />
+              )}
+              {activeTab === "visual" && <VisualTab report={report} setReport={setReport} onDiagnose={diagnose} />}
+              {activeTab === "fix" && <FixTab target={fixTarget} />}
+            </div>
+          )}
         </section>
       )}
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------- ask
+
+const SUGGESTIONS = [
+  "What is done so far?",
+  "How long until everything is ready?",
+  "What did the research find?",
+  "What are the biggest risks?",
+];
+
+type ChatLine = AssistantTurn & { error?: boolean };
+
+function AskTab({ projectId, onUnavailable }: { projectId: string; onUnavailable: () => void }) {
+  const [progress, setProgress] = useState<AssistantProgress | null>(null);
+  const [lines, setLines] = useState<ChatLine[]>([]);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const running = progress?.state === "running";
+
+  const loadProgress = useCallback(async () => {
+    try {
+      setProgress(await assistantApi.progress(projectId));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) onUnavailable();
+    }
+  }, [projectId, onUnavailable]);
+
+  useEffect(() => {
+    void loadProgress();
+    input.current?.focus();
+  }, [loadProgress]);
+
+  // follow a running analysis while the panel is open and the page is visible
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadProgress();
+    }, PROGRESS_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [running, loadProgress]);
+
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+  }, [lines, busy]);
+
+  const ask = async (text: string) => {
+    const question = text.trim();
+    if (!question || busy) return;
+    const history = lines.filter((l) => !l.error).map(({ role, content }) => ({ role, content }));
+    setLines((prev) => [...prev, { role: "user", content: question }]);
+    setDraft("");
+    setBusy(true);
+    try {
+      const reply = await assistantApi.ask(projectId, question, history);
+      setLines((prev) => [...prev, { role: "assistant", content: reply.answer }]);
+      setProgress(reply.progress);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "The assistant could not answer.";
+      setLines((prev) => [...prev, { role: "assistant", content: message, error: true }]);
+    } finally {
+      setBusy(false);
+      input.current?.focus();
+    }
+  };
+
+  return (
+    <>
+      <ProgressStrip progress={progress} />
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-3" aria-live="polite">
+        {lines.length === 0 ? (
+          <div className="flex flex-col gap-3 py-2">
+            <p className="t-body text-muted">
+              Ask anything about this project. Answers are short summaries of what IdeaForm has done and how long the rest
+              takes.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => void ask(s)}
+                  className={cn(
+                    "rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] text-ink transition-colors hover:border-steel hover:bg-canvas",
+                    focusRing,
+                  )}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <ol className="flex flex-col gap-2.5">
+            {lines.map((line, i) => (
+              <li
+                key={i}
+                className={cn(
+                  "max-w-[88%] whitespace-pre-line break-words rounded-xl px-3 py-2 text-[13.5px] leading-relaxed",
+                  line.role === "user"
+                    ? "self-end bg-teal text-white"
+                    : line.error
+                      ? "self-start border border-danger/30 bg-danger-soft text-ink"
+                      : "self-start border border-line bg-surface text-ink",
+                )}
+              >
+                {line.content}
+              </li>
+            ))}
+            {busy && (
+              <li className="self-start rounded-xl border border-line bg-surface px-3 py-2" aria-label="Writing an answer">
+                <span className="flex gap-1" aria-hidden>
+                  {[0, 1, 2].map((d) => (
+                    <span key={d} className="size-1.5 animate-pulse rounded-full bg-muted" style={{ animationDelay: `${d * 150}ms` }} />
+                  ))}
+                </span>
+              </li>
+            )}
+          </ol>
+        )}
+      </div>
+      <form
+        className="if-navy-scope flex items-end gap-2 bg-canvas p-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void ask(draft);
+        }}
+      >
+        <label htmlFor="assistant-question" className="sr-only">
+          Your question
+        </label>
+        <textarea
+          id="assistant-question"
+          ref={input}
+          rows={1}
+          value={draft}
+          maxLength={800}
+          placeholder="Ask about this project"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              void ask(draft);
+            }
+          }}
+          className="max-h-28 min-h-10 flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-muted outline-none transition-colors focus:border-steel focus:ring-2 focus:ring-teal"
+        />
+        <button
+          type="submit"
+          disabled={busy || !draft.trim()}
+          aria-label="Send question"
+          className={cn(
+            "inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-steel/70 bg-teal text-white transition-[background-color,transform] duration-150 ease-out-soft hover:bg-primary-solid-hover active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50",
+            focusRing,
+          )}
+        >
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
+        </button>
+      </form>
+    </>
+  );
+}
+
+const PROGRESS_LABEL: Record<AssistantProgress["state"], string> = {
+  not_started: "Analysis not started",
+  running: "Analysis running",
+  finished: "Analysis finished",
+  stopped: "Analysis stopped early",
+  failed: "Analysis stopped",
+};
+
+function ProgressStrip({ progress }: { progress: AssistantProgress | null }) {
+  if (!progress) {
+    return <div className="mx-4 mt-3 h-12 animate-shimmer rounded-lg bg-surface" aria-busy />;
+  }
+  const done = progress.steps_done?.length ?? 0;
+  const total =
+    done + (progress.steps_running?.length ?? 0) + (progress.steps_left?.length ?? 0) + (progress.steps_failed?.length ?? 0);
+  const share = total ? done / total : progress.state === "finished" ? 1 : 0;
+  const tone =
+    progress.state === "finished" ? "bg-success" : progress.state === "running" ? "bg-teal" : progress.state === "not_started" ? "bg-steel" : "bg-warning";
+  const left =
+    progress.state === "running" && progress.estimate
+      ? `${progress.estimate} left`
+      : progress.state === "not_started" && progress.estimate
+        ? `takes ${progress.estimate}`
+        : progress.state !== "finished" && progress.estimate
+          ? `${progress.estimate} to finish`
+          : null;
+  return (
+    <div className="mx-4 mt-3 rounded-lg border border-line bg-surface px-3 py-2.5">
+      <div className="flex items-baseline gap-2">
+        <span className={cn("size-2 shrink-0 self-center rounded-full", tone)} aria-hidden />
+        <p className="text-[13px] font-medium text-ink">{PROGRESS_LABEL[progress.state]}</p>
+        <p className="t-meta ml-auto shrink-0 text-muted">
+          {total ? `${done} of ${total} steps` : ""}
+          {total && left ? " · " : ""}
+          {left}
+        </p>
+      </div>
+      {progress.steps_running?.length ? (
+        <p className="t-meta mt-0.5 truncate text-muted">Now: {progress.steps_running.join(", ")}</p>
+      ) : null}
+      <div
+        className="mt-2 h-1 overflow-hidden rounded-full bg-surface-soft"
+        role="progressbar"
+        aria-label="Analysis progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(share * 100)}
+      >
+        <div
+          className={cn("h-full origin-left rounded-full transition-transform duration-500 ease-out-soft", tone)}
+          style={{ transform: `scaleX(${share})` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 
 // ---------------------------------------------------------------------------- status
 
@@ -528,7 +793,7 @@ function VisualTab({
           data-qa-agent
           role="dialog"
           aria-label={`Screenshot: ${preview.name}`}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 p-4"
+          className="fixed inset-0 z-[1110] flex items-center justify-center bg-navy/60 p-4"
           onClick={() => setPreview(null)}
         >
           <figure className="max-h-full max-w-5xl rounded-card border border-line bg-surface overflow-auto p-2" onClick={(event) => event.stopPropagation()}>

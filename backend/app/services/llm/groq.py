@@ -93,6 +93,11 @@ def _daily_cap(response: httpx.Response) -> bool:
 _BLOCKED_UNTIL: dict[tuple[str, str], float] = {}
 _ROTATION = [0]
 DAILY_BLOCK_SECONDS = 6 * 3600  # Groq's daily window rolls; check the key again after a while
+# 401/402/403: the key is invalid, revoked, out of credit or not allowed. That holds for every
+# model, so the key is set aside (model "*") and the next key is tried at once.
+KEY_FAILURE_STATUS = {401, 402, 403}
+KEY_FAILURE_BLOCK_SECONDS = 24 * 3600
+ANY_MODEL = "*"
 
 
 # Parallel steps (side-by-side blueprint sections, one evaluation) may call Groq at the same
@@ -127,7 +132,11 @@ def _usable_keys(keys: list[str], model: str) -> list[str]:
         return []
     start = _ROTATION[0] % len(keys)
     ordered = keys[start:] + keys[:start]
-    return [k for k in ordered if _BLOCKED_UNTIL.get((k, model), 0) <= now]
+    return [
+        k
+        for k in ordered
+        if _BLOCKED_UNTIL.get((k, model), 0) <= now and _BLOCKED_UNTIL.get((k, ANY_MODEL), 0) <= now
+    ]
 
 
 # ---- counters for the QA & Status agent: when Groq answered 429, in this process
@@ -243,6 +252,14 @@ class GroqProvider(LLMProvider):
             attempt += 1
             wait: float | None = None
             usable = _usable_keys(self._keys, payload["model"])
+            if not usable and self._keys and all(
+                _BLOCKED_UNTIL.get((k, ANY_MODEL), 0) > time.time() for k in self._keys
+            ):
+                _CALLS["failed"] += 1
+                raise LLMError(
+                    "Groq rejected every configured API key. "
+                    "Check GROQ_API_KEY and GROQ_API_KEYS in .env."
+                )
             key = usable[0] if usable else self._api_key
             try:
                 with _slots(), httpx.Client(timeout=self._timeout) as client:
@@ -271,6 +288,19 @@ class GroqProvider(LLMProvider):
                     logger.warning("groq could not generate valid JSON (attempt %s); retrying", attempt)
                     payload = {**payload, "temperature": min(1.0, float(payload.get("temperature") or 0) + 0.15)}
                     continue
+                if response.status_code in KEY_FAILURE_STATUS and key:
+                    # this key cannot be used (bad, revoked or out of quota): try the next one
+                    _block(key, ANY_MODEL, KEY_FAILURE_BLOCK_SECONDS)
+                    if _usable_keys(self._keys, payload["model"]):
+                        logger.warning("groq key rejected (HTTP %s); switching to the next key",
+                                       response.status_code)
+                        attempt -= 1
+                        continue
+                    _CALLS["failed"] += 1
+                    raise LLMError(
+                        f"Groq rejected every configured API key ({last_error[:160]}). "
+                        "Check GROQ_API_KEY and GROQ_API_KEYS in .env."
+                    )
                 if response.status_code not in RETRYABLE_STATUS:
                     _CALLS["failed"] += 1
                     raise LLMError(f"Groq request failed ({last_error})")

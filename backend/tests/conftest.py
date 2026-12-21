@@ -21,6 +21,7 @@ os.environ["ADMIN_TOTP_ENCRYPTION_KEY"] = "q2gP0r3Hk3zQ0E0n3m1L9x8v7c6b5n4m3l2k1
 os.environ["ADMIN_REQUIRE_2FA"] = "true"  # tests of the "false" setting switch it per test
 os.environ["SMTP_HOST"] = ""  # emails are logged, never sent
 os.environ["GROQ_API_KEY"] = ""  # never call the real LLM from tests
+os.environ["GROQ_API_KEYS"] = ""  # standby keys in .env stay out of tests too
 os.environ["SEARCH_SOURCES"] = "wikipedia,hackernews,github"  # mocked per test; never the real APIs
 os.environ["EMBEDDING_BACKEND"] = "hashing"  # no model download in tests
 os.environ["RERANKER_ENABLED"] = "false"

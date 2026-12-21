@@ -20,9 +20,16 @@ class Settings(BaseSettings):
 
     # llm provider: hosted Groq API
     groq_api_key: str | None = None
-    # more keys, comma separated: when one hits its rate or daily limit the next is used
+    # standby keys, comma separated: when one is rate limited, hits its daily limit or is
+    # rejected (401/402/403), the next is used
     groq_api_keys: str | None = None
     groq_base_url: str = "https://api.groq.com/openai/v1"
+    # second provider (Google Gemini): the project assistant falls back to it when Groq fails,
+    # or uses it first with ASSISTANT_PROVIDER=gemini. Off while GEMINI_API_KEY is empty.
+    gemini_api_key: str | None = None
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    gemini_model_fast: str = "gemini-3.6-flash"
+    gemini_model_strong: str = "gemini-3.6-flash"
     llm_model_fast: str = "openai/gpt-oss-20b"
     llm_model_strong: str = "openai/gpt-oss-120b"
     llm_context_window: int = 8192
@@ -87,7 +94,11 @@ class Settings(BaseSettings):
     scraper_min_words: int = 120
     scraper_max_link_density: float = 0.5  # pages whose text is mostly link anchors are rejected
     # rapidfuzz partial_ratio (0-100) a verbatim evidence quote needs against its source
-    grounding_min_score: float = 85.0
+    grounding_min_score: float = 88.0
+    # verified fact extraction after each full research run (nlp.verified_extraction)
+    verified_extraction_enabled: bool = True
+    verified_extraction_max_pages: int = 4  # two Groq calls per page
+    verified_extraction_min_confidence: float = 0.5
     # contact (email or URL) appended to the User-Agent; Wikimedia and SEC require one
     scraper_contact: str | None = None
 
@@ -164,6 +175,10 @@ class Settings(BaseSettings):
     # QA & Status agent (/qa-agent): off by default; every route answers 404 while it is off.
     # Allowed for product users whose email is listed here or who have an active admin
     # portal account with the same email.
+    # project assistant: any signed-in user asks short questions about their own project
+    enable_project_assistant: bool = True
+    assistant_provider: str = "groq"  # which provider answers first: groq or gemini
+    assistant_max_questions_per_hour: int = 30
     enable_qa_agent: bool = False
     qa_agent_admin_emails: str = ""
     qa_agent_web_url: str = "http://localhost:3000"  # what the visual test opens
