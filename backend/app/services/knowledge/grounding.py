@@ -4,7 +4,7 @@ Three deterministic steps that run after any extraction and before anything is s
 
 1. **Verify** (``verify_quote``): the quote must appear in the source text. Both sides are
    normalised (Unicode, case, quotes and dashes, Markdown table pipes and emphasis, whitespace)
-   and compared with rapidfuzz ``partial_ratio``; a score of ``GROUNDING_MIN_SCORE`` (85) or more
+   and compared with rapidfuzz ``partial_ratio``; a score of ``GROUNDING_MIN_SCORE`` (88) or more
    passes. Short quotes must match exactly, since a fuzzy match of a few characters proves nothing.
 2. **Abstain** (``ground_fields``): a field whose quote is missing or fails, or whose value is not
    in its own quote, is set to ``None`` and logged. A record with no verified field left is dropped.
@@ -29,7 +29,7 @@ from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 
-GROUNDING_MIN_SCORE = 85.0
+GROUNDING_MIN_SCORE = 88.0
 EXACT_BELOW_CHARS = 12  # quotes shorter than this must be found exactly
 MIN_QUOTE_CHARS = 4
 

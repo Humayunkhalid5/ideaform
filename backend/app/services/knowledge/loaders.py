@@ -159,8 +159,11 @@ def html_to_markdown(html: str, url: str | None = None) -> str:
     import trafilatura
 
     for options in (
-        dict(output_format="markdown", include_tables=True, include_links=True, favor_precision=True),
-        dict(output_format="markdown", include_tables=True, include_links=True, favor_recall=True),
+        # include_formatting keeps bold/italic and list markers, so emphasis and lists survive
+        dict(output_format="markdown", include_tables=True, include_links=True, include_formatting=True,
+             favor_precision=True),
+        dict(output_format="markdown", include_tables=True, include_links=True, include_formatting=True,
+             favor_recall=True),
         dict(output_format="txt", include_tables=True, favor_recall=True),
     ):
         try:

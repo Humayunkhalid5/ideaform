@@ -367,6 +367,7 @@ class Crawler:
         item.outcome = "page"
         item.text = text
         item.digest = digest
+        extracted.content_hash = digest
         item.extracted = extracted
         item.common["final_url"] = result.final_url
         return item

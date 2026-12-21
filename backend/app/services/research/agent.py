@@ -82,6 +82,22 @@ def _findings_in_own_session(project_id: uuid.UUID, version_id: uuid.UUID):
         return len(rows), result, used
 
 
+def _facts_in_own_session(source_ids: list[uuid.UUID], project_brief: str, deadline: float):
+    """Verified fact extraction on its own session (nlp.verified_extraction): its summary."""
+    from app.db.session import SessionLocal
+    from app.services.nlp.verified_extraction import extract_verified_facts
+
+    with SessionLocal() as session:
+        try:
+            summary = extract_verified_facts(session, source_ids, project_brief=project_brief, deadline=deadline)
+            session.commit()
+            return summary
+        except Exception:  # noqa: BLE001 - extraction never fails the research run
+            session.rollback()
+            logger.exception("verified extraction failed")
+            return None
+
+
 def run_research(
     db: Session,
     project_id: uuid.UUID,
@@ -210,6 +226,17 @@ def run_research(
         if version.structured_idea is not None and not quick:
             db.commit()  # the pages just stored must be visible to the other session
             findings_job = _side_pool().submit(_findings_in_own_session, project.id, version.id)
+        # verified facts from the new pages become extra KB-C chunks (their own session, alongside)
+        facts_job = None
+        from app.services.nlp import verified_extraction
+
+        if (settings.verified_extraction_enabled and not quick and stats.source_ids
+                and verified_extraction.llm_available()):
+            db.commit()
+            facts_job = _side_pool().submit(
+                _facts_in_own_session, list(stats.source_ids), topic[:600],
+                started + settings.research_max_seconds,
+            )
 
         scope = Scope(user_id=project.user_id, project_id=project.id)
         evidence = []
@@ -236,6 +263,9 @@ def run_research(
             suggested, findings_result, findings_used = findings_job.result()
             db.expire(version, ["requirements"])  # requirement rows were added by the other session
         mark("findings")
+        facts = facts_job.result() if facts_job is not None else None
+        if facts_job is not None:
+            mark("facts")
 
         summary = {
             "requirements_suggested": suggested,
@@ -255,6 +285,7 @@ def run_research(
             "timings_ms": marks,
             "seconds": round(time.monotonic() - started, 1),
             "quick": quick,
+            "verified_facts": facts.as_dict() if facts else None,
         }
         if not quick:
             project.status = "ready"
@@ -262,8 +293,9 @@ def run_research(
             run.status = "succeeded"
             run.finished_at = _utcnow()
             run.model_name = plan_result.model if plan_result else None
-            run.tokens_in = sum(r.tokens_in for r in (plan_result, findings_result) if r)
-            run.tokens_out = sum(r.tokens_out for r in (plan_result, findings_result) if r)
+            calls = [plan_result, findings_result, *(facts.results if facts else [])]
+            run.tokens_in = sum(r.tokens_in for r in calls if r)
+            run.tokens_out = sum(r.tokens_out for r in calls if r)
             run.output_ref = summary
         db.commit()
         return summary

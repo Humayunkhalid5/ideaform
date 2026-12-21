@@ -125,7 +125,7 @@ def test_research_findings_become_requirements(client, auth, fake_llm, db_sessio
     assert "Refund students within 24 hours" not in made  # hallucinated quote
     assert "Tutors set their own hourly rate" not in made  # no verbatim quote
     proof = rows[0].evidence[0]
-    assert proof["verified"] is True and proof["score"] >= 85 and "deletion" in proof["quote"]
+    assert proof["verified"] is True and proof["score"] >= 88 and "deletion" in proof["quote"]
     if expertise == "technical":  # the extracted spec already says this: not added twice
         assert "Students can search tutors by subject" not in made
     assert all(r.source == "research" and r.confirmed is confirmed for r in rows)

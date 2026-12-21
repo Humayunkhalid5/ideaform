@@ -378,3 +378,77 @@ def test_a_daily_cap_on_one_key_moves_to_the_next_key(monkeypatch):
     used.clear()
     p.complete([ChatMessage.user("hi")], tier=LLMTier.STRONG)
     assert used == ["key-two"]
+
+
+def _rotating_groq(monkeypatch, handler):
+    import httpx
+
+    from app.config import get_settings
+    from app.services.llm import groq
+
+    monkeypatch.setattr(groq, "_BLOCKED_UNTIL", {})
+    monkeypatch.setattr(groq, "_ROTATION", [-1])  # the first call starts at the first key
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    p = groq.GroqProvider(get_settings())
+    p._keys, p._api_key = ["fake-key-a", "fake-key-b"], "fake-key-a"
+    return p
+
+
+def test_a_rejected_key_moves_to_the_standby_key(monkeypatch):
+    import httpx
+
+    from app.services.llm.base import ChatMessage
+
+    used: list[str] = []
+
+    def handler(request):
+        key = request.headers["authorization"].removeprefix("Bearer ")
+        used.append(key)
+        if key == "fake-key-a":
+            return httpx.Response(401, json={"error": {"message": "Invalid API Key", "code": "invalid_api_key"}})
+        return _ok()
+
+    p = _rotating_groq(monkeypatch, handler)
+    assert p.complete([ChatMessage.user("hi")]).text == "{}"
+    assert used == ["fake-key-a", "fake-key-b"]
+    # the rejected key is set aside for every model, so the fast tier skips it too
+    used.clear()
+    from app.services.llm.base import LLMTier
+
+    p.complete([ChatMessage.user("hi")], tier=LLMTier.FAST)
+    assert used == ["fake-key-b"]
+
+
+def test_every_key_rejected_fails_without_leaking_keys(monkeypatch):
+    import httpx
+    import pytest
+
+    from app.services.llm.base import ChatMessage, LLMError
+
+    p = _rotating_groq(monkeypatch, lambda request: httpx.Response(403, json={"error": {"message": "Forbidden"}}))
+    with pytest.raises(LLMError) as err:
+        p.complete([ChatMessage.user("hi")])
+    assert "fake-key" not in str(err.value) and "every configured API key" in str(err.value)
+    with pytest.raises(LLMError):  # later calls fail at once, without another request
+        p.complete([ChatMessage.user("hi")])
+
+
+def test_a_per_minute_limit_uses_the_standby_key_without_waiting(monkeypatch):
+    import httpx
+
+    from app.services.llm.base import ChatMessage
+
+    used: list[str] = []
+
+    def handler(request):
+        key = request.headers["authorization"].removeprefix("Bearer ")
+        used.append(key)
+        if key == "fake-key-a":
+            return httpx.Response(429, headers={"retry-after": "30"},
+                                  json={"error": {"message": "Rate limit reached: tokens per minute (TPM)"}})
+        return _ok()
+
+    p = _rotating_groq(monkeypatch, handler)
+    assert p.complete([ChatMessage.user("hi")]).text == "{}"
+    assert used == ["fake-key-a", "fake-key-b"]

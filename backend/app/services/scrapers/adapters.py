@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from urllib.parse import urlsplit
 
 from app.services.knowledge.loaders import LoadedText, html_to_text, load_file
@@ -23,6 +23,18 @@ class Extracted:
     licence_note: str
     source_type: str
     link_density: float = 0.0  # share of the main text that is link anchors (HTML only)
+    # provenance of the cleaned document, carried to the extraction step
+    source_url: str | None = None
+    domain: str | None = None
+    fetched_at: datetime | None = None
+    content_hash: str | None = None  # SHA-256 of the cleaned text, set by the crawler
+
+    @property
+    def metadata(self) -> dict:
+        """``source_url``, ``source_type``, ``domain``, ``fetched_at`` and ``content_hash``."""
+        return {"source_url": self.source_url, "source_type": self.source_type, "domain": self.domain,
+                "fetched_at": self.fetched_at.isoformat() if self.fetched_at else None,
+                "content_hash": self.content_hash}
 
 
 class Adapter:
@@ -60,6 +72,9 @@ class Adapter:
             licence_note=self.licence_note,
             source_type=self.source_type,
             link_density=loaded.link_density,
+            source_url=url,
+            domain=(urlsplit(url).hostname or "").removeprefix("www.") or None,
+            fetched_at=datetime.now(timezone.utc),
         )
 
 
