@@ -172,7 +172,7 @@ editorial hero), loaded by `app/page.tsx` only. Never use it on another heading 
 | **Showcase** | landing `/`, sign-in/register brand panel | brand colours, lighting, 3D, scroll scenes, big type |
 | **Product** | dashboard, every project tab, new project, run, auth form | the shared motion system (§6): ambient brand light, cursor spotlight on cards, reveal on scroll, page and tab transitions, headline sheen; tilt only on clickable tiles |
 | **Utility** | 404, error | the motion system; the 404 adds a large outlined display word |
-| **Admin** | everything in `admin/` | flat and dense: tables, filters, stat cards; no ambient light, tilt or reveal (§7f) |
+| **Admin** | everything in `admin/` | flat and dense: tables, filters, stat cards; no ambient light, tilt or reveal, except the sign-in panel (§7f) |
 
 Brand light stays ambient (behind the whole app, very low contrast) or on a card's edge and under the
 cursor; it never sits as a strong gradient directly behind tables or paragraphs of analysis.
@@ -401,6 +401,11 @@ deep teal and terracotta tokens (without the map pins and `.if-lit`). **When a t
 - **It must never look like the product:** a solid Abyssal Teal rail (240px) with a terracotta "Admin" chip next
   to the logo and a cyan edge on the active item, set with the `rail` tokens (`bg-rail`, `text-rail-muted`, `bg-rail-active`, …) that exist only
   in `admin/app/globals.css`. On small screens the rail opens as a drawer.
+- **Sign-in, 2FA and invite** share `components/shell/AuthFrame.tsx`: the split layout of §7e with the
+  portal's own content in `components/auth/`. `AuthArt` is a lighthouse whose beam sweeps the night sky
+  (no sun), `AuthCards` has four example cards (users, tickets, runs, audit log), and the terracotta
+  "Admin" chip stays beside the logo. The page is public: never show real figures or activity on it.
+  This panel is the one place in `admin/` with ambient motion.
 - **Navigation:** the `SECTIONS` array in `components/shell/Shell.tsx` (Operations, Support, Platform,
   Team). Each item names its permission; items the admin cannot open are hidden, and
   `RequirePermission` guards a whole page.

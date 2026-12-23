@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
@@ -15,6 +16,7 @@ function LoginForm() {
   const params = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const require2fa = useRequire2fa();
@@ -43,28 +45,49 @@ function LoginForm() {
   }
 
   return (
-    <AuthFrame title="Sign in to the admin portal" subtitle={
+    <AuthFrame title="Admin sign in" subtitle={
         require2fa === false
           ? "Use your admin account email and password."
           : "Use your admin account. You will confirm with your authenticator app next."
       }>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Email" htmlFor="email">
-          <Input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input id="email" type="email" autoComplete="username" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="Password" htmlFor="password">
-          <Input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <div className="relative">
+            <Input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="••••••••"
+              required
+              className="pr-11"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted transition-colors hover:bg-surface-soft hover:text-ink"
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
         </Field>
         <InlineError message={error} />
-        <Button type="submit" disabled={busy}>
-          {busy ? "Checking…" : require2fa === false ? "Sign in" : "Continue"}
+        <Button type="submit" size="lg" className="mt-1 w-full" disabled={busy}>
+          {busy ? (
+            <>
+              <Loader2 className="size-4 animate-spin" /> Checking…
+            </>
+          ) : (
+            <>
+              {require2fa === false ? "Sign in" : "Continue"}
+              <ArrowRight className="size-4" />
+            </>
+          )}
         </Button>
       </form>
     </AuthFrame>

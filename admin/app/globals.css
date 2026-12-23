@@ -606,7 +606,53 @@
   display: none;
 }
 
+/* ---------------------------------------------------------------
+   Sign-in panel. The first three match frontend/app/motion.css;
+   the lighthouse beam is the portal's own.
+   --------------------------------------------------------------- */
+.if-ridge-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: mark-draw-once 2.4s var(--if-ease) 0.3s forwards;
+}
+.if-twinkle circle {
+  animation: twinkle 4.5s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -0.7s);
+}
+.if-word-rise span span {
+  display: inline-block;
+  animation: letter-rise 0.9s var(--if-ease) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 150ms);
+}
+.if-beam {
+  animation: beam 14s ease-in-out infinite alternate;
+}
+@keyframes mark-draw-once {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 0.25; }
+}
+@keyframes letter-rise {
+  from { opacity: 0; transform: translateY(0.3em) rotateX(-70deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes beam {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(24deg); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .if-ridge-draw {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .if-twinkle circle,
+  .if-word-rise span span,
+  .if-beam {
+    animation: none;
+  }
   *,
   *::before,
   *::after {
