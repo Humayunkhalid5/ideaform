@@ -5,11 +5,11 @@ import { Logo } from "@/components/brand/Logo";
 /** Standalone frame for sign-in, second factor and invitation pages. */
 export function AuthFrame({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid min-h-screen place-items-center bg-canvas px-4 py-10">
+    <div className="if-mesh grid min-h-screen place-items-center px-4 py-10">
       <div className="w-full max-w-[420px]">
         <div className="mb-6 flex items-center gap-3">
           <Logo href="/login" size="size-10" />
-          <span className="rounded-md bg-rail px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rail-ink">
+          <span className="rounded-md bg-terracotta px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
             Admin
           </span>
         </div>

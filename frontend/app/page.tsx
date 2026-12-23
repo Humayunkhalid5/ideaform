@@ -105,7 +105,7 @@ export default function LandingPage() {
       />
 
       {/* ---------------- Nav ---------------- */}
-      <header className="fixed inset-x-0 top-0 z-50 bg-canvas/70 backdrop-blur-md">
+      <header className="if-dark-scope fixed inset-x-0 top-0 z-50 bg-canvas/95 backdrop-blur-md">
         <div className="mx-auto grid w-full max-w-[1180px] grid-cols-[1fr_auto] items-center gap-4 px-5 py-4 sm:px-8 md:grid-cols-[1fr_auto_1fr]">
           <Logo href="/" size="size-10" className="justify-self-start" />
           <nav className="hidden items-center gap-7 text-[13px] text-muted md:flex">
@@ -203,7 +203,7 @@ export default function LandingPage() {
                         <span className="font-mono text-[12px] tabular text-muted">{dim.score}</span>
                         <span className="col-span-2 h-1.5 overflow-hidden rounded-full bg-surface-soft">
                           <span
-                            className="grow-x block h-full rounded-full bg-gradient-to-r from-brand-copper to-brand-teal"
+                            className="grow-x block h-full rounded-full bg-gradient-to-r from-cyan-deep to-cyan"
                             style={{ "--v": dim.score / 100 } as React.CSSProperties}
                           />
                         </span>
@@ -211,9 +211,9 @@ export default function LandingPage() {
                     ))}
                   </ul>
                   <div className="mt-6 flex flex-wrap gap-2 border-t border-line pt-4 text-[11px]">
-                    <span className="rounded-full bg-success-soft px-2.5 py-0.5 font-medium text-success">Verified fact · E3</span>
+                    <span className="rounded-full bg-cite-soft px-2.5 py-0.5 font-medium text-cite">Verified fact · E3</span>
                     <span className="rounded-full bg-warning-soft px-2.5 py-0.5 font-medium text-warning">Assumption</span>
-                    <span className="rounded-full bg-info-soft px-2.5 py-0.5 font-medium text-info">AI suggestion</span>
+                    <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-medium text-accent">AI suggestion</span>
                   </div>
                 </div>
               </TiltSurface>
@@ -238,7 +238,7 @@ export default function LandingPage() {
                 >
                   <div className="flex items-center justify-between">
                     <category.icon className="size-5 text-muted transition-colors duration-150 group-hover:text-primary" />
-                    <span className="font-mono text-[11px] text-muted/70">0{index + 1}</span>
+                    <span className="font-mono text-[11px] text-muted">0{index + 1}</span>
                   </div>
                   <h3 className="text-[clamp(1.75rem,3vw,2.25rem)] font-semibold tracking-[-0.035em] text-ink">
                     {category.title}
@@ -277,7 +277,7 @@ export default function LandingPage() {
         </section>
 
         {/* ---------------- CTA ---------------- */}
-        <section className="border-t border-line">
+        <section className="if-dark-scope if-mesh border-t border-line">
           <Reveal className="mx-auto flex w-full max-w-[1180px] flex-col items-center px-5 py-28 text-center sm:px-8">
             <h2 className="max-w-[18ch] text-[clamp(2.25rem,6vw,4.75rem)] font-semibold leading-[1] tracking-[-0.045em] text-ink">
               Your idea deserves a real answer.
@@ -298,7 +298,7 @@ export default function LandingPage() {
       </main>
 
       {/* ---------------- Footer ---------------- */}
-      <footer className="overflow-hidden border-t border-line bg-surface">
+      <footer className="if-dark-scope overflow-hidden border-t border-line bg-surface">
         <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-6 px-5 pt-12 sm:px-8 md:flex-row md:items-start md:justify-between">
           <div className="flex max-w-sm flex-col gap-3">
             <Logo href="/" />
@@ -325,7 +325,7 @@ export default function LandingPage() {
         >
           {APP_NAME.toUpperCase()}
         </p>
-        <p className="mx-auto w-full max-w-[1180px] px-5 pb-8 pt-4 text-[11px] text-muted/70 sm:px-8">
+        <p className="mx-auto w-full max-w-[1180px] px-5 pb-8 pt-4 text-[11px] text-muted sm:px-8">
           © {new Date().getFullYear()} {APP_NAME}. All rights reserved.
         </p>
       </footer>

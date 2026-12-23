@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 export function Table({ className, ...props }: ComponentProps<"table">) {
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto first:rounded-t-[11px]">
       <table className={cn("w-full border-collapse text-left text-[13px]", className)} {...props} />
     </div>
   );
@@ -14,7 +14,7 @@ export function Table({ className, ...props }: ComponentProps<"table">) {
 export function Th({ className, ...props }: ComponentProps<"th">) {
   return (
     <th
-      className={cn("border-b border-line px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted", className)}
+      className={cn("border-b border-line bg-th px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-on-th", className)}
       {...props}
     />
   );

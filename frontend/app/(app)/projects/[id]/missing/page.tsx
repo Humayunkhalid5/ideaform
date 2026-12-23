@@ -297,7 +297,7 @@ export default function MissingInformationPage() {
       </Section>
 
       <Section
-        icon={<ShieldAlert className="size-5 text-danger" />}
+        icon={<ShieldAlert className="size-5 text-risk" />}
         title="Problems"
         description="Risks, weak or uncertain scores and hidden assumptions the evaluation found, most severe first."
       >

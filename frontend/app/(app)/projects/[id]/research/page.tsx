@@ -157,7 +157,7 @@ function SourceCard({
   return (
     <li className="if-card flex flex-col gap-3 p-5" data-testid="source-card">
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 rounded-md bg-primary-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+        <span className="mt-0.5 rounded-md bg-cite-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-cite">
           E{marker}
         </span>
         <div className="min-w-0 flex-1">
@@ -226,7 +226,7 @@ function SourceCard({
         <Badge tone="info">{source.source_type ?? "web"}</Badge>
         <Badge tone="neutral">{source.chunk_count} passages</Badge>
         {source.licence_note && (
-          <span className="text-[11px] text-muted/80" title={source.attribution ?? undefined}>
+          <span className="text-[11px] text-muted" title={source.attribution ?? undefined}>
             {source.licence_note}
           </span>
         )}

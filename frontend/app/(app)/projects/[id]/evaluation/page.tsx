@@ -61,8 +61,8 @@ const SECTIONS: { key: Section; label: string; icon: ReactNode }[] = [
   { key: "evidence", label: "All evidence", icon: <Scale className="size-3.5" /> },
 ];
 
-const LEVEL_TONE: Record<Level, "danger" | "warning" | "neutral"> = {
-  high: "danger",
+const LEVEL_TONE: Record<Level, "risk" | "warning" | "neutral"> = {
+  high: "risk",
   medium: "warning",
   low: "neutral",
 };
@@ -79,7 +79,7 @@ function CiteRefs({ ids }: { ids: string[] | null | undefined }) {
         <a
           key={id}
           href={`#evidence-${id}`}
-          className="rounded bg-primary-soft px-1 font-mono text-[10.5px] font-semibold text-primary hover:underline"
+          className="rounded bg-cite-soft px-1 font-mono text-[10.5px] font-semibold text-cite hover:underline"
         >
           {id}
         </a>
@@ -104,7 +104,7 @@ function RisksSection({ ev, evidence }: { ev: Evaluation; evidence: Map<string, 
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[12.5px]">
-            <thead className="text-[11px] uppercase tracking-wide text-muted">
+            <thead className="if-thead text-[11px] uppercase tracking-wide">
               <tr className="border-b border-line">
                 <th className="px-5 py-2 font-medium">Risk</th>
                 <th className="px-2 py-2 font-medium">Severity</th>
@@ -137,8 +137,8 @@ function RisksSection({ ev, evidence }: { ev: Evaluation; evidence: Map<string, 
       </Card>
 
       <div className="flex flex-col gap-4">
-        <div className="if-navy-scope flex flex-col gap-3 rounded-xl border border-line bg-canvas p-5 text-ink shadow-sm">
-          <p className="flex items-center gap-2 t-label text-muted">
+        <div className="if-dark-scope flex flex-col gap-3 rounded-xl border border-line border-l-4 border-l-terracotta bg-canvas p-5 text-ink shadow-sm">
+          <p className="flex items-center gap-2 t-label text-risk">
             <Skull className="size-3.5" /> Devil&apos;s Advocate
           </p>
           <h3 className="t-title">Why this idea might fail</h3>
@@ -185,7 +185,7 @@ function CompetitorsSection({ ev }: { ev: Evaluation }) {
   return (
     <Card className="overflow-x-auto p-0">
       <table className="w-full min-w-[860px] text-left text-[12.5px]">
-        <thead className="text-[11px] uppercase tracking-wide text-muted">
+        <thead className="if-thead text-[11px] uppercase tracking-wide">
           <tr className="border-b border-line">
             {["Competitor", "Customers", "Pricing", "Strengths", "Weaknesses", "Our opening", "Source"].map((h) => (
               <th key={h} className="px-4 py-2.5 font-medium">
@@ -220,7 +220,7 @@ function CompetitorsSection({ ev }: { ev: Evaluation }) {
               <td className="px-4 py-3">
                 <ul className="flex flex-col gap-1">
                   {(c.weaknesses ?? []).map((s, i) => (
-                    <li key={i} className="text-danger">− <span className="text-ink/85">{s}</span></li>
+                    <li key={i} className="text-risk">− <span className="text-ink/85">{s}</span></li>
                   ))}
                 </ul>
               </td>
@@ -435,7 +435,7 @@ function ImproveSection({
                   <div className="flex shrink-0 gap-1.5">
                     <Button
                       size="sm"
-                      variant={decision === "edited" ? "primary" : "secondary"}
+                      variant={decision === "edited" ? "solid" : "secondary"}
                       onClick={() => set(item, "edited")}
                       aria-pressed={decision === "edited"}
                     >
@@ -806,7 +806,7 @@ function EvaluationView() {
                 .slice(0, 3)
                 .map((risk) => (
                   <li key={risk.id} className="flex items-start gap-2 text-[13px] leading-snug">
-                    <Badge tone={risk.severity === "high" ? "danger" : risk.severity === "medium" ? "warning" : "neutral"}>
+                    <Badge tone={risk.severity === "high" ? "risk" : risk.severity === "medium" ? "warning" : "neutral"}>
                       {risk.severity}
                     </Badge>
                     <span className="text-ink">{risk.title}</span>
@@ -859,7 +859,7 @@ function EvaluationView() {
               )}
               <span
                 className={cn(
-                  "absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-primary transition-opacity",
+                  "absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-cyan transition-opacity",
                   section === s.key ? "opacity-100" : "opacity-0",
                 )}
               />

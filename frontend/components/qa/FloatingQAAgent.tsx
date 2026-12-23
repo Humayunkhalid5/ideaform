@@ -65,7 +65,7 @@ const TEST_POLL_MS = 3_000;
 const PROGRESS_POLL_MS = 15_000;
 
 const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
 
 export function FloatingQAAgent() {
   const pathname = usePathname();
@@ -161,7 +161,7 @@ export function FloatingQAAgent() {
           onClick={() => setOpen(true)}
           aria-label={canAsk ? "Ask about this project" : "Open QA and status panel"}
           className={cn(
-            "fixed right-4 bottom-20 z-[1100] inline-flex h-11 items-center gap-2 rounded-full border border-steel/70 bg-teal px-4 text-[13px] font-medium text-white shadow-e2 transition-[background-color,transform] duration-150 ease-out-soft hover:bg-primary-solid-hover active:scale-[0.98] sm:right-6 lg:bottom-6",
+            "if-dark-scope if-lit fixed right-4 bottom-20 z-[1100] inline-flex h-11 items-center gap-2 rounded-full px-4 text-[13px] font-medium backdrop-blur-md shadow-e2 transition-[background-color,transform] duration-150 ease-out-soft hover:-translate-y-px active:scale-[0.98] sm:right-6 lg:bottom-6",
             focusRing,
           )}
         >
@@ -175,9 +175,9 @@ export function FloatingQAAgent() {
         <section
           role="dialog"
           aria-label={title}
-          className="animate-rise fixed inset-x-2 bottom-20 z-[1100] flex h-[min(calc(100dvh-7rem),860px)] flex-col overflow-hidden rounded-card border border-steel/50 bg-surface-soft text-ink shadow-e3 sm:inset-x-auto sm:right-6 sm:w-[460px] lg:bottom-6 lg:h-[min(calc(100dvh-3rem),880px)] dark:bg-surface"
+          className="animate-rise fixed inset-x-2 bottom-20 z-[1100] flex h-[min(calc(100dvh-7rem),860px)] flex-col overflow-hidden rounded-card border border-line bg-surface-soft/95 text-ink shadow-e3 backdrop-blur-md sm:inset-x-auto sm:right-6 sm:w-[460px] lg:bottom-6 lg:h-[min(calc(100dvh-3rem),880px)] dark:bg-surface/95"
         >
-          <header className="if-navy-scope flex items-center gap-2 bg-canvas px-4 py-3 text-ink">
+          <header className="if-dark-scope flex items-center gap-2 bg-canvas px-4 py-3 text-ink">
             {canAsk ? <MessageCircle className="size-4 text-primary" aria-hidden /> : <Activity className="size-4 text-primary" aria-hidden />}
             <h2 className="text-[14px] font-semibold">{title}</h2>
             <button
@@ -209,7 +209,7 @@ export function FloatingQAAgent() {
                   {key === "visual" && report?.status === "running" && (
                     <Loader2 className="ml-1.5 inline size-3 animate-spin" aria-label="running" />
                   )}
-                  {activeTab === key && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />}
+                  {activeTab === key && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-cyan" />}
                 </button>
               ))}
             </nav>
@@ -316,7 +316,7 @@ function AskTab({ projectId, onUnavailable }: { projectId: string; onUnavailable
                   type="button"
                   onClick={() => void ask(s)}
                   className={cn(
-                    "rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] text-ink transition-colors hover:border-steel hover:bg-canvas",
+                    "rounded-full border border-line bg-surface px-3 py-1.5 text-[12.5px] text-ink transition-colors hover:border-cyan hover:bg-canvas",
                     focusRing,
                   )}
                 >
@@ -333,7 +333,7 @@ function AskTab({ projectId, onUnavailable }: { projectId: string; onUnavailable
                 className={cn(
                   "max-w-[88%] whitespace-pre-line break-words rounded-xl px-3 py-2 text-[13.5px] leading-relaxed",
                   line.role === "user"
-                    ? "self-end bg-teal text-white"
+                    ? "self-end bg-cyan-deep text-white"
                     : line.error
                       ? "self-start border border-danger/30 bg-danger-soft text-ink"
                       : "self-start border border-line bg-surface text-ink",
@@ -355,7 +355,7 @@ function AskTab({ projectId, onUnavailable }: { projectId: string; onUnavailable
         )}
       </div>
       <form
-        className="if-navy-scope flex items-end gap-2 bg-canvas p-3"
+        className="if-dark-scope flex items-end gap-2 bg-canvas p-3"
         onSubmit={(event) => {
           event.preventDefault();
           void ask(draft);
@@ -378,14 +378,14 @@ function AskTab({ projectId, onUnavailable }: { projectId: string; onUnavailable
               void ask(draft);
             }
           }}
-          className="max-h-28 min-h-10 flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-muted outline-none transition-colors focus:border-steel focus:ring-2 focus:ring-teal"
+          className="max-h-28 min-h-10 flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-muted outline-none transition-colors focus:border-cyan focus:ring-2 focus:ring-cyan-glow"
         />
         <button
           type="submit"
           disabled={busy || !draft.trim()}
           aria-label="Send question"
           className={cn(
-            "inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-steel/70 bg-teal text-white transition-[background-color,transform] duration-150 ease-out-soft hover:bg-primary-solid-hover active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50",
+            "inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-cyan-deep text-white transition-[background-color,transform] duration-150 ease-out-soft hover:bg-oceanic active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50",
             focusRing,
           )}
         >
@@ -413,7 +413,7 @@ function ProgressStrip({ progress }: { progress: AssistantProgress | null }) {
     done + (progress.steps_running?.length ?? 0) + (progress.steps_left?.length ?? 0) + (progress.steps_failed?.length ?? 0);
   const share = total ? done / total : progress.state === "finished" ? 1 : 0;
   const tone =
-    progress.state === "finished" ? "bg-success" : progress.state === "running" ? "bg-teal" : progress.state === "not_started" ? "bg-steel" : "bg-warning";
+    progress.state === "finished" ? "bg-success" : progress.state === "running" ? "bg-cyan" : progress.state === "not_started" ? "bg-muted" : "bg-warning";
   const left =
     progress.state === "running" && progress.estimate
       ? `${progress.estimate} left`
@@ -793,7 +793,7 @@ function VisualTab({
           data-qa-agent
           role="dialog"
           aria-label={`Screenshot: ${preview.name}`}
-          className="fixed inset-0 z-[1110] flex items-center justify-center bg-navy/60 p-4"
+          className="fixed inset-0 z-[1110] flex items-center justify-center bg-abyss/70 p-4"
           onClick={() => setPreview(null)}
         >
           <figure className="max-h-full max-w-5xl rounded-card border border-line bg-surface overflow-auto p-2" onClick={(event) => event.stopPropagation()}>

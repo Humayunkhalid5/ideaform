@@ -4,7 +4,7 @@ import { STATUS_LABEL } from "@/lib/idea";
 import type { ProjectStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type Tone = "neutral" | "primary" | "success" | "warning" | "danger" | "accent" | "info";
+type Tone = "neutral" | "primary" | "success" | "warning" | "danger" | "accent" | "info" | "cite" | "risk";
 
 const tones: Record<Tone, string> = {
   neutral: "bg-surface-soft text-muted",
@@ -14,6 +14,8 @@ const tones: Record<Tone, string> = {
   danger: "bg-danger-soft text-danger",
   accent: "bg-accent-soft text-accent",
   info: "bg-info-soft text-info",
+  cite: "bg-cite-soft text-cite",
+  risk: "bg-risk-soft text-risk",
 };
 
 export function Badge({

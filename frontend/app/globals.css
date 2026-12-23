@@ -3,153 +3,176 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ---------------------------------------------------------------
-   IdeaForm design tokens: the Cosmic Artistry palette
+   IdeaForm design tokens: the deep-teal and terracotta palette.
+   1. five raw colours  2. semantic tokens per theme  3. --if-* names the components use
    --------------------------------------------------------------- */
 :root {
   --font-inter: "Inter";
   --font-jetbrains: "JetBrains Mono";
 
-  /* Cosmic Artistry palette: the five raw colours. Components never use these
-     directly; they use the semantic tokens below. */
-  --if-navy: #212a31;     /* Deep Space Navy */
-  --if-charcoal: #2e3944; /* Slate Charcoal */
-  --if-teal: #124e66;     /* Cosmic Teal */
-  --if-steel: #748d92;    /* Muted Steel */
-  --if-mist: #d3d9d4;     /* Mist Grey */
+  /* 1. The five raw colours, plain hex because Mermaid and the hero shader read them */
+  --if-abyss: #003135;      /* Abyssal Teal */
+  --if-oceanic: #024950;    /* Oceanic Slate */
+  --if-cyan: #0fa4af;       /* Electric Cyan */
+  --if-mist: #afdde5;       /* Glacial Mist */
+  --if-terracotta: #964734; /* Terracotta Rust */
+  /* Electric Cyan darkened until white text on it, and it as text on white, pass AA (5.9:1) */
+  --if-cyan-deep: #0a6f78;
+  --if-cyan-glow: color-mix(in srgb, var(--if-cyan) 45%, transparent);
 
-  --if-canvas: var(--if-mist);
-  --if-surface: color-mix(in srgb, var(--if-mist) 35%, #fff);
-  --if-surface-soft: color-mix(in srgb, var(--if-mist) 65%, #fff);
-  --if-line: color-mix(in srgb, var(--if-steel) 38%, var(--if-mist));
+  /* 2. Light: glacial white reading surfaces */
+  --bg-canvas: #f4fafb;
+  --bg-surface: #fff;
+  --bg-elevated: #e3f2f5;
+  --text-primary: var(--if-abyss);
+  --text-muted: #3f656b;
+  --border-subtle: color-mix(in srgb, var(--if-mist) 68%, #fff);
+  --accent-primary: var(--if-cyan-deep);
+  --accent-cta: var(--if-terracotta);
 
-  --if-ink: var(--if-navy);
-  /* Muted Steel darkened toward Slate Charcoal so secondary text passes AA (4.8:1) on Mist */
-  --if-muted: color-mix(in srgb, var(--if-steel) 40%, var(--if-charcoal));
+  --if-heading: var(--if-oceanic);
+  --if-primary-hover: var(--if-oceanic);
+  --if-primary-soft: color-mix(in srgb, var(--if-cyan) 14%, #fff);
+  /* focus rings: cyan, a step deeper on light so the ring reaches 3:1 */
+  --if-focus: #0c8a94;
 
-  /* primary: text, links, active states, rings, dots; primary-solid: filled CTAs */
-  --if-primary: var(--if-teal);
-  --if-primary-hover: color-mix(in srgb, var(--if-teal) 80%, var(--if-navy));
-  --if-primary-soft: color-mix(in srgb, var(--if-teal) 13%, #fff);
-  --if-primary-solid: var(--if-teal);
-  --if-primary-solid-hover: color-mix(in srgb, var(--if-teal) 80%, var(--if-navy));
-  --if-on-primary: #fff;
+  /* filled call to action: white on Terracotta Rust, 6.5:1 in both themes */
+  --if-cta-hover: #7d3827;
+  --if-on-cta: #fff;
 
-  --if-accent: color-mix(in srgb, var(--if-teal) 70%, var(--if-steel));
-  --if-accent-soft: color-mix(in srgb, var(--if-steel) 22%, #fff);
+  --if-accent: #48616a;
+  --if-accent-soft: #e6ecee;
 
-  /* status only; darker than usual so they pass AA on the Mist surfaces */
-  --if-success: #166534;
-  --if-success-soft: #dcefe0;
-  --if-warning: #92400e;
-  --if-warning-soft: #f6ead2;
-  --if-danger: #991b1b;
-  --if-danger-soft: #f5dede;
-  --if-info: color-mix(in srgb, var(--if-teal) 70%, var(--if-navy));
-  --if-info-soft: color-mix(in srgb, var(--if-steel) 24%, #fff);
+  /* citations and verified facts */
+  --if-cite: var(--if-oceanic);
+  --if-cite-soft: color-mix(in srgb, var(--if-cyan) 15%, transparent);
+  /* risks, weak scores, the devil's advocate; danger stays for errors and deleting */
+  --if-risk: var(--if-terracotta);
+  --if-risk-soft: #f8e9e4;
 
-  /* charts: key series, secondary series, third and fourth series, grid */
-  --if-chart-1: var(--if-teal);
-  --if-chart-2: var(--if-steel);
-  --if-chart-3: var(--if-charcoal);
-  --if-chart-4: var(--if-navy);
-  --if-chart-grid: var(--if-line);
+  /* status only; all pass AA on their soft tint and on the surfaces */
+  --if-success: #166a45;
+  --if-success-soft: #dcf1e6;
+  --if-warning: #7a5200;
+  --if-warning-soft: #fbf0d3;
+  --if-danger: #a3212f;
+  --if-danger-soft: #fae3e4;
+  --if-info: #0a5a63;
+  --if-info-soft: #d9eff2;
 
-  /* legacy aliases still referenced by a few shared components */
-  --if-bg: var(--if-canvas);
-  --if-border: var(--if-line);
-  --if-text: var(--if-ink);
-  --if-primary-2: var(--if-info);
-  --if-spark: var(--if-warning);
-  --if-glass: color-mix(in srgb, var(--if-surface) 84%, transparent);
+  /* table header band */
+  --if-th-bg: var(--if-oceanic);
+  --if-th-ink: var(--if-mist);
 
-  --if-shadow-1: 0 1px 2px rgba(33, 42, 49, 0.08);
-  --if-shadow-2: 0 8px 24px -14px rgba(33, 42, 49, 0.28);
-  --if-shadow-3: 0 24px 48px -24px rgba(33, 42, 49, 0.34);
-  --if-ring: 0 0 0 4px color-mix(in srgb, var(--if-teal) 22%, transparent);
+  /* charts: key series, comparison series, third and fourth series */
+  --if-chart-1: var(--if-cyan);
+  --if-chart-2: var(--if-terracotta);
+  --if-chart-3: var(--if-oceanic);
+  --if-chart-4: var(--if-mist);
 
-  /* brand mark: copper to teal line art on Deep Space Navy */
-  --if-brand-copper: #c88a6a;
-  --if-brand-teal: #6fa8a3;
-  --if-brand-navy: var(--if-navy);
+  --if-shadow-1: 0 1px 2px rgba(0, 49, 53, 0.07);
+  --if-shadow-2: 0 8px 24px -14px rgba(0, 49, 53, 0.28);
+  --if-shadow-3: 0 24px 48px -24px rgba(0, 49, 53, 0.36);
 
-  /* map pins, one per place category; always shown with the category's icon */
-  --if-pin-incubator: var(--if-teal);
-  --if-pin-innovation: #b45309;
-  --if-pin-coworking: #0f766e;
-  --if-pin-rental: #be185d;
-  --if-pin-commercial: #1d4ed8;
-  --if-pin-university: #7e22ce;
-  --if-pin-support: #15803d;
-  --if-pin-company: var(--if-charcoal);
+  /* brand light: terracotta to cyan line art and glows */
+  --if-brand-copper: #964734;
+  --if-brand-teal: #0fa4af;
+
+  /* map pins, one per place category; always shown with the category's icon.
+     Tones of the palette, each at least 3:1 against the white icon */
+  --if-pin-incubator: var(--if-cyan);
+  --if-pin-innovation: var(--if-terracotta);
+  --if-pin-coworking: var(--if-oceanic);
+  --if-pin-rental: #b8644d;
+  --if-pin-commercial: var(--if-abyss);
+  --if-pin-university: #0b7a83;
+  --if-pin-support: #6b2f20;
+  --if-pin-company: #4f8791;
 
   --if-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* dark theme; also used by .if-navy-scope (the navy sidebar) */
+/* dark theme; also .if-dark-scope: a dark surface inside the light theme (sidebar, landing hero,
+   live tracker, devil's advocate) */
 .dark,
-.if-navy-scope {
-  --if-canvas: var(--if-navy);
-  --if-surface: var(--if-charcoal);
-  --if-surface-soft: color-mix(in srgb, var(--if-charcoal) 86%, var(--if-steel));
-  --if-line: color-mix(in srgb, var(--if-steel) 30%, var(--if-charcoal));
+.if-dark-scope {
+  --bg-canvas: var(--if-abyss);
+  --bg-surface: var(--if-oceanic);
+  --bg-elevated: color-mix(in srgb, var(--if-mist) 10%, var(--if-oceanic));
+  --text-primary: #f4fafb;
+  --text-muted: var(--if-mist);
+  --border-subtle: rgba(175, 221, 229, 0.16);
+  /* Electric Cyan is 3.4:1 on Oceanic Slate: right for bars, dots and rings, too low for text.
+     Text and icons use this lifted tone (6:1) */
+  --accent-primary: #7ed6de;
 
-  --if-ink: var(--if-mist);
-  /* Muted Steel lifted toward Mist so secondary text passes AA (5:1) on Slate Charcoal */
-  --if-muted: color-mix(in srgb, var(--if-steel) 60%, var(--if-mist));
+  --if-heading: var(--text-primary);
+  --if-primary-hover: var(--if-mist);
+  --if-primary-soft: color-mix(in srgb, var(--if-cyan) 20%, transparent);
+  --if-focus: var(--if-cyan);
+  --if-cta-hover: #a9533e;
 
-  /* Cosmic Teal is too dark for text on navy, so text and states use a Mist-lifted teal;
-     filled CTAs keep the true Cosmic Teal with Mist text (6.2:1) */
-  --if-primary: color-mix(in srgb, var(--if-teal) 30%, var(--if-mist));
-  --if-primary-hover: color-mix(in srgb, var(--if-teal) 20%, var(--if-mist));
-  --if-primary-soft: color-mix(in srgb, var(--if-teal) 40%, transparent);
-  --if-primary-solid: var(--if-teal);
-  --if-primary-solid-hover: color-mix(in srgb, var(--if-teal) 82%, var(--if-steel));
-  --if-on-primary: var(--if-mist);
+  --if-accent: #a3cdd5;
+  --if-accent-soft: color-mix(in srgb, var(--if-mist) 12%, transparent);
 
-  --if-accent: color-mix(in srgb, var(--if-steel) 50%, var(--if-mist));
-  --if-accent-soft: color-mix(in srgb, var(--if-steel) 24%, transparent);
+  --if-cite: var(--if-mist);
+  --if-risk: #f0b9a6;
+  --if-risk-soft: color-mix(in srgb, var(--if-terracotta) 40%, transparent);
 
-  --if-success: #4ade80;
-  --if-success-soft: rgba(22, 163, 74, 0.18);
-  --if-warning: #fbbf24;
-  --if-warning-soft: rgba(217, 119, 6, 0.18);
-  --if-danger: #f87171;
-  --if-danger-soft: rgba(220, 38, 38, 0.18);
-  --if-info: color-mix(in srgb, var(--if-steel) 45%, var(--if-mist));
-  --if-info-soft: color-mix(in srgb, var(--if-steel) 22%, transparent);
+  --if-success: #86efb8;
+  --if-success-soft: rgba(22, 163, 74, 0.2);
+  --if-warning: #f5c96a;
+  --if-warning-soft: rgba(217, 119, 6, 0.2);
+  --if-danger: #ffb0b0;
+  --if-danger-soft: rgba(220, 38, 38, 0.24);
+  --if-info: #9fd8e1;
+  --if-info-soft: color-mix(in srgb, var(--if-cyan) 16%, transparent);
 
-  --if-chart-1: color-mix(in srgb, var(--if-teal) 30%, var(--if-mist));
-  --if-chart-2: var(--if-steel);
+  --if-th-bg: var(--if-abyss);
+
+  /* Terracotta Rust is 1.6:1 on Oceanic Slate, so the comparison series is lifted */
+  --if-chart-2: #e09a84;
   --if-chart-3: var(--if-mist);
-  --if-chart-4: var(--if-teal);
-  --if-chart-grid: var(--if-line);
+  --if-chart-4: #4f8791;
 
-  --if-bg: var(--if-canvas);
-  --if-border: var(--if-line);
-  --if-text: var(--if-ink);
+  --if-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --if-shadow-2: 0 8px 24px -14px rgba(0, 0, 0, 0.55);
+  --if-shadow-3: 0 24px 48px -24px rgba(0, 0, 0, 0.65);
+
+  --if-brand-copper: #e09a84;
+  --if-brand-teal: #4fc3cd;
+
+  /* the two darkest pins would disappear on the dark map */
+  --if-pin-coworking: #2f7f88;
+  --if-pin-commercial: #5b7f86;
+  --if-pin-support: #8a4a38;
+}
+
+/* 3. The names components use. Declared for every scope so they follow the values above. */
+:root,
+.dark,
+.if-dark-scope {
+  --if-canvas: var(--bg-canvas);
+  --if-surface: var(--bg-surface);
+  --if-surface-soft: var(--bg-elevated);
+  --if-line: var(--border-subtle);
+  --if-ink: var(--text-primary);
+  --if-muted: var(--text-muted);
+  --if-primary: var(--accent-primary);
+  --if-cta: var(--accent-cta);
+  --if-chart-grid: var(--border-subtle);
+  --if-brand-navy: var(--if-abyss);
+  --if-ring: 0 0 0 4px color-mix(in srgb, var(--if-cyan) 24%, transparent);
+
+  /* legacy aliases still referenced by a few shared components */
+  --if-bg: var(--bg-canvas);
+  --if-border: var(--border-subtle);
+  --if-text: var(--text-primary);
   --if-primary-2: var(--if-info);
   --if-spark: var(--if-warning);
-  --if-glass: color-mix(in srgb, var(--if-charcoal) 84%, transparent);
-
-  --if-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --if-shadow-2: 0 8px 24px -14px rgba(0, 0, 0, 0.6);
-  --if-shadow-3: 0 24px 48px -24px rgba(0, 0, 0, 0.7);
-  --if-ring: 0 0 0 4px color-mix(in srgb, var(--if-primary) 24%, transparent);
-
-  --if-brand-copper: #e0a383;
-  --if-brand-teal: #86c3bd;
-  --if-brand-navy: var(--if-navy);
-
-  --if-pin-incubator: color-mix(in srgb, var(--if-teal) 70%, var(--if-steel));
-  --if-pin-innovation: #d97706;
-  --if-pin-coworking: #0d9488;
-  --if-pin-rental: #db2777;
-  --if-pin-commercial: #3b82f6;
-  --if-pin-university: #a855f7;
-  --if-pin-support: #16a34a;
-  --if-pin-company: var(--if-steel);
+  --if-glass: color-mix(in srgb, var(--bg-surface) 84%, transparent);
 }
-.if-navy-scope {
+.if-dark-scope {
   color: var(--if-ink);
 }
 
@@ -164,18 +187,31 @@
   --color-primary: var(--if-primary);
   --color-primary-hover: var(--if-primary-hover);
   --color-primary-soft: var(--if-primary-soft);
-  --color-primary-solid: var(--if-primary-solid);
-  --color-primary-solid-hover: var(--if-primary-solid-hover);
-  --color-on-primary: var(--if-on-primary);
+  --color-cta: var(--if-cta);
+  --color-cta-hover: var(--if-cta-hover);
+  --color-on-cta: var(--if-on-cta);
+  --color-elevated: var(--bg-elevated);
+  --color-subtle: var(--border-subtle);
+  --color-heading: var(--if-heading);
+  --color-cite: var(--if-cite);
+  --color-cite-soft: var(--if-cite-soft);
+  --color-risk: var(--if-risk);
+  --color-risk-soft: var(--if-risk-soft);
+  --color-th: var(--if-th-bg);
+  --color-on-th: var(--if-th-ink);
+  --color-focus: var(--if-focus);
   --color-chart-1: var(--if-chart-1);
   --color-chart-2: var(--if-chart-2);
   --color-chart-3: var(--if-chart-3);
   --color-chart-4: var(--if-chart-4);
-  --color-navy: var(--if-navy);
-  --color-charcoal: var(--if-charcoal);
-  --color-teal: var(--if-teal);
-  --color-steel: var(--if-steel);
+  /* the raw palette, the same in both themes */
+  --color-abyss: var(--if-abyss);
+  --color-oceanic: var(--if-oceanic);
+  --color-cyan: var(--if-cyan);
+  --color-cyan-deep: var(--if-cyan-deep);
+  --color-cyan-glow: var(--if-cyan-glow);
   --color-mist: var(--if-mist);
+  --color-terracotta: var(--if-terracotta);
   --color-accent: var(--if-accent);
   --color-accent-soft: var(--if-accent-soft);
   --color-success: var(--if-success);
@@ -275,10 +311,10 @@
     line-height: 1.3;
   }
   ::selection {
-    background: color-mix(in srgb, var(--if-primary) 22%, transparent);
+    background: color-mix(in srgb, var(--if-cyan) 28%, transparent);
   }
   :focus-visible {
-    outline: 2px solid var(--if-primary);
+    outline: 2px solid var(--if-focus);
     outline-offset: 2px;
   }
   ::-webkit-scrollbar {
@@ -359,7 +395,7 @@
     linear-gradient(to bottom, color-mix(in srgb, var(--if-line) 70%, transparent) 1px, transparent 1px);
   background-size: 32px 32px;
 }
-/* navy brand panel with copper / teal light (brand sheet "laser mode"); white text on it */
+/* abyssal brand panel with terracotta and cyan light; white text on it */
 .if-brand-stage {
   background:
     radial-gradient(60% 50% at 18% 12%, color-mix(in srgb, var(--if-brand-copper) 26%, transparent), transparent 70%),
@@ -367,10 +403,37 @@
     var(--if-brand-navy);
   color: #fff;
 }
+/* a lit instrument panel; use together with .if-dark-scope. Micro-gradient, cyan glow from the
+   top left and a specular top edge. Slightly see-through, so pair it with backdrop-blur-md */
+.if-lit {
+  background:
+    radial-gradient(70% 120% at 12% 0%, color-mix(in srgb, var(--if-cyan) 12%, transparent), transparent 70%),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--if-oceanic) 96%, transparent) 0%,
+      color-mix(in srgb, var(--if-abyss) 96%, transparent) 100%
+    );
+  border: 1px solid rgba(175, 221, 229, 0.14);
+  border-top-color: color-mix(in srgb, var(--if-mist) 25%, transparent);
+}
+/* table header band */
+.if-thead {
+  background: var(--if-th-bg);
+  color: var(--if-th-ink);
+}
+/* the filled call to action: a lit top edge and a warm glow on hover */
+.if-cta {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), var(--if-shadow-1);
+}
+.if-cta:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 10px 28px -10px color-mix(in srgb, var(--if-terracotta) 75%, transparent);
+}
 .if-mesh {
   background:
-    radial-gradient(720px 380px at 12% -10%, color-mix(in srgb, var(--if-teal) 12%, transparent), transparent 62%),
-    radial-gradient(620px 340px at 92% 0%, color-mix(in srgb, var(--if-steel) 14%, transparent), transparent 60%),
+    radial-gradient(720px 380px at 12% -10%, color-mix(in srgb, var(--if-cyan) 10%, transparent), transparent 62%),
+    radial-gradient(620px 340px at 92% 0%, color-mix(in srgb, var(--if-mist) 16%, transparent), transparent 60%),
     var(--if-canvas);
 }
 
@@ -398,7 +461,7 @@
   border-radius: 999px;
   background: var(--pin);
   color: #fff;
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--if-navy) 45%, transparent);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--if-abyss) 45%, transparent);
   transform-origin: 50% 36px;
   transition: transform 0.15s var(--if-ease);
 }
@@ -437,20 +500,21 @@
   height: 26px;
   border: 2px solid var(--if-surface);
   border-radius: 999px;
-  background: var(--if-navy);
+  background: var(--if-abyss);
   color: var(--if-mist);
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
 }
 .dark .if-map-area {
-  background: var(--if-teal);
+  background: var(--if-mist);
+  color: var(--if-abyss);
 }
 .if-map-radius {
-  fill: var(--if-primary);
-  fill-opacity: 0.05;
-  stroke: var(--if-primary);
-  stroke-opacity: 0.5;
+  fill: var(--if-cyan);
+  fill-opacity: 0.08;
+  stroke: var(--if-cyan);
+  stroke-opacity: 0.8;
   stroke-width: 1.5;
   stroke-dasharray: 5 6;
 }
@@ -487,12 +551,12 @@
   color: var(--if-primary);
 }
 .if-map .leaflet-bar a:focus-visible {
-  outline: 2px solid var(--if-primary);
+  outline: 2px solid var(--if-focus);
   outline-offset: -2px;
 }
 .if-map .leaflet-bar a.leaflet-disabled {
   background: var(--if-surface);
-  color: var(--if-steel);
+  color: color-mix(in srgb, var(--if-muted) 55%, transparent);
 }
 .if-map .leaflet-popup-content {
   margin: 14px 16px;
@@ -513,9 +577,12 @@
 .if-map .if-map-card p {
   margin: 0;
 }
+/* a pin colour as text: pulled toward the ink so every category passes AA */
+.if-pin-text {
+  color: color-mix(in srgb, var(--pin) 40%, var(--if-ink));
+}
 .if-map-tag {
   padding-right: 16px;
-  color: var(--pin);
   font-size: 12px;
   font-weight: 500;
 }
@@ -556,6 +623,9 @@
 }
 .if-doc > :first-child {
   margin-top: 0;
+}
+.if-doc :is(h1, h2, h3, h4) {
+  color: var(--if-heading);
 }
 .if-doc h1 {
   font-size: 24px;
@@ -631,7 +701,7 @@
 }
 .if-doc blockquote {
   margin: 12px 0;
-  border-left: 3px solid var(--if-line);
+  border-left: 3px solid var(--if-cyan);
   padding: 2px 0 2px 12px;
   color: var(--if-muted);
 }
@@ -644,7 +714,8 @@
 .if-doc th {
   text-align: left;
   font-weight: 600;
-  background: var(--if-surface-soft);
+  background: var(--if-th-bg);
+  color: var(--if-th-ink);
 }
 .if-doc th,
 .if-doc td {
@@ -728,5 +799,10 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  /* Mermaid measures its labels while drawing off screen; even a 0.01ms transition makes it read
+     half-way sizes and lay the diagram out far too large */
+  [id^="dmermaid"] * {
+    transition: none !important;
   }
 }

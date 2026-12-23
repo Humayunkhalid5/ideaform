@@ -1,4 +1,4 @@
-# IdeaForm design system
+# IdeaForm design system and UI build guide
 
 **This is the single source of truth for how IdeaForm looks and moves.** Every page in every
 phase (Blueprint, Documents, Export, Settings, anything new) follows it. If this file, the code
@@ -7,6 +7,21 @@ existing components → `UI_BUILD_GUIDE.md`** (the guide is older and partly sup
 
 Agents: also load the `ideaform-ui-taste` skill (`.claude/skills/ideaform-ui-taste/`) before UI
 work. It has the detailed taste rules and the checklist; this file has the project decisions.
+
+**The UI in one minute**
+
+| | |
+| --- | --- |
+| Apps | Web app in `frontend/` (port 3000) and admin portal in `admin/` (port 3001) |
+| Stack | Next.js 15, React 19, Tailwind v4, lucide-react, Recharts, Leaflet, Mermaid; own primitives, no component library |
+| Look | Deep teal and terracotta: glacial white reading pages, Abyssal Teal sidebar and landing hero, cyan accents, terracotta calls to action |
+| Type | Inter, JetBrains Mono for numbers; Gloock for the landing headline only |
+| Shape | 12px cards, 8px controls, soft deep-teal shadows, 1px lines |
+| Themes | Light is the default; dark applies only when the user switches it (`ThemeToggle`, saved as `ideaform-theme`) |
+| Motion | One shared system in `motion.css`; `motion/react` in the landing hero only |
+
+**Where to look:** colours §2, type §3, layout §5, motion §6, landing §7, map §7b, project assistant §7c,
+Improve prompt §7d, sign-in §7e, admin portal §7f, checklists §9 and §10, every page §12, every component §13.
 
 ---
 
@@ -17,8 +32,8 @@ work. It has the detailed taste rules and the checklist; this file has the proje
 | Name | `APP_NAME` from `frontend/lib/constants.ts`. Never type "IdeaForm" into JSX. |
 | Lines | `TAGLINE` = "From Idea to Implementation". `BRAND_LINE` = "The intelligent idea workstation". |
 | Mark | The line-drawn hexagon with the light bulb from the brand sheet. **Icon only, no wordmark next to it.** |
-| Colours | Copper `--if-brand-copper`, teal `--if-brand-teal`, navy `--if-brand-navy`. Brand colours are for the mark, brand panels and showcase accents, never for status or data. |
-| Wordmark | Only on the landing page, as the giant `IDEAFORM` typography (uppercase, weight 800). |
+| Colours | Terracotta `--if-brand-copper`, cyan `--if-brand-teal`, Abyssal Teal `--if-brand-navy` (the token names are older than the palette). Brand colours are for the mark, brand panels and showcase accents, never for status or data. |
+| Wordmark | Only in the landing footer, as the giant outlined `IDEAFORM` (uppercase, weight 800) that fills with terracotta to cyan on hover. |
 
 ### The logo, everywhere
 
@@ -35,8 +50,8 @@ import { Logo, BrandMark } from "@/components/brand/Logo";
 - **Sizes:** `size-9` (36px) in app chrome (sidebar), `size-8` in the mobile header, `size-10`
   (40px) on standalone pages (landing nav, sign-in/register, 404, error).
 - **Colour at rest:** one colour, `currentColor`: `text-ink` on light surfaces, `text-white` on
-  the navy brand panel. Never recolour the paths by hand.
-- **Hover:** the copper→teal line draws itself over the mark (stroke-dashoffset, 700ms). This
+  the dark brand panel. Never recolour the paths by hand.
+- **Hover:** the terracotta→cyan line draws itself over the mark (stroke-dashoffset, 700ms). This
   comes from the `group` class on `Logo`; for a bare `BrandMark`, put `group` on its parent.
 - **Favicon:** `frontend/app/icon.svg`, generated from the same `PATHS`. If the mark changes,
   run `node scripts/gen-icon.mjs` in `frontend/`.
@@ -45,32 +60,91 @@ import { Logo, BrandMark } from "@/components/brand/Logo";
 
 ## 2. Tokens (the only colours, radii and shadows)
 
-All live in `frontend/app/globals.css` (`:root` and `.dark`, mapped in `@theme inline`). The palette is
-"Cosmic Artistry": Deep Space Navy `#212A31`, Slate Charcoal `#2E3944`, Cosmic Teal `#124E66`, Muted
-Steel `#748D92`, Mist Grey `#D3D9D4` (raw tokens `--if-navy` … `--if-mist`; components use the semantic
-tokens only). Light: Mist canvas, Mist-tint cards, Navy ink. Dark: Navy canvas, Charcoal cards, Mist ink.
-A navy surface inside the light theme (the sidebar, the Devil's Advocate card) uses `.if-navy-scope`.
+All live in `frontend/app/globals.css`, mapped in `@theme inline`, in three steps: five raw colours, semantic
+tokens per theme (`--bg-canvas`, `--bg-surface`, `--bg-elevated`, `--text-primary`, `--text-muted`,
+`--border-subtle`, `--accent-primary`, `--accent-cta`), then the `--if-*` names components use.
+
+| Raw colour | Hex | Used for |
+| --- | --- | --- |
+| Abyssal Teal `abyss` | `#003135` | dark page, sidebar, landing hero, ink on light |
+| Oceanic Slate `oceanic` | `#024950` | dark cards, table header bands, headings on light |
+| Electric Cyan `cyan` | `#0FA4AF` | bars, dots, indicators, rings, chart key series |
+| Glacial Mist `mist` | `#AFDDE5` | secondary text on dark, borders, light tints |
+| Terracotta Rust `terracotta` | `#964734` | calls to action, risks, devil's advocate |
+
+A dark surface inside the light theme (sidebar, landing nav, hero, stages, closing section and footer, sign-in
+panel, live tracker, assistant header, Devil's Advocate card) uses `.if-dark-scope`. `.if-lit` (with the scope)
+adds the micro-gradient, cyan glow and lit top edge; use it only on the live tracker and the assistant button.
+
+Two limits to remember: Electric Cyan is 3:1 on white and 3.4:1 on Oceanic Slate, so it is for shapes, never
+for text; text uses `primary`. Text on terracotta is white (6.5:1); Glacial Mist on it is 4.4:1 and fails AA.
 
 | Use | Tailwind |
 | --- | --- |
 | Page / card / soft panel | `bg-canvas`, `bg-surface` / `if-card`, `bg-surface-soft` |
 | Text | `text-ink` (primary), `text-muted` (secondary) |
 | Lines | `border-line` |
-| Primary action, active state, links | `primary`, `primary-hover`, `primary-soft` (Cosmic Teal; text, rings, active states) |
-| Filled CTA | `primary-solid`, `primary-solid-hover`, `on-primary` (true Cosmic Teal with white / Mist text in both themes) |
-| Charts | `chart-1` (key series, teal), `chart-2` (secondary, steel), `chart-3`, `chart-4`, `--if-chart-grid` |
-| Accent (rare highlight) | `accent`, `accent-soft` (steel-teal) |
+| Primary action, active state, links | `primary`, `primary-hover`, `primary-soft` (deep cyan on light, lifted cyan on dark; text and active states) |
+| Filled CTA | `cta`, `cta-hover`, `on-cta` (Terracotta Rust with white text in both themes), through `buttonStyles("primary")` |
+| Selected or repeated action | `buttonStyles("solid")` (Oceanic Slate), so a list of rows is not a wall of terracotta |
+| Other filled marks | `cyan-deep` with white text; `cyan` for bars and dots; `cyan-glow` for borders |
+| Citations, verified facts | `cite`, `cite-soft` |
+| Risks, weak scores | `risk`, `risk-soft`; `danger` is only for errors and deleting |
+| Headings, table headers | `text-heading`; `.if-thead` (`th`, `on-th`) |
+| Charts | `chart-1` (key series, cyan), `chart-2` (comparison, terracotta), `chart-3`, `chart-4`, `--if-chart-grid` |
+| Accent (rare highlight) | `accent`, `accent-soft` (grey-teal) |
 | Status only | `success`, `warning`, `danger`, `info` (+ `-soft`) |
 | Brand | `brand-copper`, `brand-teal`, `brand-navy` |
 | Radius | `rounded-lg` controls, `if-card` / `rounded-xl` cards (12px), `rounded-input` fields |
 | Shadow | `shadow-e1` … `shadow-e3`, focus `shadow-[var(--if-ring)]` |
 | Easing | `ease-out-soft` (Tailwind) / `var(--if-ease)` (plain CSS) |
 
+### Colour values
+
+Values are for reading, mock-ups and slides; code uses the token names. Mixed tokens are written as
+`color-mix()` in `globals.css`, and the hex here is the rounded result.
+
+| Token | Light | Dark (and `.if-dark-scope`) |
+| --- | --- | --- |
+| `canvas` | `#F4FAFB` | `#003135` |
+| `surface` | `#FFFFFF` | `#024950` |
+| `surface-soft` | `#E3F2F5` | `#13585F` |
+| `line` | `#C9E8ED` | Glacial Mist at 16% |
+| `ink` | `#003135` | `#F4FAFB` |
+| `muted` | `#3F656B` | `#AFDDE5` |
+| `heading` | `#024950` | `#F4FAFB` |
+| `primary` | `#0A6F78` | `#7ED6DE` |
+| `primary-hover` | `#024950` | `#AFDDE5` |
+| `primary-soft` | `#DDF2F4` | Electric Cyan at 20% |
+| `cta` | `#964734` | `#964734` |
+| `cta-hover` | `#7D3827` | `#A9533E` |
+| `focus` | `#0C8A94` | `#0FA4AF` |
+| `cite` | `#024950` | `#AFDDE5` |
+| `risk` | `#964734` | `#F0B9A6` |
+| `accent` | `#48616A` | `#A3CDD5` |
+| `success` | `#166A45` | `#86EFB8` |
+| `warning` | `#7A5200` | `#F5C96A` |
+| `danger` | `#A3212F` | `#FFB0B0` |
+| `info` | `#0A5A63` | `#9FD8E1` |
+| `brand-copper` | `#964734` | `#E09A84` |
+| `brand-teal` | `#0FA4AF` | `#4FC3CD` |
+| `chart-1` … `chart-4` | cyan, terracotta, oceanic, mist | cyan, `#E09A84`, mist, `#4F8791` |
+
+Contrast, calculated from these values: light `ink` on `canvas` 13.4:1, `muted` on `canvas` 6.1:1, `primary` on
+`canvas` 5.6:1; dark `ink` on `surface` 9.6:1, `muted` on `surface` 6.9:1, `primary` on `surface` 6.1:1; white
+on `cta` 6.5:1. A new text colour must reach 4.5:1 on the surface it sits on, and `muted` is never faded
+further with an opacity.
+
 **Never** put a hex, `rgba()`, Tailwind palette colour (`emerald-300`, `indigo-500`, …) or a new
 shadow in a component. Missing token → add it to `globals.css` (both themes) and map it.
 
-Claim labels (Phase 3): `verified_fact` → success, `assumption` → warning, `ai_suggestion` →
-info, always with the text label (`ClaimChip` in `components/evaluation/parts.tsx`).
+Claim labels (Phase 3): `verified_fact` → cite, `assumption` → warning, `ai_suggestion` →
+accent, always with the text label (`ClaimChip` in
+`components/evaluation/parts.tsx`, and the same tints on the landing page).
+
+Score tones (`scoreTone` in `components/scores/RadialGauge.tsx`): 80 and up Strong (success), 60 to 79
+Good (primary), 40 to 59 Mixed (warning), below 40 Weak (risk). Confidence (`ConfidenceBadge`): high →
+success, medium → info, low → warning with an icon. Always show the word, never the colour alone.
 
 ## 3. Type
 
@@ -97,7 +171,8 @@ editorial hero), loaded by `app/page.tsx` only. Never use it on another heading 
 | --- | --- | --- |
 | **Showcase** | landing `/`, sign-in/register brand panel | brand colours, lighting, 3D, scroll scenes, big type |
 | **Product** | dashboard, every project tab, new project, run, auth form | the shared motion system (§6): ambient brand light, cursor spotlight on cards, reveal on scroll, page and tab transitions, headline sheen; tilt only on clickable tiles |
-| **Utility** | 404, error | the motion system plus a large outlined display word |
+| **Utility** | 404, error | the motion system; the 404 adds a large outlined display word |
+| **Admin** | everything in `admin/` | flat and dense: tables, filters, stat cards; no ambient light, tilt or reveal (§7f) |
 
 Brand light stays ambient (behind the whole app, very low contrast) or on a card's edge and under the
 cursor; it never sits as a strong gradient directly behind tables or paragraphs of analysis.
@@ -206,7 +281,7 @@ layout), so new pages get it by using the normal primitives.
 
 | Effect | How a page gets it |
 | --- | --- |
-| Ambient brand light (slow copper/teal drift + faint grid) | automatic in `AppShell` (`.if-ambient`) |
+| Ambient light (slow cyan drift + faint grid) | automatic in `AppShell` (`.if-ambient`) |
 | Cursor spotlight + brand edge on cards | automatic on `.if-card` / `Card`; add `data-fx` to a custom card element |
 | Reveal on entering the viewport (fade, rise, de-blur, staggered) | automatic on `.if-card` and `data-fx`; add `data-reveal` to other blocks. Landing: `<Reveal>` per column, triggered by its whole `<section>` (and shown at once if a jump has passed it) |
 | 3D tilt toward the cursor | add `data-tilt` (plus `data-fx`) to **clickable tiles only**: project cards, stat tiles, stage cards, export formats. Never on tables, documents or forms |
@@ -215,7 +290,8 @@ layout), so new pages get it by using the normal primitives.
 | Sliding tab underline | built into `ProjectTabs` (`.if-tab-indicator`) |
 | Light sweep on primary buttons | built into `buttonStyles("primary")` (`.if-sheen`) |
 | Logo drawing itself while loading | `<BrandMark className="if-mark-draw" animated={false} />` |
-| Big outlined display word, letters rising | `.if-outline-display` with one `<span style={{"--i": i}}>` per letter (sign-in panel, 404) |
+| Big outlined display word, letters rising | `.if-outline-display` with one `<span style={{"--i": i}}>` per letter (404) |
+| Statement rising word by word | `.if-word-rise` (sign-in panel) |
 | Press, colour, count-up, skeletons | `buttonStyles`, `RadialGauge`, `PageSkeleton` as before |
 | Landing only | scroll scenes (§7) |
 
@@ -244,13 +320,19 @@ GSAP or Three.js, or use `motion` on Product screens, without asking the user fi
   2. `AssistantBust`: the user's robot, `public/assistant-bust.png` (cut out of the supplied picture,
      framed to head and chest), the only picture used. One WebGL2 shader (`liquid.ts`, 7 s loop, no
      library) draws chrome-glass liquid over it, masked by the picture's own alpha.
-  3. The headline alone. The user removed the summary, the call to action, the status and pause buttons and the
+  3. The headline alone, in Gloock: "Bring the rough idea. Leave with the plan." The user removed the summary, the call to action, the status and pause buttons and the
      header's "Start a project" button; do not bring them back.
   Everything plays by itself; the cards wait while the pointer is on them. Reduced motion shows one still frame; without
   WebGL or JavaScript the plain picture shows.
 - Buttons are `rounded-lg`.
-- `StagesScene`: stage names on a 3D drum, one face per stage. When a phase
-  ships, edit the `stages` array in `app/page.tsx` (status `"Live"`).
+- `StagesScene`: stage names on a 3D drum, one face per stage. The names and texts are the `stages`
+  array in `app/page.tsx` (title and body only, no status). `landing.css` lists five stages by number,
+  so a sixth needs its own rules there.
+- Order of the page: hero, stages, two ways to work, evaluation preview, three kinds of idea,
+  principles, closing call to action, footer. The nav holds the logo, four section links, the theme
+  toggle and "Sign in".
+- To change the robot, replace `public/assistant-bust.png` with another transparent PNG. The liquid
+  follows its alpha; update the `aspect-ratio` of `.bust` in `landing.css` if the size changes.
 - `Reveal` shows a whole section once; `TiltSurface` leans toward the pointer.
 - Copy on the landing page must be true today. Example numbers are labelled "Example output".
 
@@ -260,6 +342,73 @@ Use `components/areas/EcosystemMap.tsx` (Leaflet, free OpenStreetMap tiles; deta
 `docs/areas_map.md`). Pins take a `--if-pin-*` token plus the category's icon from `lib/places.ts`,
 so the pin, its filter and its card tag always match. Popups are built as DOM nodes, never HTML
 strings. Every place shown links to its source.
+
+## 7c. Project assistant
+
+`components/qa/FloatingQAAgent.tsx`, mounted once in the root layout through `QAAgentMount` (loaded on
+the client after the page). It shows only to a signed-in user on a page of a project.
+
+- **Button:** a dark glass pill (`.if-lit`), "Ask about this project", fixed bottom right; it sits above the mobile tab
+  bar on small screens. Do not place other fixed controls in that corner.
+- **Panel:** 460px wide, almost full height, full width with small margins on phones. Dark header and
+  composer (`.if-dark-scope`), light body. Escape or the close button closes it.
+- **Ask tab, top to bottom:** a progress strip (state, steps done, time left), four suggested questions
+  while the chat is empty, the messages (user in deep cyan on the right, answers in a bordered bubble on the
+  left, errors in the danger tint), and the input. Enter sends, Shift+Enter adds a line, 800 characters
+  at most.
+- **Admin tabs** (Live status, Visual tests, AI fix) appear only for admins, and only when the QA tools
+  are switched on in both the web app and the API. Never show them to other users.
+
+## 7d. New project and Improve prompt
+
+`app/(app)/projects/new/page.tsx` is a step wizard: a step bar on top, the current step in the wide
+column, tips in the narrow one.
+
+| Mode | Steps |
+| --- | --- |
+| Not technical | Your background, Category, Describe, Review |
+| Technical | Your background, Category, Describe, Depth, Review |
+
+**Improve prompt** sits under the idea field on the Describe step as a secondary button with
+`Sparkles` (it runs AI, but Continue stays the primary action). It is active from 3 characters.
+
+1. While it works the field is read-only, the button shows a spinner, and one line says what is being
+   written and how long it usually takes.
+2. The result replaces the text in the same field, which grows from 7 to 18 rows. The user edits that
+   text directly; there is no second copy of it.
+3. `PromptReviewPanel` opens below: how many areas have details, how many lines are marked
+   `(assumption)`, the list of areas, and the questions only the user can answer (optional).
+4. "Restore my words" brings the original text back. Answers that were typed but not added are added
+   when the user continues.
+
+Keep these rules: everything IdeaForm assumed carries the visible mark, the counts follow the user's
+edits, and nothing runs until the user submits. An error appears in one line under the button and
+leaves the text as it was.
+
+## 7e. Sign-in and register
+
+`components/auth/AuthForm.tsx` serves both pages. The brand panel holds `AuthArt` (a night dune
+landscape drawn in SVG from the brand tokens), `AuthCards` (five sliding example cards, 5 seconds
+each, paused on hover and focus, still under reduced motion) and one punch line rising word by word.
+The form panel has the heading, the fields and `PasswordStrength`. Below 1024px the logo moves above
+the form.
+
+## 7f. Admin portal
+
+`admin/` is a separate app with its own copies of the primitives and the same
+deep teal and terracotta tokens (without the map pins and `.if-lit`). **When a token or shared primitive changes in `frontend/`, make the same change in `admin/`.**
+
+- **It must never look like the product:** a solid Abyssal Teal rail (240px) with a terracotta "Admin" chip next
+  to the logo and a cyan edge on the active item, set with the `rail` tokens (`bg-rail`, `text-rail-muted`, `bg-rail-active`, …) that exist only
+  in `admin/app/globals.css`. On small screens the rail opens as a drawer.
+- **Navigation:** the `SECTIONS` array in `components/shell/Shell.tsx` (Operations, Support, Platform,
+  Team). Each item names its permission; items the admin cannot open are hidden, and
+  `RequirePermission` guards a whole page.
+- **Building blocks:** `Stat`, `Table` with `Th` / `Td` / `Tr` / `Pagination`, `SearchBox`,
+  `FilterSelect`, `Tabs`, `Dialog`, `DailyBars`, `TableSkeleton`, `EmptyState`, `ErrorState`,
+  `InlineError`.
+- **Risky actions** go through `ActionDialog`; with `reasonLabel` it asks for a reason that is recorded
+  in the audit log.
 
 ## 8. Copy
 
@@ -289,8 +438,73 @@ strings. Every place shown links to its source.
 
 ## 11. What changed from `UI_BUILD_GUIDE.md`
 
-The guide's "Forged Depth" direction (Sora, crystal brand object, cyan accent, 16px cards,
-framer-motion, shadcn) was never built. The live app is: Inter, the hexagon-bulb mark,
-indigo primary with teal accent and copper/teal brand colours, 12px cards, CSS-only motion,
-own primitives. Use the guide for product intent, screen contents, score/claim semantics and
-accessibility; use this file for everything visual.
+The guide is the plan from before the build. Its "Forged Depth" direction (Sora, crystal brand object,
+indigo and cyan, 16px cards, framer-motion everywhere, shadcn) was never built. The app uses Inter, the
+hexagon-bulb mark, the deep teal and terracotta palette, 12px cards, the shared CSS motion system and its own
+primitives. Use the guide only for product intent and accessibility background; use this file for
+everything visual, and §12 for the pages that exist.
+
+## 12. Pages
+
+Web app (`frontend/app`):
+
+| Route | What it shows |
+| --- | --- |
+| `/` | Landing page (§7) |
+| `/login`, `/register`, `/reset-password` | Account access (§7e) |
+| `/dashboard` | The user's projects |
+| `/projects/new` | New project wizard and Improve prompt (§7d) |
+| `/projects/[id]` | Overview: `AtAGlance`, then the stage cards |
+| `/projects/[id]/understand` | The specification or extracted requirements, and the areas and places map |
+| `/projects/[id]/research` | Evidence for the requirements, source insights |
+| `/projects/[id]/evaluation` | Scores, improvement plan, risks, devil's advocate |
+| `/projects/[id]/missing` | Missing information (technical users only) |
+| `/projects/[id]/compare` | Two versions side by side |
+| `/projects/[id]/blueprint` | The build plan and its diagrams |
+| `/projects/[id]/documents` | Reports and plans |
+| `/projects/[id]/versions` | Version history |
+| `/projects/[id]/export` | PDF, Word, Markdown or ZIP |
+| `/projects/[id]/run` | Live analysis progress |
+| `/account`, `/support`, `/support/[id]` | Account and usage, help requests |
+
+Admin portal (`admin/app`): overview, users, projects, runs, tickets, knowledge base, plans,
+announcements, settings, system, admins, roles, audit log, account, sign-in with 2FA, invite.
+
+`AppShell` also shows account states above or instead of a page: announcements, the read-only support
+view, a suspended account, maintenance, and an API that cannot be reached.
+
+## 13. Components
+
+All paths are under `frontend/components/`.
+
+| Folder | Components |
+| --- | --- |
+| `ui/` | `Button` / `buttonStyles`, `Card`, `Badge`, `StatusBadge`, `Field`, `Label`, `Input`, `Textarea`, `Select`, `PageHeader`, `SectionTitle`, `BalancedColumns`, `Skeleton`, `PageSkeleton`, `ThemeToggle` |
+| `brand/`, `motion/` | `Logo`, `BrandMark`; `MotionFX` |
+| `layout/` | `AppShell`, `ProjectTabs`, `AccountNotice`, `AnnouncementBar` |
+| `states/`, `scores/` | `EmptyState`, `ErrorNotice`; `RadialGauge` |
+| `evaluation/` | `ScoreCard`, `ClaimChip`, `ConfidenceBadge`, `DeltaChip`, `CitedText`, `EvidenceItem`, `Disclaimer`, `DimensionRadar`, `ScoreBars` |
+| `project/`, `plan/`, `understand/` | `AtAGlance`, `AutoPilot`, `PromptReviewPanel`; `PlanAdvisor`; `ClarifyCard` |
+| `research/`, `run/` | `EvidenceForRequirements`, `SourceInsights`; `AnalysisProgress`, `PipelineLiveTracker`, `PipelineTimeline` |
+| `blueprint/`, `areas/` | `MarkdownDoc`, `MermaidDiagram`; `AreaExplorer`, `EcosystemMap`, `ListingCard`, `PlaceSearch` |
+| `landing/`, `auth/`, `qa/` | §7; §7e; §7c |
+
+Buttons: `primary` (one per view), `secondary`, `ghost`, `solid` (Oceanic Slate), `danger`; sizes `sm` 36px,
+`md` 40px, `lg` 44px. Badge tones: `neutral`, `primary`, `success`, `warning`, `danger`, `accent`,
+`info`. `GlassCard` and the `glass` button are old names for the plain card and `secondary`; do not use
+them in new code.
+
+```tsx
+<div className="flex flex-col gap-6">
+  <PageHeader
+    eyebrow="Versions"
+    title="Version history"
+    description="Every change to the idea, newest first."
+    actions={<Button size="sm">Compare versions</Button>}
+  />
+  <div className="grid gap-4 md:grid-cols-2">
+    <Card>…</Card>
+    <Card>…</Card>
+  </div>
+</div>
+```

@@ -257,7 +257,7 @@ function RunView() {
                 <span className="text-primary">›</span> {line}
               </p>
             ))}
-            {!finished && !failed && <p className="animate-pulse text-muted/70">› …</p>}
+            {!finished && !failed && <p className="animate-pulse text-muted">› …</p>}
           </div>
           <div className="border-t border-line px-4 py-3">
             <p className="t-label text-muted">Run</p>

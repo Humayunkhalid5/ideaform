@@ -34,7 +34,7 @@ export function StagesScene({ stages }: { stages: Stage[] }) {
   });
 
   return (
-    <section ref={sceneRef} id="stages" className="stages-scene" data-active="0" aria-labelledby="stages-title">
+    <section ref={sceneRef} id="stages" className="stages-scene if-dark-scope" data-active="0" aria-labelledby="stages-title">
       <div className="stages-stage">
         <div className="mx-auto grid h-full w-full max-w-[1180px] grid-rows-[auto_1fr_auto] px-5 py-[max(5.5rem,12vh)] sm:px-8">
           <div className="grid items-end gap-6 md:grid-cols-[1fr_auto_auto]">

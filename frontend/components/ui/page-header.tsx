@@ -27,7 +27,7 @@ export function PageHeader({
       <div className="flex min-w-0 flex-col gap-1">
         <p className="t-label text-primary">{eyebrow}</p>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="t-section text-ink">{title}</h2>
+          <h2 className="t-section text-heading">{title}</h2>
           {meta && <span className="font-mono text-[12px] tabular text-muted">{meta}</span>}
         </div>
         {description && <p className="t-body max-w-2xl text-muted">{description}</p>}
@@ -54,7 +54,7 @@ export function SectionTitle({
   return (
     <div className={cn("flex flex-col justify-between gap-2 md:flex-row md:items-end", className)}>
       <div className="flex min-w-0 flex-col gap-0.5">
-        <h3 className="t-title flex items-center gap-2 text-ink">
+        <h3 className="t-title flex items-center gap-2 text-heading">
           {icon}
           {title}
         </h3>

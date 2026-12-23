@@ -11,7 +11,7 @@ const HEADLINE = ["Bring the", "rough idea.", "Leave with", "the plan."];
  */
 export function EditorialHero() {
   return (
-    <section className="ed-hero" aria-labelledby="hero-title">
+    <section className="ed-hero if-dark-scope" aria-labelledby="hero-title">
       <h1 id="hero-title" className="ed-title">
         <span className="sr-only">{HEADLINE.join(" ")}</span>
         {HEADLINE.map((line, i) => (

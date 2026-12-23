@@ -7,7 +7,7 @@
    Everything ends in its final state under reduced motion.
    --------------------------------------------------------------- */
 
-/* ---- ambient brand light behind the app (fixed, very slow drift) ---- */
+/* ---- ambient cyan light behind the app (fixed, very slow drift) ---- */
 .if-ambient {
   position: fixed;
   inset: 0;
@@ -29,13 +29,13 @@
 .if-ambient::before {
   top: -30vmax;
   left: -12vmax;
-  background: radial-gradient(circle, color-mix(in srgb, var(--if-brand-copper) 22%, transparent), transparent 65%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--if-cyan) 12%, transparent), transparent 65%);
   animation: ambient-a 38s ease-in-out infinite alternate;
 }
 .if-ambient::after {
   right: -24vmax;
   bottom: -34vmax;
-  background: radial-gradient(circle, color-mix(in srgb, var(--if-brand-teal) 20%, transparent), transparent 65%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--if-cyan) 9%, transparent), transparent 65%);
   animation: ambient-b 44s ease-in-out infinite alternate;
 }
 .if-ambient-grid {
@@ -233,7 +233,7 @@
   height: 2px;
   width: 100px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--if-primary), color-mix(in srgb, var(--if-primary) 55%, var(--if-steel)));
+  background: linear-gradient(90deg, var(--if-cyan), color-mix(in srgb, var(--if-cyan) 60%, var(--if-mist)));
   transform-origin: left;
   transform: translateX(var(--tab-x, 0px)) scaleX(var(--tab-w, 0));
   transition: transform 0.45s var(--if-ease);

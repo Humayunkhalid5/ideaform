@@ -56,11 +56,11 @@ function Sources({ ids, evidence }: { ids: string[]; evidence: Map<string, Evide
       <summary className="cursor-pointer list-none text-muted hover:text-ink">
         <span className="font-medium">Evidence:</span>{" "}
         {items.map((e) => (
-          <span key={e.id} className="mr-1 rounded bg-primary-soft px-1 font-mono text-[10.5px] font-semibold text-primary">
+          <span key={e.id} className="mr-1 rounded bg-cite-soft px-1 font-mono text-[10.5px] font-semibold text-cite">
             {e.id}
           </span>
         ))}
-        <span className="text-muted/80 group-open:hidden">show</span>
+        <span className="text-muted group-open:hidden">show</span>
       </summary>
       <ul className="mt-1.5 flex flex-col gap-1.5">
         {items.map((e) => (
@@ -396,11 +396,11 @@ export function PlanAdvisor({ projectId, compact = false }: { projectId: string;
                       )}
                     </div>
                     <div className="flex shrink-0 gap-1.5">
-                      <Button size="sm" variant={decision === "accepted" ? "primary" : "secondary"} onClick={() => decide(rec, "accepted")}>
+                      <Button size="sm" variant={decision === "accepted" ? "solid" : "secondary"} onClick={() => decide(rec, "accepted")}>
                         <Check className="size-3.5" /> Accept
                       </Button>
                       {rec.kind !== "remove_requirement" && (
-                        <Button size="sm" variant={decision === "edited" ? "primary" : "secondary"} onClick={() => decide(rec, "edited")}>
+                        <Button size="sm" variant={decision === "edited" ? "solid" : "secondary"} onClick={() => decide(rec, "edited")}>
                           <Pencil className="size-3.5" /> Edit
                         </Button>
                       )}

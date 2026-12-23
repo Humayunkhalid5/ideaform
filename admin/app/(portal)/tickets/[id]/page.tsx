@@ -138,7 +138,7 @@ export default function TicketPage({ params }: { params: Promise<{ id: string }>
                       {(canned.data ?? []).length > 0 && (
                         <Select
                           aria-label="Insert a canned reply"
-                          className="ml-auto h-8 w-auto text-[12.5px]"
+                          className="ml-auto h-8 w-auto py-0 text-[12.5px]"
                           value=""
                           onChange={(e) => {
                             const item = canned.data?.find((c) => c.id === e.target.value);
@@ -160,7 +160,7 @@ export default function TicketPage({ params }: { params: Promise<{ id: string }>
                     <InlineError message={error} />
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       {!internal && (
-                        <Select aria-label="Status after sending" className="h-9 w-auto text-[13px]" value={nextStatus} onChange={(e) => setNextStatus(e.target.value)}>
+                        <Select aria-label="Status after sending" className="h-9 w-auto py-0 text-[13px]" value={nextStatus} onChange={(e) => setNextStatus(e.target.value)}>
                           <option value="pending">Then wait on the customer</option>
                           <option value="resolved">Then mark resolved</option>
                           {can("tickets.manage") && <option value="on_hold">Then put on hold</option>}

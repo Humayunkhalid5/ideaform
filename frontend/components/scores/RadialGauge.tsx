@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
 
 export function scoreTone(score: number): { label: string; color: string } {
   if (score >= 80) return { label: "Strong", color: "var(--if-success)" };
-  if (score >= 60) return { label: "Good", color: "var(--if-accent)" };
+  if (score >= 60) return { label: "Good", color: "var(--if-primary)" };
   if (score >= 40) return { label: "Mixed", color: "var(--if-warning)" };
-  return { label: "Weak", color: "var(--if-danger)" };
+  return { label: "Weak", color: "var(--if-risk)" };
 }
 
 export function RadialGauge({
@@ -65,7 +65,7 @@ export function RadialGauge({
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="var(--if-primary)" />
+            <stop offset="0%" stopColor="var(--if-cyan)" />
             <stop offset="100%" stopColor={tone.color} />
           </linearGradient>
         </defs>

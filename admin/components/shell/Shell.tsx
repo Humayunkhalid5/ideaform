@@ -92,7 +92,7 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors",
-                    active ? "bg-rail-active text-rail-ink" : "text-rail-muted hover:bg-rail-soft hover:text-rail-ink",
+                    active ? "bg-rail-active text-rail-ink shadow-[inset_3px_0_0_var(--if-cyan)]" : "text-rail-muted hover:bg-rail-soft hover:text-rail-ink",
                   )}
                 >
                   <item.icon className="size-4" />
@@ -139,10 +139,10 @@ function Account() {
 
 function Rail({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <div className="flex h-full flex-col bg-rail text-rail-ink">
+    <div className="if-dark-scope flex h-full flex-col bg-rail text-rail-ink">
       <div className="flex h-14 items-center gap-2.5 border-b border-rail-line px-4">
         <Logo href="/" className="text-rail-ink" />
-        <span className="rounded-md bg-rail-active px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rail-ink">
+        <span className="rounded-md bg-terracotta px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
           Admin
         </span>
       </div>
@@ -187,14 +187,14 @@ export function Shell({ children }: { children: ReactNode }) {
         </aside>
         {menu && (
           <div className="fixed inset-0 z-50 lg:hidden">
-            <button type="button" aria-label="Close menu" className="absolute inset-0 bg-ink/40" onClick={() => setMenu(false)} />
+            <button type="button" aria-label="Close menu" className="absolute inset-0 bg-abyss/60" onClick={() => setMenu(false)} />
             <div className="absolute inset-y-0 left-0 w-[260px] shadow-e3">
               <Rail onNavigate={() => setMenu(false)} />
             </div>
           </div>
         )}
         <div className="lg:pl-[240px]">
-          <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur-md sm:px-6">
+          <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur-md dark:bg-canvas/90 sm:px-6">
             <button
               type="button"
               onClick={() => setMenu(true)}

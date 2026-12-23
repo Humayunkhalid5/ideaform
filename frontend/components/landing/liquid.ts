@@ -93,7 +93,7 @@ void main() {
 
   // chrome-glass: a studio with a soft box above, a strip on each side and a dark floor
   float up = -n.y * 0.5 + 0.5, side = abs(n.x);
-  vec3 studio = mix(vec3(0.07, 0.12, 0.15), vec3(0.93, 0.97, 0.97), smoothstep(0.34, 0.80, up));
+  vec3 studio = mix(vec3(0.01, 0.15, 0.17), vec3(0.90, 0.98, 1.0), smoothstep(0.34, 0.80, up));
   studio += 0.55 * smoothstep(0.42, 0.56, side) * smoothstep(0.92, 0.70, side);
   float fresnel = 0.10 + 0.90 * pow(1.0 - n.z, 1.35);
   float hue = 0.5 + 0.5 * sin(n.x * 2.4 + uv.y * 7.0 + t0 * 4.0 - uTime * (0.5 + uBusy));

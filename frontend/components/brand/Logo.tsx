@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  * bulb with a screw base in the middle and a pointed strand on the right.
  *
  * At rest it is one colour (currentColor). On hover of the nearest `.group` the
- * copper-to-teal line draws itself over it, like a filament lighting up.
+ * terracotta-to-cyan line draws itself over it, like a filament lighting up.
  */
 const PATHS = [
   // hexagon: upper-left corner, top, right side, down to the bottom-right point

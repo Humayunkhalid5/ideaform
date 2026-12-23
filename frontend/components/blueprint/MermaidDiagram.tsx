@@ -10,58 +10,69 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-/** Mermaid "base" theme variables from the Cosmic Artistry palette, per theme. */
+/** Mermaid "base" theme variables from the palette, per theme. */
 function paletteTheme(dark: boolean): Record<string, string | boolean> {
-  const navy = token("--if-navy");
-  const charcoal = token("--if-charcoal");
-  const teal = token("--if-teal");
-  const steel = token("--if-steel");
+  const abyss = token("--if-abyss");
+  const oceanic = token("--if-oceanic");
+  const cyan = token("--if-cyan");
   const mist = token("--if-mist");
+  const terracotta = token("--if-terracotta");
+  const white = "white";
+  const shared = {
+    // decisions, notes and actors that need the warm accent
+    noteBkgColor: terracotta,
+    noteTextColor: white,
+    noteBorderColor: terracotta,
+    activationBorderColor: cyan,
+    activationBkgColor: mist,
+  };
   return dark
     ? {
+        ...shared,
         darkMode: true,
-        background: charcoal,
-        primaryColor: teal,
+        background: oceanic,
+        primaryColor: abyss,
         primaryTextColor: mist,
-        primaryBorderColor: steel,
-        secondaryColor: navy,
-        secondaryTextColor: mist,
-        secondaryBorderColor: steel,
-        tertiaryColor: navy,
+        primaryBorderColor: cyan,
+        secondaryColor: terracotta,
+        secondaryTextColor: white,
+        secondaryBorderColor: terracotta,
+        tertiaryColor: abyss,
         tertiaryTextColor: mist,
-        tertiaryBorderColor: steel,
-        lineColor: steel,
+        tertiaryBorderColor: cyan,
+        lineColor: mist,
         textColor: mist,
-        mainBkg: teal,
-        nodeBorder: steel,
-        clusterBkg: navy,
-        clusterBorder: steel,
+        mainBkg: abyss,
+        nodeBorder: cyan,
+        clusterBkg: oceanic,
+        clusterBorder: cyan,
         titleColor: mist,
-        edgeLabelBackground: charcoal,
-        attributeBackgroundColorOdd: charcoal,
-        attributeBackgroundColorEven: navy,
+        edgeLabelBackground: oceanic,
+        attributeBackgroundColorOdd: oceanic,
+        attributeBackgroundColorEven: abyss,
       }
     : {
+        ...shared,
         darkMode: false,
-        background: mist,
+        background: white,
         primaryColor: mist,
-        primaryTextColor: navy,
-        primaryBorderColor: teal,
-        secondaryColor: mist,
-        secondaryTextColor: navy,
-        secondaryBorderColor: steel,
-        tertiaryColor: mist,
-        tertiaryTextColor: navy,
-        tertiaryBorderColor: steel,
-        lineColor: steel,
-        textColor: navy,
+        primaryTextColor: abyss,
+        primaryBorderColor: cyan,
+        secondaryColor: terracotta,
+        secondaryTextColor: white,
+        secondaryBorderColor: terracotta,
+        tertiaryColor: white,
+        tertiaryTextColor: oceanic,
+        tertiaryBorderColor: cyan,
+        lineColor: oceanic,
+        textColor: abyss,
         mainBkg: mist,
-        nodeBorder: teal,
-        clusterBkg: mist,
-        clusterBorder: steel,
-        titleColor: navy,
-        edgeLabelBackground: mist,
-        attributeBackgroundColorOdd: mist,
+        nodeBorder: cyan,
+        clusterBkg: white,
+        clusterBorder: cyan,
+        titleColor: oceanic,
+        edgeLabelBackground: white,
+        attributeBackgroundColorOdd: white,
         attributeBackgroundColorEven: mist,
       };
 }
@@ -81,7 +92,7 @@ function useDarkTheme(): boolean {
 
 /**
  * Renders Mermaid code to SVG in the browser. Mermaid is loaded only when a diagram is
- * shown, runs with securityLevel "strict", and follows the light/dark theme in the Cosmic Artistry palette. If the code
+ * shown, runs with securityLevel "strict", and follows the light/dark theme in the app palette. If the code
  * cannot be drawn, the source is shown instead so nothing is lost.
  */
 export function MermaidDiagram({ code }: { code: string }) {

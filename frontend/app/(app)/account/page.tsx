@@ -74,7 +74,7 @@ export default function AccountPage() {
 
 function Meter({ label, used, limit, hint }: { label: string; used: number; limit: number | null; hint: string }) {
   const share = limit ? Math.min(1, used / limit) : 0;
-  const tone = share >= 1 ? "bg-danger" : share >= 0.8 ? "bg-warning" : "bg-primary";
+  const tone = share >= 1 ? "bg-danger" : share >= 0.8 ? "bg-warning" : "bg-cyan";
   return (
     <Card className="flex flex-col gap-2">
       <p className="t-label text-muted">{label}</p>

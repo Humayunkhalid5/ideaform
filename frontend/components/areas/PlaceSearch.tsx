@@ -242,7 +242,7 @@ export function PlaceSearch({
             placeholder={
               full ? "Remove an area to add another" : areas.length ? "Add another area to compare" : "Area, sector or city, e.g. Gulberg, Lahore"
             }
-            className="h-11 w-full rounded-lg border border-line bg-surface pr-10 pl-9 text-[14px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10 disabled:opacity-60"
+            className="h-11 w-full rounded-lg border border-line bg-surface pr-10 pl-9 text-[14px] text-ink outline-none transition-colors placeholder:text-muted focus:border-primary/60 focus:ring-4 focus:ring-primary/10 disabled:opacity-60"
           />
           <span className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center text-muted">
             {searching || adding ? (

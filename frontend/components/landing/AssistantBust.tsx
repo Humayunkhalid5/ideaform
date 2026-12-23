@@ -12,11 +12,11 @@ const SPRING = { stiffness: 60, damping: 16, mass: 0.9 };
 const STILL_TIME = 4.6; // the frame shown when nothing may move: liquid on the crown and chest, face clear
 const MAX_PIXEL_RATIO = 2;
 
-/** A CSS colour token as 0..1 RGB for the shader. */
-function token(name: string): [number, number, number] {
+/** A CSS colour token, as it is where the figure stands, as 0..1 RGB for the shader. */
+function token(host: Element, name: string): [number, number, number] {
   const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   if (!probe) return [1, 1, 1];
-  probe.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  probe.fillStyle = getComputedStyle(host).getPropertyValue(name).trim();
   probe.fillRect(0, 0, 1, 1);
   const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
   return [r / 255, g / 255, b / 255];
@@ -45,7 +45,7 @@ export function AssistantBust() {
     const canvas = canvasRef.current;
     if (!box || !canvas) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const liquid = createLiquid(canvas, token("--if-brand-copper"), token("--if-brand-teal"));
+    const liquid = createLiquid(canvas, token(box, "--if-brand-copper"), token(box, "--if-brand-teal"));
 
     let alive = true;
     let loaded = false;

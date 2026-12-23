@@ -267,7 +267,7 @@ export default function DashboardPage() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Filter by project title or depth…"
               aria-label="Filter projects"
-              className="h-10 w-full rounded-lg bg-canvas pl-9 pr-3 text-[13.5px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:bg-surface-soft focus:ring-4 focus:ring-primary/10"
+              className="h-10 w-full rounded-lg bg-canvas pl-9 pr-3 text-[13.5px] text-ink outline-none transition-colors placeholder:text-muted focus:bg-surface-soft focus:ring-4 focus:ring-primary/10"
             />
           </div>
 

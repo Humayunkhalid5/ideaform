@@ -44,7 +44,7 @@ export default function OverviewPage() {
         )}
 
         {can("metrics.read") && (
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <section className="if-card flex flex-col gap-3 p-5">
               <h2 className="t-title text-ink">Sign-ups, last 30 days</h2>
               {signups.data ? <DailyBars data={signups.data} label="Sign-ups" /> : <TableSkeleton rows={4} cols={1} />}
@@ -60,7 +60,7 @@ export default function OverviewPage() {
           </div>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <section className="if-card flex flex-col">
             <div className="flex items-center justify-between px-5 pt-5">
               <h2 className="t-title text-ink">Recent failed runs</h2>

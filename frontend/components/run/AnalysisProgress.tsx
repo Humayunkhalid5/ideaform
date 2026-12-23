@@ -84,7 +84,7 @@ function StepCard({
   );
   const cls = cn(
     "flex min-h-[86px] flex-col gap-1.5 rounded-lg border p-3 transition-colors duration-150",
-    running ? "border-primary/40 bg-primary/5" : ready ? "border-success/30 bg-success-soft/40" : "border-line bg-surface",
+    running ? "border-cyan-glow bg-primary-soft" : ready ? "border-success/30 bg-success-soft/40" : "border-line bg-surface",
     step?.status === "failed" && "border-danger/30 bg-danger-soft/40",
   );
   return ready ? (

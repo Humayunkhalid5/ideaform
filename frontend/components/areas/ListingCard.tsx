@@ -2,6 +2,8 @@
 
 import { BadgeCheck, Clock, ExternalLink, Globe, KeyRound, MapPin, MapPinned, Phone } from "lucide-react";
 
+import type { CSSProperties } from "react";
+
 import { Badge } from "@/components/ui/badge";
 import { domId, formatDistance, PLACE_CATEGORIES, PROOF_LABEL, type PlacedListing } from "@/lib/places";
 import type { PlaceCategory } from "@/lib/types";
@@ -10,7 +12,7 @@ import { cn, formatDate } from "@/lib/utils";
 export function CategoryTag({ category, text }: { category: PlaceCategory; text?: string }) {
   const { icon: Icon, one, color } = PLACE_CATEGORIES[category];
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px] font-medium" style={{ color }}>
+    <span className="if-pin-text inline-flex min-w-0 items-center gap-1.5 text-[12px] font-medium" style={{ "--pin": color } as CSSProperties}>
       <Icon className="size-3.5 shrink-0" />
       <span className="truncate">{text ?? one}</span>
     </span>
@@ -98,7 +100,7 @@ export function ListingCard({
               <BadgeCheck className="size-3.5 text-success" /> {PROOF_LABEL[proof.source]} <ExternalLink className="size-3" />
             </a>
             <q className="line-clamp-3 break-words text-muted" title={proof.snippet}>{proof.snippet}</q>
-            <span className="text-[11px] text-muted/80">
+            <span className="text-[11px] text-muted">
               {proof.updated ? `Entry edited ${formatDate(proof.updated)} · ` : ""}Read {formatDate(proof.checked_at)}
             </span>
           </li>
@@ -114,7 +116,7 @@ export function ListingCard({
           <MapPinned className="size-3.5" /> Show on map
         </button>
         {(listing.approximate || listing.address_source === "mapped") && (
-          <span className="text-[11px] text-muted/80">
+          <span className="text-[11px] text-muted">
             {listing.approximate ? "Pin placed from its street or sector" : "Address from its map position"}
           </span>
         )}

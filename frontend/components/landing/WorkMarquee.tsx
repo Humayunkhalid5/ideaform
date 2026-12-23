@@ -59,9 +59,9 @@ const cards: { step: string; example?: boolean; body: ReactNode }[] = [
     step: "Claim labels",
     body: (
       <div className="work-chips">
-        <span className="bg-success-soft text-success">Verified fact</span>
+        <span className="bg-cite-soft text-cite">Verified fact</span>
         <span className="bg-warning-soft text-warning">Assumption</span>
-        <span className="bg-info-soft text-info">AI suggestion</span>
+        <span className="bg-accent-soft text-accent">AI suggestion</span>
         <p className="work-note">Every claim says which one it is.</p>
       </div>
     ),

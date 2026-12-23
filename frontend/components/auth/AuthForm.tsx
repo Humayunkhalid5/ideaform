@@ -60,7 +60,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     <main className="grid min-h-screen bg-canvas lg:grid-cols-[1.05fr_1fr]">
       {/* ---------------- Brand panel: the whole left half, edge to edge ---------------- */}
       <div className="hidden lg:block">
-      <section className="sticky top-0 flex h-screen flex-col overflow-hidden bg-brand-navy p-8 text-white">
+      <section className="if-dark-scope sticky top-0 flex h-screen flex-col overflow-hidden bg-brand-navy p-8 text-white">
         <AuthArt />
 
         <div className="relative z-10 flex items-center justify-between">
@@ -86,7 +86,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               </span>
             ))}
           </span>
-          {/* copper to teal, word by word (a clipped gradient breaks once the words animate) */}
+          {/* terracotta to cyan, word by word (a clipped gradient breaks once the words animate) */}
           <span className="block">
             {PUNCH_LINE[1].split(" ").map((word, i, words) => (
               <span

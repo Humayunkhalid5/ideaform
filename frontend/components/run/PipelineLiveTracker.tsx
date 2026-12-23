@@ -8,7 +8,6 @@ import {
   FileText,
   Gauge,
   Lightbulb,
-  Loader2,
   Pin,
   PinOff,
   Search,
@@ -124,8 +123,15 @@ function usePins(projectId: string) {
 }
 
 function PhaseIcon({ state, Icon }: { state: PhaseState; Icon: typeof Search }) {
-  if (state === "done") return <Check className="size-4 text-success" aria-hidden="true" />;
-  if (state === "running") return <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />;
+  if (state === "done") return <Check className="size-4 text-mist" aria-hidden="true" />;
+  if (state === "running") {
+    return (
+      <span className="relative grid size-2.5 place-items-center" aria-hidden="true">
+        <span className="absolute inset-0 animate-ping rounded-full bg-cyan motion-reduce:hidden" />
+        <span className="size-2.5 rounded-full bg-cyan" />
+      </span>
+    );
+  }
   if (state === "partial") return <Icon className="size-4 text-primary" aria-hidden="true" />;
   if (state === "failed") return <AlertTriangle className="size-4 text-danger" aria-hidden="true" />;
   return <Icon className="size-4 text-muted" aria-hidden="true" />;
@@ -175,7 +181,11 @@ export function PipelineLiveTracker({
   return (
     <div className="flex flex-col gap-4">
       {/* phase stepper, current message, timer */}
-      <section className="if-card flex min-w-0 flex-col gap-5 p-5" aria-label="Analysis progress">
+      <section
+        className="if-dark-scope if-lit flex min-w-0 flex-col gap-5 rounded-card p-5 shadow-e2 backdrop-blur-md"
+        data-fx
+        aria-label="Analysis progress"
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="t-label text-primary">Full analysis</span>
@@ -194,7 +204,7 @@ export function PipelineLiveTracker({
               <span
                 className={cn(
                   "size-1.5 rounded-full",
-                  mode === "live" ? "bg-success" : mode === "polling" ? "bg-warning" : "bg-line",
+                  mode === "live" ? "bg-cyan" : mode === "polling" ? "bg-warning" : "bg-line",
                   mode === "live" && !finished && "animate-pulse",
                 )}
                 aria-hidden="true"
@@ -220,7 +230,7 @@ export function PipelineLiveTracker({
         >
           <div
             className={cn("h-full w-full origin-left rounded-full transition-transform duration-500 ease-out-soft",
-              failed ? "bg-danger" : "bg-primary")}
+              failed ? "bg-danger" : "bg-gradient-to-r from-cyan to-mist")}
             style={{ transform: `scaleX(${Math.max(0.02, progress / 100)})` }}
           />
         </div>
@@ -233,10 +243,10 @@ export function PipelineLiveTracker({
                 key={phase.key}
                 className={cn(
                   "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 transition-colors duration-200",
-                  (state === "running" || state === "partial") && "border-primary/45 bg-primary-soft",
-                  state === "done" && "border-success/30 bg-success-soft/40",
+                  (state === "running" || state === "partial") && "border-cyan-glow border-t-mist/25 bg-primary-soft",
+                  state === "done" && "border-mist/30 bg-mist/10",
                   state === "failed" && "border-danger/30 bg-danger-soft/40",
-                  state === "waiting" && "border-dashed border-line bg-surface",
+                  state === "waiting" && "border-dashed border-line",
                 )}
               >
                 <span className="grid size-5 shrink-0 place-items-center">
@@ -348,7 +358,7 @@ export function PipelineLiveTracker({
                     ) : e.status === "failed" ? (
                       <AlertTriangle className="size-3.5 text-danger" aria-hidden="true" />
                     ) : (
-                      <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+                      <span className="size-1.5 rounded-full bg-cyan" aria-hidden="true" />
                     )}
                   </span>
                   <span className="min-w-0 text-[12.5px] leading-snug text-ink">{e.message}</span>

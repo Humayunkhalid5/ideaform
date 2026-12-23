@@ -37,7 +37,7 @@ export function Dialog({
         onClose();
       }}
       className={cn(
-        "m-auto w-[min(92vw,460px)] rounded-xl border border-line bg-surface p-0 text-ink shadow-e3 backdrop:bg-navy/60",
+        "m-auto w-[min(92vw,460px)] rounded-xl border border-line bg-surface p-0 text-ink shadow-e3 backdrop:bg-abyss/60",
         className,
       )}
     >

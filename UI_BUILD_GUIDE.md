@@ -1,7 +1,7 @@
 # IdeaForm: UI Build Guide for Freebuff
 
 > **Superseded for visuals by [`DESIGN.md`](DESIGN.md).** The built app uses Inter, the
-> hexagon-bulb icon (`components/brand/Logo.tsx`), indigo primary with copper/teal brand colours,
+> hexagon-bulb icon (`components/brand/Logo.tsx`), the deep teal and terracotta palette,
 > 12px cards and CSS-only motion. Where this guide says otherwise (Sora, crystal brand object,
 > cyan accent, 16px cards, framer-motion, shadcn), follow `DESIGN.md`. Keep using this guide for
 > product intent, screen contents, score/claim semantics and accessibility.

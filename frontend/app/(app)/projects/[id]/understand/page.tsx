@@ -133,7 +133,7 @@ function ResearchSuggestions({
                 </>
               ) : (
                 <>
-                  <Button size="sm" disabled={busyId === item.id} onClick={() => onAccept(item)}>
+                  <Button size="sm" variant="solid" disabled={busyId === item.id} onClick={() => onAccept(item)}>
                     {busyId === item.id ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
                     Add to requirements
                   </Button>
@@ -255,7 +255,7 @@ function SuggestionCard({
         </Badge>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        <Button size="sm" onClick={onAdd} disabled={busy} className="h-8 px-2.5 text-[12px]">
+        <Button size="sm" variant="solid" onClick={onAdd} disabled={busy} className="h-8 px-2.5 text-[12px]">
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} Add
         </Button>
         <Button size="sm" variant="secondary" onClick={onEdit} disabled={busy} className="h-8 px-2.5 text-[12px]">
@@ -912,8 +912,8 @@ export default function UnderstandPage() {
                 >
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1">
                     <h4 className="t-label text-muted">{group.label}</h4>
-                    <span className="font-mono text-[11px] text-muted/70">{group.items.length}</span>
-                    <span className="text-[11px] text-muted/70">· {group.blurb}</span>
+                    <span className="font-mono text-[11px] text-muted">{group.items.length}</span>
+                    <span className="text-[11px] text-muted">· {group.blurb}</span>
                   </div>
                   <ul
                     className={cn(

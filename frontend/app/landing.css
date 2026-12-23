@@ -18,7 +18,8 @@
   overflow: hidden;
   padding: 6rem 1.25rem 0;
   background:
-    radial-gradient(60% 50% at 50% 62%, color-mix(in srgb, var(--if-surface) 85%, transparent), transparent 75%),
+    radial-gradient(52% 58% at 50% 66%, color-mix(in srgb, var(--if-cyan) 30%, transparent), transparent 72%),
+    radial-gradient(38% 46% at 88% 6%, color-mix(in srgb, var(--if-cyan) 10%, transparent), transparent 70%),
     var(--if-canvas);
 }
 .ed-title {
@@ -30,6 +31,10 @@
   line-height: 1.02;
   letter-spacing: -0.02em;
   color: var(--if-ink);
+}
+/* the promise, in Glacial Mist; the first two lines stay white */
+.ed-line:nth-child(n + 4) {
+  color: var(--if-mist);
 }
 /* each line rises out of its own mask; the padding keeps descenders inside it */
 .ed-line {
@@ -237,7 +242,7 @@
   flex: 1;
   height: 100%;
   border-radius: 3px;
-  background: linear-gradient(var(--if-brand-teal), var(--if-brand-copper));
+  background: linear-gradient(var(--if-mist), var(--if-cyan));
   transform: scaleY(var(--v));
   transform-origin: bottom;
 }
@@ -376,7 +381,7 @@
   height: 100svh;
   overflow: hidden;
   background:
-    radial-gradient(50% 45% at 50% 52%, color-mix(in srgb, var(--if-primary) 7%, transparent), transparent 70%),
+    radial-gradient(50% 45% at 50% 52%, color-mix(in srgb, var(--if-cyan) 12%, transparent), transparent 70%),
     var(--if-canvas);
 }
 .stages-drum-wrap {

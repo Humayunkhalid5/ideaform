@@ -1,5 +1,5 @@
 /**
- * The sign-in panel's picture: a night landscape in the brand colours. A copper sun sets behind
+ * The sign-in panel's picture: a night landscape in the brand colours. A terracotta sun sets behind
  * three dune ridges, under a few twinkling stars. Drawn in SVG from the brand tokens, so there is
  * no image to load and it follows any change to the brand colours.
  */
@@ -64,7 +64,7 @@ export function AuthArt() {
       />
       <path
         d="M0 610 C 140 540 290 534 410 578 S 560 612 600 592 V900 H0Z"
-        style={{ fill: mix("--if-brand-copper", "--if-brand-navy", 30) }}
+        style={{ fill: mix("--if-terracotta", "--if-brand-navy", 62) }}
       />
       <path d="M0 688 C 170 580 330 612 600 700 V900 H0Z" fill="url(#auth-front)" />
       <path

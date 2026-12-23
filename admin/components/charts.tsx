@@ -11,7 +11,7 @@ function shortDay(day: string) {
   return new Intl.DateTimeFormat("en", { day: "numeric", month: "short", timeZone: "UTC" }).format(d);
 }
 
-/** One series per day: thin bars in the key chart token (Cosmic Teal), rounded data ends, hover tooltip. */
+/** One series per day: thin bars in the key chart token (Electric Cyan), rounded data ends, hover tooltip. */
 export function DailyBars({ data, label, height = 200 }: { data: Point[]; label: string; height?: number }) {
   const total = data.reduce((sum, p) => sum + p.value, 0);
   return (

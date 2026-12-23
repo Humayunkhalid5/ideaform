@@ -17,10 +17,10 @@ import { Badge } from "@/components/ui/badge";
 import type { Claim, ClaimLabel, Confidence, DimensionScore, EvidenceRef } from "@/lib/types";
 import { cn, formatDate } from "@/lib/utils";
 
-export const CLAIM_META: Record<ClaimLabel, { label: string; tone: "success" | "warning" | "accent"; hint: string }> = {
+export const CLAIM_META: Record<ClaimLabel, { label: string; tone: "cite" | "warning" | "accent"; hint: string }> = {
   verified_fact: {
     label: "Verified fact",
-    tone: "success",
+    tone: "cite",
     hint: "Directly supported by at least one cited source.",
   },
   assumption: {
@@ -123,7 +123,7 @@ export function CitedText({
             type="button"
             onClick={() => onCite?.(match[1])}
             title={ref?.title ?? match[1]}
-            className="mx-0.5 rounded bg-primary-soft px-1 py-[1px] align-baseline font-mono text-[10.5px] font-semibold text-primary hover:underline"
+            className="mx-0.5 rounded bg-cite-soft px-1 py-[1px] align-baseline font-mono text-[10.5px] font-semibold text-cite hover:underline"
           >
             {match[1]}
           </button>
@@ -152,7 +152,7 @@ export function EvidenceItem({ item, highlighted }: { item: EvidenceRef; highlig
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-        <span className="font-mono text-[11px] font-semibold text-primary">[{item.id}]</span>
+        <span className="rounded bg-cite-soft px-1 font-mono text-[11px] font-semibold text-cite">[{item.id}]</span>
         <Badge tone={item.kb === "C" ? "primary" : item.kb === "B" ? "accent" : "info"} className="px-2 py-0 text-[10.5px]">
           {item.kb === "C" ? "Project" : item.kb === "B" ? "KB-B technical" : "KB-A business"}
         </Badge>
@@ -204,7 +204,7 @@ function ClaimRow({ claim, evidence, onCite }: { claim: Claim; evidence: Map<str
             key={ref}
             type="button"
             onClick={() => onCite(ref)}
-            className="rounded bg-primary-soft px-1 font-mono text-[10.5px] font-semibold text-primary hover:underline"
+            className="rounded bg-cite-soft px-1 font-mono text-[10.5px] font-semibold text-cite hover:underline"
           >
             {ref}
           </button>

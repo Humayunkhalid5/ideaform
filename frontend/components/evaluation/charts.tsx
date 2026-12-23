@@ -75,7 +75,7 @@ export function DimensionRadar({
             dataKey="score"
             stroke="var(--if-chart-1)"
             fill="var(--if-chart-1)"
-            fillOpacity={0.24}
+            fillOpacity={0.26}
             strokeWidth={2}
           />
           <Tooltip contentStyle={tooltipStyle} />
@@ -117,7 +117,7 @@ export function ScoreBars({
           <YAxis domain={[0, 100]} tick={{ fill: "var(--if-muted)", fontSize: 11 }} axisLine={false} tickLine={false} />
           <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--if-surface-soft)" }} />
           <Legend wrapperStyle={{ fontSize: 11, color: "var(--if-muted)" }} />
-          <Bar dataKey="a" name={labelA} fill="var(--if-chart-2)" fillOpacity={0.7} radius={[4, 4, 0, 0]} />
+          <Bar dataKey="a" name={labelA} fill="var(--if-chart-2)" radius={[4, 4, 0, 0]} />
           <Bar dataKey="b" name={labelB} fill="var(--if-chart-1)" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>

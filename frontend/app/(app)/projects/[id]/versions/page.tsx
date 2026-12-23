@@ -94,7 +94,7 @@ function VersionCard({ v, projectId, previous, onRestore, restoring }: {
         {v.artifacts.length > 0 && (
           <div className="overflow-x-auto rounded-lg border border-line">
             <table className="w-full text-[12.5px]">
-              <thead className="bg-surface-soft text-left text-muted">
+              <thead className="if-thead text-left">
                 <tr>
                   <th className="px-3 py-2 font-medium">Document</th>
                   <th className="px-3 py-2 font-medium">Versions (newest first)</th>
@@ -159,7 +159,7 @@ function RunRow({ run, projectId }: { run: TrackedRun; projectId: string }) {
       <td className="px-3 py-2 text-right font-mono text-[11.5px] text-ink">{tokens ? tokens.toLocaleString() : "0"}</td>
       <td className="px-3 py-2 text-[11.5px] text-muted">
         <span className="block font-mono">{run.model_name ?? "—"}</span>
-        {run.prompt_version && <span className="block font-mono text-muted/80">{run.prompt_version}</span>}
+        {run.prompt_version && <span className="block font-mono text-muted">{run.prompt_version}</span>}
         {run.error_message && <span className="mt-1 block text-danger">{friendlyError(run.error_message)}</span>}
       </td>
     </tr>
@@ -231,7 +231,7 @@ export default function VersionsPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-[12.5px]">
-              <thead className="text-left text-muted">
+              <thead className="if-thead text-left">
                 <tr>
                   <th className="px-3 py-2 font-medium">Run</th>
                   <th className="px-3 py-2 font-medium">Status</th>

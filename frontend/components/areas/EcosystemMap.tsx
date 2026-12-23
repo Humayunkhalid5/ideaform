@@ -156,7 +156,7 @@ export default function EcosystemMap({
       if (glyph) pin.append(glyph);
 
       const card = element("div", "if-map-card");
-      const tag = element("p", "if-map-tag", category.one);
+      const tag = element("p", "if-map-tag if-pin-text", category.one);
       tag.style.setProperty("--pin", category.color);
       const proof = item.proofs[0];
       const links = element("p", "if-map-links");
