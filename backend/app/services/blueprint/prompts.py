@@ -6,7 +6,7 @@ bounded to keep every call inside the Groq free tier (8k tokens per minute per m
 
 from __future__ import annotations
 
-PROMPT_VERSION = "blueprint/v3"
+PROMPT_VERSION = "blueprint/v4"
 
 COMMON_RULES = """You are part of Ideaform, an evidence-based project analysis system that turns a
 validated idea into a development-ready blueprint.
@@ -116,6 +116,33 @@ Fill also:
 - checklist: 6-12 short to-dos for the next 90 days. assumptions: 2-5.
 When LOCATION is unknown, keep every step general, say "in your country", and add an
 assumption telling the founder to add their location for local programmes."""
+
+STARTUP_ONLY = {"incubator", "accelerator", "coworking"}
+
+
+def place_block(place) -> str:
+    """PLACE: what the idea needs, and the one rent the plan is calculated with."""
+    lines = [f"PLACE (decided for this idea; it overrides the general guidance above): {place.summary}"]
+    if place.not_needed:
+        lines.append(f"Not needed: {place.not_needed}")
+    if not place.startup_places:
+        lines.append("Do not suggest incubators, accelerators, innovation hubs or coworking spaces in any "
+                     "list. Grants, loans, sector programmes and competitions are fine.")
+    if not place.needs_space:
+        lines.append("Plan no rent. In premises, say how to work from home or online and what would later "
+                     "justify renting.")
+    elif place.rent:
+        lines.append(
+            f"CHOSEN PREMISES: {place.locality}, {place.size or 'size not stated'}, asking rent {place.rent} per "
+            f"month (an advert read on {place.checked}). Use this rent in the costs of the stages and mention no "
+            "other property or rent. In premises, write 3-5 steps to secure it: what to check on a visit "
+            f"({'; '.join(place.must_have) or 'condition and access'}), whether this use is permitted there, "
+            "the deposit and the lease terms.")
+    else:
+        lines.append("No rent was found, so state no rent amount. In premises, write 3-5 steps to find and check "
+                     f"premises of this kind ({'; '.join(place.must_have) or 'condition and access'}).")
+    return "\n".join(lines)
+
 
 INSTRUCTIONS_NOTE ="""USER INSTRUCTIONS FOR THIS SECTION (follow them unless they conflict with the
 rules above; they replace earlier choices where they disagree):

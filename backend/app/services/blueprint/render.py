@@ -15,6 +15,7 @@ from app.schemas.blueprint import (
     ArchitectureResult,
     LaunchPlanResult,
     PrdResult,
+    PremisesPlan,
     ProductDesignResult,
     RoadmapResult,
     SchemaResult,
@@ -469,19 +470,44 @@ def review_launch_plan(p: LaunchPlanResult, refs: list[dict], status: str = "ok"
     return notes
 
 
-def _no_programmes(location: str, status: str) -> str:
+def _no_programmes(location: str, status: str, startup: bool = True) -> str:
+    kinds = "incubators, accelerators and grants" if startup else "grants, loans and sector programmes"
     if status == "off":
         return ("_Local programmes come from a live web search, which could not be reached. "
-                "Regenerate this section later to list incubators, accelerators and grants near you._")
+                "Regenerate this section later to list " + kinds + " near you._")
     if not location:
         return ("_No location is known. Add your city and country to the project on the Understanding "
-                "tab, then regenerate this section to find local incubators and grants._")
+                "tab, then regenerate this section to find local " + kinds + "._")
     return (f"_The web search found no programmes for {location} that fit this idea. Regenerate this "
             "section later, or try a nearby larger city as the project location._")
 
 
+def _premises(place: PremisesPlan, steps: list[str]) -> str:
+    """The place this idea needs and the one best-value property the plan is calculated with."""
+    out = [f"## The place this idea needs\n\n{place.summary}"]
+    if place.not_needed:
+        out.append(place.not_needed)
+    if place.rent:
+        out.append(
+            "| Recommended to rent | Location | Size | Asking rent per month |\n| --- | --- | --- | --- |\n"
+            f"| [{_cell(place.title)}]({place.url}) | {_cell(place.locality)} | {_cell(place.size) or 'not stated'} "
+            f"| {place.rent} |")
+        out.append(f"**Why this one:** {place.reason}.")
+        out.append(f"_Read on {place.source} on {place.checked}. An advert can be let or changed any day: "
+                   "confirm the rent, and that this use is permitted there, before you commit. Every other option, with its rent, "
+                   "is on the project's Understanding page._")
+    elif place.needs_space and place.status == "no_source":
+        out.append("_No source of advertised rents can be read for this location, so the plan states no rent._")
+    elif place.needs_space and place.status in ("ok", "busy"):
+        out.append("_No advert that fits this idea's size could be read near this location, so the plan states "
+                   "no rent._")
+    title = "How to secure it" if place.needs_space else "Working without rented space"
+    return "\n\n".join([*out, f"### {title}\n\n{_bullets(steps)}"])
+
+
 def render_launch_plan(p: LaunchPlanResult, refs: list[dict], notes: list[str], status: str = "ok") -> str:
     by_id = {r["id"]: r for r in refs}
+    startup = p.place is None or p.place.startup_places
     stages = []
     for i, st in enumerate(p.stages, 1):
         head = f"### Stage {i}: {st.name}" + (f" ({st.timeframe})" if st.timeframe else "")
@@ -500,7 +526,7 @@ def render_launch_plan(p: LaunchPlanResult, refs: list[dict], notes: list[str], 
         "| Programme | Type | Why it fits | How to apply | Source |\n| --- | --- | --- | --- | --- |\n"
         + "\n".join(rows)
         if rows
-        else _no_programmes(p.location, status)
+        else _no_programmes(p.location, status, startup)
     )
     where = p.location or "your area"
     cases = []
@@ -533,10 +559,11 @@ def render_launch_plan(p: LaunchPlanResult, refs: list[dict], notes: list[str], 
         "> Timeframes and costs are rough estimates. Programmes come from a live web search; "
         "check eligibility and deadlines on their own websites before applying.",
         "## Stages\n\n" + ("\n\n".join(stages) if stages else "_No stages described._"),
-        f"## Incubators, accelerators and funding in {where}\n\n{programmes}",
+        f"## {'Incubators, accelerators and funding' if startup else 'Programmes and funding'} in {where}\n\n{programmes}",
         f"## Startups that succeeded with a similar idea\n\n{case_block}",
-        "## Start cheaply: where to work or sell from\n\n" + _bullets(p.premises),
-        f"## Places to work from in {where}\n\n{places_block}",
+        _premises(p.place, p.premises) if p.place
+        else "## Start cheaply: where to work or sell from\n\n" + _bullets(p.premises),
+        *([f"## Places to work from in {where}\n\n{places_block}"] if startup else []),
         "## Register the business\n\n" + _bullets(p.legal_and_registration),
         "## Licences and compliance\n\n" + _bullets(p.licences_and_compliance),
         "## Funding path\n\n" + _bullets(p.funding_path),

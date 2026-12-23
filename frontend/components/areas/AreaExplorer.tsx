@@ -6,13 +6,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ListingCard } from "@/components/areas/ListingCard";
 import { PlaceSearch } from "@/components/areas/PlaceSearch";
+import { RentalList } from "@/components/areas/RentalList";
 import { ErrorNotice } from "@/components/states/ErrorNotice";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { CATEGORY_ORDER, domId, formatDistance, listingKey, PLACE_CATEGORIES, shortLabel, type PlacedListing } from "@/lib/places";
-import type { AreasResponse, GeoPlace, PlaceCategory, PlacesResponse } from "@/lib/types";
+import { CATEGORY_ORDER, domId, formatDistance, listingKey, PLACE_CATEGORIES, rentalPin, shortLabel, type PlacedListing } from "@/lib/places";
+import type { AreasResponse, GeoPlace, PlaceCategory, PlaceNeeds, PlacesResponse, RentalsResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const MAP_HEIGHT = "h-[320px] sm:h-[440px]";
@@ -33,6 +34,12 @@ interface AreaState {
   /** loading: map data; reading: map data shown, official websites still being read */
   status: "loading" | "reading" | "ready" | "error";
   data?: PlacesResponse;
+  error?: string;
+}
+
+interface RentState {
+  loading: boolean;
+  data?: RentalsResponse;
   error?: string;
 }
 
@@ -105,7 +112,8 @@ function Comparison({ areas, states }: { areas: GeoPlace[]; states: Record<strin
 
 /**
  * The project's areas: search and add them, compare them on one map, and read what is around
- * each one. Every listing carries the source it was read from.
+ * each one. Only the kinds of places this idea needs are looked for (`PlaceNeeds`), and every
+ * listing carries the source it was read from.
  */
 export function AreaExplorer({
   projectId,
@@ -122,6 +130,9 @@ export function AreaExplorer({
   const [location, setLocation] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [states, setStates] = useState<Record<string, AreaState>>({});
+  const [needs, setNeeds] = useState<PlaceNeeds | null>(null);
+  const [needsError, setNeedsError] = useState<string | null>(null);
+  const [rents, setRents] = useState<Record<string, RentState>>({});
   const [tab, setTab] = useState<string>(ALL);
   const [categories, setCategories] = useState<PlaceCategory[]>([]);
   const [rentOnly, setRentOnly] = useState(false);
@@ -164,6 +175,29 @@ export function AreaExplorer({
     [projectId],
   );
 
+  const readRents = useCallback(
+    async (areaId: string, refresh = false) => {
+      setRents((all) => ({ ...all, [areaId]: { loading: true, data: all[areaId]?.data } }));
+      try {
+        const data = await api.areaRentals(projectId, areaId, { refresh });
+        setRents((all) => ({ ...all, [areaId]: { loading: false, data } }));
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Could not read the rent adverts.";
+        setRents((all) => ({ ...all, [areaId]: { loading: false, data: all[areaId]?.data, error: message } }));
+      }
+    },
+    [projectId],
+  );
+
+  const loadNeeds = useCallback(async () => {
+    setNeedsError(null);
+    try {
+      setNeeds(await api.placeNeeds(projectId));
+    } catch (err) {
+      setNeedsError(err instanceof Error ? err.message : "Could not work out which places this idea needs.");
+    }
+  }, [projectId]);
+
   const receive = useCallback((next: AreasResponse) => {
     setAreas(next.areas);
     setLocation(next.location);
@@ -180,7 +214,8 @@ export function AreaExplorer({
 
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadNeeds();
+  }, [load, loadNeeds]);
 
   useEffect(() => {
     const all = running.current;
@@ -192,9 +227,14 @@ export function AreaExplorer({
 
   // every area is explored once; a removed one stops
   useEffect(() => {
-    if (!areas) return;
+    if (!areas || !needs) return; // which places to look for depends on the idea
+    const wanted = needs.needs_space || needs.place_kinds.length > 0;
     const ids = new Set(areas.map((area) => area.id));
-    for (const area of areas) if (!running.current.has(area.id)) void explore(area.id);
+    for (const area of areas) {
+      if (!wanted || running.current.has(area.id)) continue;
+      void explore(area.id);
+      if (needs.needs_space) void readRents(area.id);
+    }
     for (const [areaId, controller] of running.current) {
       if (ids.has(areaId)) continue;
       controller.abort();
@@ -203,7 +243,7 @@ export function AreaExplorer({
     }
     setTab((current) => (current === ALL || ids.has(current) ? current : ALL));
     setSelected((current) => (current && !ids.has(current.key.split("|")[0]) ? null : current));
-  }, [areas, explore]);
+  }, [areas, needs, explore, readRents]);
 
   async function change(areaId: string, action: () => Promise<AreasResponse>) {
     setChanging(areaId);
@@ -241,10 +281,18 @@ export function AreaExplorer({
 
   const inTab = useMemo(
     () =>
-      shownAreas.flatMap((area) =>
-        (states[area.id]?.data?.listings ?? []).map((l): PlacedListing => ({ ...l, areaId: area.id, key: listingKey(area.id, l.id) })),
-      ),
-    [shownAreas, states],
+      shownAreas.flatMap((area) => {
+        const rent = rents[area.id]?.data;
+        const adverts = rent?.listings ?? [];
+        return [
+          ...adverts.map((r) => rentalPin(r, area.id, rent!.checked_at)),
+          ...(states[area.id]?.data?.listings ?? [])
+            // with real adverts to call, estate agents add nothing
+            .filter((l) => adverts.length === 0 || l.kind !== "Real estate agent")
+            .map((l): PlacedListing => ({ ...l, areaId: area.id, key: listingKey(area.id, l.id) })),
+        ];
+      }),
+    [shownAreas, states, rents],
   );
   const visible = useMemo(
     () =>
@@ -277,8 +325,13 @@ export function AreaExplorer({
     for (const l of inTab) out.set(l.category, (out.get(l.category) ?? new Set()).add(l.id));
     return out;
   }, [inTab]);
+  const placesIn = (areaId: string) => inTab.filter((l) => l.areaId === areaId && l.category !== "space");
+  // the card of support places: only when this idea has a use for them, or no rents could be read
+  const hasPlaces =
+    (needs?.place_kinds.length ?? 0) > 0 ||
+    shownAreas.some((area) => rents[area.id]?.loading === false && (placesIn(area.id).length > 0 || states[area.id]?.status === "error"));
   const total = new Set(inTab.map((l) => l.id)).size;
-  const rentable = new Set(inTab.filter((l) => l.offers_rent).map((l) => l.id)).size;
+  const rentable = new Set(inTab.filter((l) => l.offers_rent && l.category !== "space").map((l) => l.id)).size;
   const filtered = categories.length > 0 || rentOnly;
   const fitKey = [tab, shownAreas.map((a) => a.id).join(), onMap.length, categories.join(), rentOnly].join("/");
 
@@ -292,7 +345,7 @@ export function AreaExplorer({
 
   // a card beyond the first few is revealed when its pin is chosen
   function openIfHidden(open: string[], listing: PlacedListing): string[] {
-    const group = visibleRef.current.filter((l) => l.areaId === listing.areaId);
+    const group = visibleRef.current.filter((l) => l.areaId === listing.areaId && l.category !== "space");
     return group.findIndex((l) => l.key === listing.key) >= FIRST_SHOWN ? [...open, listing.areaId] : open;
   }
   const visibleRef = useRef(visible);
@@ -331,6 +384,16 @@ export function AreaExplorer({
           onSaveText={areas && areas.length === 0 ? saveText : undefined}
         />
 
+        {needs && (
+          <div className="flex flex-col gap-1 rounded-lg bg-surface-soft px-3.5 py-3 text-[13px] leading-snug">
+            <p className="font-medium text-ink">{needs.summary}</p>
+            {needs.not_needed && <p className="text-muted">{needs.not_needed}</p>}
+            {needs.needs_space && needs.must_have.length > 0 && (
+              <p className="text-muted">Check on a visit: {needs.must_have.join(", ")}.</p>
+            )}
+          </div>
+        )}
+        {needsError && <ErrorNotice message={needsError} onRetry={loadNeeds} />}
         {error && <ErrorNotice message={error} onRetry={load} />}
 
         {areas === null && !error ? (
@@ -449,18 +512,46 @@ export function AreaExplorer({
               <p className="text-[13px] leading-snug text-muted">
                 {location
                   ? "It is saved as the location. Search for it above to see what is around it."
-                  : "Search for an area above, or use your location, to see incubators, coworking spaces and offices around it."}
+                  : "Search for an area above, or use your location, to see the places this idea needs around it."}
               </p>
             </div>
           </div>
         ) : null}
       </section>
 
-      {areas && areas.length > 0 && (
+      {areas && areas.length > 0 && needs?.needs_space && (
+        <Card data-shown="" className="flex flex-col gap-6">
+          <div className="flex flex-col gap-1">
+            <h3 className="t-title text-ink">Places to rent</h3>
+            <p className="max-w-3xl text-[13px] leading-snug text-muted">
+              Asking rents copied from today&apos;s adverts, cheaper and more expensive. Your plan is calculated with the best value only. Confirm the rent, and that your use is allowed there, before you decide.
+            </p>
+          </div>
+          {shownAreas.map((area) => (
+            <RentalList
+              key={area.id}
+              area={area}
+              needs={needs}
+              data={rents[area.id]?.data}
+              loading={rents[area.id]?.loading ?? true}
+              error={rents[area.id]?.error}
+              selectedKey={selected?.key ?? null}
+              onShow={(r) => {
+                setSelected({ key: listingKey(area.id, r.id), id: r.id });
+                clearFilters();
+                scrollTo("area-map", "start");
+              }}
+              onRefresh={() => void readRents(area.id, true)}
+            />
+          ))}
+        </Card>
+      )}
+
+      {areas && areas.length > 0 && hasPlaces && (
         // shown at once: the reveal waits for a share of the card, and this one can be many screens tall
         <Card data-shown="" className="flex flex-col gap-6">
           <div className="flex flex-col gap-1">
-            <h3 className="t-title text-ink">Places around {tab === ALL && areas.length > 1 ? "your areas" : shortLabel(shownAreas[0] ?? areas[0])}</h3>
+            <h3 className="t-title text-ink">{(needs?.place_kinds.length ?? 0) > 0 ? "Support and workspaces" : "Who can help you rent"} around {tab === ALL && areas.length > 1 ? "your areas" : shortLabel(shownAreas[0] ?? areas[0])}</h3>
             <p className="max-w-3xl text-[13px] leading-snug text-muted">
               Each place links to the page it was read from, with the words found there. Anything without an address or a source is left out.
             </p>
@@ -471,8 +562,8 @@ export function AreaExplorer({
           {shownAreas.map((area) => {
             const state = states[area.id];
             const data = state?.data;
-            const all = data?.listings ?? [];
-            const group = visible.filter((l) => l.areaId === area.id);
+            const all = placesIn(area.id);
+            const group = visible.filter((l) => l.areaId === area.id && l.category !== "space");
             const open = expanded.includes(area.id);
             const shown = open ? group : group.slice(0, FIRST_SHOWN);
             return (
@@ -486,7 +577,7 @@ export function AreaExplorer({
                         : data
                           ? [
                               filtered ? `${group.length} of ${all.length} places` : `${all.length} places`,
-                              `incubators, workspaces, agents and universities within ${formatDistance(data.wide_radius_m)}, the rest within ${formatDistance(data.radius_m)}`,
+                              `within ${formatDistance(data.wide_radius_m)}`,
                               data.websites_checked ? `${data.websites_read} official websites read` : "",
                               data.excluded ? `${data.excluded} left out without an address` : "",
                               data.capped ? `${data.capped} farther ones not listed` : "",

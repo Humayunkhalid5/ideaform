@@ -30,7 +30,7 @@ const stages: Stage[] = [
   },
   {
     title: "Blueprint",
-    body: "PRD, UI/UX, architecture and ER diagrams, API specification and a roadmap; for a business, also a startup launch plan with local incubators, funding and registration steps. Regenerate or edit any section on its own.",
+    body: "PRD, UI/UX, architecture and ER diagrams, API specification and a roadmap; for a business, also a startup launch plan with the place it needs, funding and registration steps. Regenerate or edit any section on its own.",
   },
 ];
 
@@ -59,7 +59,7 @@ const modes = [
       "Writes the full specification, including security and privacy",
       "Adds what the research shows you need",
       "Improves the idea itself and keeps the best version",
-      "For a business: a launch plan with local incubators and funding",
+      "For a business: a launch plan with a place to rent, or an incubator, and funding",
     ],
   },
   {

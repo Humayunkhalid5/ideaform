@@ -36,7 +36,9 @@ import type {
   VersionSummary,
   AreasResponse,
   GeoPlace,
+  PlaceNeeds,
   PlacesResponse,
+  RentalsResponse,
 } from "./types";
 
 export const API_URL =
@@ -274,6 +276,14 @@ export const api = {
   areaPlaces: (id: string, areaId: string, opts: { web?: boolean; refresh?: boolean; signal?: AbortSignal } = {}) =>
     request<PlacesResponse>(
       `/projects/${id}/areas/${encodeURIComponent(areaId)}/places?web=${Boolean(opts.web)}&refresh=${Boolean(opts.refresh)}`,
+      { signal: opts.signal },
+    ),
+  /** what kind of place the idea needs; 503 while IdeaForm cannot decide it */
+  placeNeeds: (id: string) => request<PlaceNeeds>(`/projects/${id}/place-needs`),
+  /** property advertised for rent around an area, of the kinds the idea needs */
+  areaRentals: (id: string, areaId: string, opts: { refresh?: boolean; signal?: AbortSignal } = {}) =>
+    request<RentalsResponse>(
+      `/projects/${id}/areas/${encodeURIComponent(areaId)}/rentals?refresh=${Boolean(opts.refresh)}`,
       { signal: opts.signal },
     ),
   knowledgeStats: () => request<KnowledgeStats>("/knowledge/stats"),

@@ -1,7 +1,7 @@
 """Improve prompt: turn "I want to open a coffee shop" into a brief worth analysing.
 
-One strong-tier call fills ten areas a project needs (users, functional and non-functional
-requirements, money, market, rules, launch ...). The user's own sentence stays at the top,
+One strong-tier call fills eleven areas a project needs (users, functional and non-functional
+requirements, the place it needs, money, market, rules, launch ...). The user's own sentence stays at the top,
 word for word. A detail counts as stated only when the user's text carries it (checked here,
 not trusted from the model); everything else is marked ``(assumption)``, and what only the user
 can know becomes an open question. The result is plain text the user reviews and edits.
@@ -27,7 +27,7 @@ from app.services.nlp.provenance import (
 )
 
 Area = Literal[
-    "problem", "users", "functional", "non_functional", "operations",
+    "problem", "users", "functional", "non_functional", "operations", "place",
     "money", "market", "rules", "launch", "success",
 ]
 
@@ -38,6 +38,7 @@ AREAS: dict[str, str] = {
     "functional": "Functional requirements",
     "non_functional": "Non-functional requirements",
     "operations": "How it runs",
+    "place": "Place it needs",
     "money": "Pricing and costs",
     "market": "Market and alternatives",
     "rules": "Rules, privacy and safety",
@@ -45,6 +46,7 @@ AREAS: dict[str, str] = {
     "success": "How success is measured",
 }
 MAX_QUESTIONS = 5
+NO_PLACE = {"software"}  # a software project has no premises, so the area is left out
 STATED_SHARE = 0.6
 
 
@@ -93,6 +95,7 @@ filler ("user-friendly", "modern"). Cover every area that applies:
 - launch: what the first release or opening includes, and what waits (1-2)
 - success: one or two numbers to track (1-2)
 
+{place}
 Read the idea literally. "Open a coffee shop" is a physical business: describe the shop
 (service, menu, seating, staff, hygiene), with software only where a shop needs it. "A coffee
 shop website" is software for a shop the user owns: describe pages, ordering, content editing;
@@ -110,6 +113,22 @@ and a short why. Ask in this order, skipping whatever the user already gave: the
 the budget; when it must open or launch; what already exists (an open shop, a brand, staff, a
 website, customers); who the main customers are, or the one thing that must make it different.
 Never ask about something a specialist would decide for them (hosting, layout, frameworks)."""
+
+PLACE_TASK = """- place: what physical place THIS venture needs (exactly 2), decided from its daily work.
+  First the kind of place, its rough size and what it must have. Second, whether an incubator or
+  coworking space helps it, by name and with the reason. Decide which of these it is:
+  (A) It serves people or keeps goods at its own premises (teaching, care, food, retail, repairs,
+  storage...), even when it also has an app or website: "Rents a whole building of about 300 square
+  metres with ground-floor classrooms"; "Does not need an incubator or coworking space, because
+  children are taught at its own premises".
+  (B) It develops or sells technology itself (software house, app company, automation agency,
+  hardware or device maker): "Rents an office of about 80 square metres with fast internet"; "Can
+  start in an incubator or coworking space, which gives mentors and cheaper desks to a new
+  technology team". Never write that a venture of kind B does not need one.
+  (C) It runs from home or online (the first line says so): "Needs no rented place, because orders are made at home"; "Does
+  not need an incubator or coworking space, because ...".
+  Write about this venture, not these examples."""
+NO_PLACE_TASK = "- place: never use this area; software needs no premises. Do not ask for a city or country."
 
 AUDIENCE = {
     "non_technical": "The user is not technical: write in plain words, no jargon or product names of technologies.",
@@ -158,7 +177,8 @@ def _clean(text: str) -> str:
     return line.rstrip(".").strip()
 
 
-def build_prompt(idea_text: str, draft: PromptDraft, *, given: str = "") -> ImprovedPrompt:
+def build_prompt(idea_text: str, draft: PromptDraft, *, given: str = "",
+                 category: str | None = None) -> ImprovedPrompt:
     """Check the draft against the user's words and write the reviewable text (no model call).
 
     ``given``: other things the user filled in (title, location), which count as stated.
@@ -170,7 +190,10 @@ def build_prompt(idea_text: str, draft: PromptDraft, *, given: str = "") -> Impr
     }
     seen: set[str] = {_key(line) for items in rows.values() for line, _ in items}
     own_words = _key(_own_intro(idea_text))
+    skipped = {"place"} if category in NO_PLACE else set()
     for item in draft.details:
+        if item.area in skipped:
+            continue
         text = _clean(item.text)
         key = _key(text)
         if not key or key in seen:
@@ -208,7 +231,7 @@ def build_prompt(idea_text: str, draft: PromptDraft, *, given: str = "") -> Impr
         prompt="\n\n".join(b for b in blocks if b),
         areas=[{"key": key, "label": AREAS[key],
                 "stated": sum(1 for _, s in items if s),
-                "assumed": sum(1 for _, s in items if not s)} for key, items in rows.items()],
+                "assumed": sum(1 for _, s in items if not s)} for key, items in rows.items() if key not in skipped or items],
         questions=questions,
     )
 
@@ -232,7 +255,8 @@ def improve_prompt(
         get_llm(),
         [
             ChatMessage.system("\n\n".join(x for x in (
-                TASK, AUDIENCE.get(expertise, AUDIENCE["technical"]), spec_focus(category)) if x)),
+                TASK.replace("{place}", NO_PLACE_TASK if category in NO_PLACE else PLACE_TASK),
+                AUDIENCE.get(expertise, AUDIENCE["technical"]), spec_focus(category)) if x)),
             ChatMessage.user("\n\n".join(facts)),
         ],
         PromptDraft,
@@ -242,4 +266,4 @@ def improve_prompt(
         reasoning_effort="low",  # drafting, not analysis: keeps the reply whole and quick
         cache=True,  # pressing the button twice on the same text costs nothing
     )
-    return build_prompt(idea_text, draft, given=f"{title}\n{location}"), result
+    return build_prompt(idea_text, draft, given=f"{title}\n{location}", category=category), result

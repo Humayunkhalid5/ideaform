@@ -689,10 +689,61 @@ export interface AreasResponse {
 }
 
 export type PlaceCategory =
-  | "incubator" | "innovation" | "coworking" | "rental" | "commercial" | "university" | "support" | "company";
+  | "incubator" | "innovation" | "coworking" | "rental" | "commercial" | "university" | "support" | "company"
+  /** a rent advert, shown on the map with the other places */
+  | "space";
+
+export type SpaceType = "office" | "shop" | "building" | "warehouse" | "factory" | "house" | "land";
+
+/** What kind of place the project's idea needs. */
+export interface PlaceNeeds {
+  needs_space: boolean;
+  summary: string;
+  not_needed: string;
+  space_types: SpaceType[];
+  min_area_sqm: number;
+  max_area_sqm: number;
+  must_have: string[];
+  place_kinds: PlaceCategory[];
+}
+
+export interface Rental {
+  id: string;
+  title: string;
+  space_type: SpaceType;
+  /** asking rent per month */
+  price: number;
+  currency: string;
+  /** 0: not stated */
+  area_sqm: number;
+  locality: string;
+  lat: number;
+  lon: number;
+  distance_m: number;
+  url: string;
+  updated: string | null;
+  size_fits: boolean;
+  /** far below similar adverts */
+  price_check: boolean;
+  best_value: boolean;
+  reason: string;
+}
+
+export interface RentalsResponse {
+  area_id: string;
+  status: "ok" | "none" | "no_source" | "busy";
+  source: string;
+  city: string;
+  listings: Rental[];
+  radius_m: number;
+  advertised: number;
+  read: number;
+  more_url: Partial<Record<SpaceType, string>>;
+  checked_at: string;
+}
 
 export interface PlaceProof {
-  source: "openstreetmap" | "wikidata" | "website";
+  source: "openstreetmap" | "wikidata" | "website" | "advert";
   url: string;
   /** words copied from the source */
   snippet: string;

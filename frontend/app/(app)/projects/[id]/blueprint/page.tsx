@@ -44,7 +44,7 @@ const SECTIONS: { type: ArtifactType; label: string; icon: typeof FileText; blur
   { type: "database_schema", label: "Database schema", icon: Database, blurb: "Tables and ER diagram" },
   { type: "api_spec", label: "API specification", icon: Braces, blurb: "Endpoints and conventions" },
   { type: "roadmap", label: "Roadmap", icon: Route, blurb: "Phases, tasks, estimates" },
-  { type: "launch_plan", label: "Startup launch plan", icon: Rocket, blurb: "Incubators, funding, registration" },
+  { type: "launch_plan", label: "Startup launch plan", icon: Rocket, blurb: "Premises, funding, registration" },
 ];
 const GENERATION_ORDER: ArtifactType[] = [
   "ui_ux", "architecture", "database_schema", "api_spec", "prd", "roadmap", "launch_plan",

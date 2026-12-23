@@ -88,6 +88,7 @@
   --if-pin-university: #0b7a83;
   --if-pin-support: #6b2f20;
   --if-pin-company: #4f8791;
+  --if-pin-space: var(--if-brand-copper);
 
   --if-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -146,6 +147,7 @@
   --if-pin-coworking: #2f7f88;
   --if-pin-commercial: #5b7f86;
   --if-pin-support: #8a4a38;
+  --if-pin-space: #b8644d;
 }
 
 /* 3. The names components use. Declared for every scope so they follow the values above. */

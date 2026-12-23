@@ -341,6 +341,26 @@ class Workspace(BaseModel):
     osm_url: str = ""
 
 
+class PremisesPlan(BaseModel):
+    """The place the plan works with (``services/places``); never written by the model."""
+
+    needs_space: bool = True
+    summary: str = ""
+    not_needed: str = ""
+    startup_places: bool = True  # incubators, innovation hubs and coworking help this idea
+    must_have: list[str] = Field(default_factory=list)
+    status: str = ""  # RentalsOut.status, "" when no search was made
+    source: str = ""
+    # the one best-value property
+    title: str = ""
+    rent: str = ""  # "PKR 150,000"
+    size: str = ""
+    locality: str = ""
+    reason: str = ""
+    url: str = ""
+    checked: str = ""  # the day the advert was read
+
+
 class LaunchPlanResult(BaseModel):
     summary: str = ""
     location: str = ""
@@ -348,6 +368,7 @@ class LaunchPlanResult(BaseModel):
     support_programs: list[SupportProgram] = Field(default_factory=list)
     case_studies: list[CaseStudy] = Field(default_factory=list)
     premises: TextList = Field(default_factory=list)  # low-cost ways to get a place to work or sell
+    place: PremisesPlan | None = None  # filled from the place needs and the rent adverts
     workspaces: list[Workspace] = Field(default_factory=list)  # filled from OpenStreetMap, not the model
     legal_and_registration: TextList = Field(default_factory=list)
     licences_and_compliance: TextList = Field(default_factory=list)

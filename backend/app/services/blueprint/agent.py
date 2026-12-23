@@ -27,7 +27,8 @@ from sqlalchemy.orm import Session
 
 from app.models.agent import AgentRun, ProjectArtifact
 from app.models.project import Project, ProjectRequirement, ProjectVersion
-from app.schemas.blueprint import ARTIFACT_TITLES, BLUEPRINT_TYPES, ArtifactOut, applicable_types
+from app.schemas.blueprint import ARTIFACT_TITLES, BLUEPRINT_TYPES, ArtifactOut, PremisesPlan, applicable_types
+from app.schemas.places import GeoPlace
 from app.services.blueprint import generators
 from app.services.blueprint.generators import Context, Upstream, Usage
 from app.services.blueprint.prompts import PROMPT_VERSION
@@ -36,6 +37,8 @@ from app.services.knowledge.focus import build_profile, focused_text
 from app.services.knowledge.retrieval import Filters, Scope, search, search_many
 from app.services.llm import get_llm
 from app.services.nlp.pipeline import _fail_run, _load, _start_run
+from app.services.places import areas, ecosystem, rentals
+from app.services.places import needs as place_needs
 from app.services.research import discovery, openweb
 
 logger = logging.getLogger(__name__)
@@ -180,21 +183,23 @@ MAX_LOCAL_SOURCES = 10
 LOCAL_RESULTS_PER_QUERY = 4
 
 
-def local_support_queries(project: Project, structured: dict | None) -> list[str]:
-    """Web searches for real help in the founder's place (incubators, grants, registration)."""
+def local_support_queries(project: Project, structured: dict | None, startup: bool = True) -> list[str]:
+    """Web searches for real help in the founder's place (incubators, grants, registration).
+
+    ``startup``: incubators and coworking help this idea (``places/needs.py``)."""
     place = (project.location or "").strip()
     s = structured or {}
     field = (s.get("key_features") or [project.title])[0] if s else project.title
     where = f"in {place}" if place else ""
     return [
-        f"startup incubators and accelerators {where}".strip(),
+        *([f"startup incubators and accelerators {where}".strip()] if startup else []),
         f"government grants and funding programmes for startups {where}".strip(),
         f"how to register a company step by step {where}".strip(),
         f"business licence and permits for {project.title} {where}".strip(),
         f"startup competitions angel investor networks {where} {field}".strip(),
         f"pre-seed seed funding investors for startups {where}".strip(),
         f"small business loan microfinance {where}".strip(),
-        f"affordable commercial space coworking rent small business {where}".strip(),
+        *([f"affordable commercial space coworking rent small business {where}".strip()] if startup else []),
         # proof that the model works: real companies that grew from a similar idea
         f"successful startup case study {project.title} {field} {where}".strip(),
     ]
@@ -214,7 +219,7 @@ def is_support_source(title: str, text: str) -> bool:
     return bool(SUPPORT_TERMS.search(f"{title} {text}"))
 
 
-def gather_local_support(db: Session, project: Project, structured: dict | None) -> list[dict]:
+def gather_local_support(db: Session, project: Project, structured: dict | None, startup: bool = True) -> list[dict]:
     """Live web-search results for the launch plan (RAG over the founder's place).
 
     Search failures never stop the blueprint: the plan then names no organisations.
@@ -226,7 +231,7 @@ def gather_local_support(db: Session, project: Project, structured: dict | None)
         return []
     seen: set[str] = set()
     out: list[dict] = []
-    for query in local_support_queries(project, structured):
+    for query in local_support_queries(project, structured, startup):
         try:
             hits = provider.search(db, query, max_results=LOCAL_RESULTS_PER_QUERY, category="business")
         except Exception as exc:  # noqa: BLE001
@@ -240,7 +245,7 @@ def gather_local_support(db: Session, project: Project, structured: dict | None)
             seen.add(hit.url)
             out.append({"id": f"R{len(out) + 1}", "title": hit.title, "url": hit.url,
                         "content": (hit.snippet or "")[:900]})
-    out += knowledge_support(db, project, structured, start=len(out) + 1, seen=seen)
+    out += knowledge_support(db, project, structured, start=len(out) + 1, seen=seen, startup=startup)
     return out
 
 
@@ -266,13 +271,14 @@ KB_SUPPORT = 4
 
 
 def knowledge_support(db: Session, project: Project, structured: dict | None, *, start: int,
-                      seen: set[str]) -> list[dict]:
+                      seen: set[str], startup: bool = True) -> list[dict]:
     """RAG for the launch plan: focused passages from the knowledge bases (the project's research
     pages and uploads, KB-A business knowledge) about local support and successful startups."""
     place = (project.location or "").strip()
     profile = build_profile(project.title, structured, [], "")
     queries = [
-        f"startup incubator accelerator grant funding programme {place}",
+        f"startup incubator accelerator grant funding programme {place}" if startup
+        else f"small business grant loan funding programme {place}",
         f"successful startup case study {project.title} " + " ".join(profile.query_terms(4)),
     ]
     scope = Scope(user_id=project.user_id, project_id=project.id)
@@ -294,6 +300,41 @@ def knowledge_support(db: Session, project: Project, structured: dict | None, *,
     return out
 
 
+def premises_plan(db: Session, project: Project, version) -> PremisesPlan | None:
+    """The place this idea needs and the one best-value property near its main area.
+
+    None when it cannot be decided now: the plan then keeps its general advice on premises."""
+    try:
+        wanted = place_needs.needs_for(db, project, version)
+    except Exception as exc:  # noqa: BLE001 - the plan is still a plan without it
+        logger.warning("place needs failed (%s)", exc)
+        db.rollback()
+        return None
+    plan = PremisesPlan(
+        needs_space=wanted.needs_space, summary=wanted.summary, not_needed=wanted.not_needed,
+        must_have=wanted.must_have, startup_places=bool(place_needs.STARTUP_KINDS & set(wanted.place_kinds)))
+    if not wanted.needs_space or not project.location:
+        return plan
+    try:
+        spots = areas.load(db, project)
+        found = rentals.rentals(db, spots[0], wanted) if spots else None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("rent lookup failed (%s)", exc)
+        db.rollback()
+        return plan
+    if found is None:
+        return plan
+    plan.status, plan.source = found.status, found.source
+    best = next((x for x in found.listings if x.best_value), None)
+    if best:
+        plan.title, plan.url, plan.locality = best.title, best.url, best.locality
+        plan.rent = f"{best.currency} {best.price:,}"
+        plan.size = f"{best.area_sqm:,} m² ({round(best.area_sqm * 10.764):,} sq ft)" if best.area_sqm else ""
+        plan.reason = best.reason[:1].upper() + best.reason[1:]
+        plan.checked = found.checked_at.date().isoformat()
+    return plan
+
+
 # ------------------------------------------------------------------ run
 
 
@@ -309,11 +350,32 @@ def _places_pool():
     return _PLACES_POOL
 
 
-def _places_in_own_session(location: str) -> list[dict]:
+def support_places(db: Session, project_areas: list[GeoPlace], location: str) -> list[dict]:
+    """Incubators and workspaces near the founder: the same ones as on the project's map.
+
+    Falls back to a search by the name of the place when the map has no saved area or no answer."""
+    if project_areas:
+        try:
+            found = ecosystem.places(db, project_areas[0], kinds=place_needs.STARTUP_KINDS).listings
+        except Exception as exc:  # noqa: BLE001 - a plan without places is still a plan
+            logger.warning("map places failed (%s)", exc)
+            db.rollback()
+            found = []
+        if found:
+            rows = [{"kind": "workspace" if x.category == "coworking" else "incubator", "name": x.name,
+                     "address": x.address, "website": x.website,
+                     "osm_url": next((p.url for p in x.proofs if p.source == "openstreetmap"), "" if x.website or not x.proofs
+                                     else x.proofs[0].url)}
+                    for x in found]
+            return rows[:MAX_PLACE_SOURCES]
+    return openweb.local_places(db, location)
+
+
+def _places_in_own_session(project_areas: list[GeoPlace], location: str) -> list[dict]:
     from app.db.session import SessionLocal
 
     with SessionLocal() as session:
-        places = openweb.local_places(session, location)
+        places = support_places(session, project_areas, location)
         session.commit()  # keeps the search cache rows
         return places
 
@@ -362,27 +424,30 @@ def run_blueprint(
         )
         if set(wanted) & generators.USES_REFERENCES and not refs:
             notices.append(no_refs)
+        premises = premises_plan(db, project, version) if set(wanted) & generators.USES_LOCAL_SUPPORT else None
+        startup = premises is None or premises.startup_places
         local = (
-            gather_local_support(db, project, version.structured_idea)
+            gather_local_support(db, project, version.structured_idea, startup)
             if set(wanted) & generators.USES_LOCAL_SUPPORT
             else []
         )
         # OpenStreetMap places can take tens of seconds (Overpass): look them up on the side while
         # the sections before the launch plan are written, and wait for them only when it is next
         places_job = (
-            _places_pool().submit(_places_in_own_session, project.location)
-            if set(wanted) & generators.USES_LOCAL_SUPPORT and project.location and len(wanted) > 1
+            _places_pool().submit(_places_in_own_session, areas.of(project), project.location)
+            if set(wanted) & generators.USES_LOCAL_SUPPORT and project.location and startup and len(wanted) > 1
             else None
         )
         places = (
-            openweb.local_places(db, project.location)
-            if set(wanted) & generators.USES_LOCAL_SUPPORT and project.location and places_job is None
+            support_places(db, areas.of(project), project.location)
+            if set(wanted) & generators.USES_LOCAL_SUPPORT and project.location and startup and places_job is None
             else []
         )
         local += place_sources(places, project.location or "", start=len(local) + 1)
         if set(wanted) & generators.USES_LOCAL_SUPPORT and not project.location:
             notices.append("No location is known, so the launch plan is general. Add the city and "
-                           "country to the project for local incubators, grants and rules.")
+                           "country to the project for local "
+                           + ("incubators, grants and rules." if startup else "rents, grants and rules."))
 
         def section_notices(artifact_type: str) -> list[str]:
             """Only the notices that are true for this section's own inputs."""
@@ -407,6 +472,7 @@ def run_blueprint(
             local_support=local,
             local_search="ok" if local else "empty",
             local_places=places,
+            place=premises,
         )
 
         usage = Usage()

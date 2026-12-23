@@ -155,6 +155,7 @@ export default function NewProjectPage() {
   const flow = FLOW[expertise ?? "technical"];
   const current = flow[Math.min(step, flow.length - 1)];
   const guided = expertise === "non_technical";
+  const placed = category !== "software"; // software has no location, map or premises
   const titleOk = guided
     ? title.trim().length === 0 || title.trim().length >= 3
     : title.trim().length >= 3;
@@ -192,7 +193,7 @@ export default function NewProjectPage() {
       const result = await api.improvePrompt({
         idea_text: idea.trim(),
         title: title.trim() || undefined,
-        location: location.trim() || undefined,
+        location: placed ? location.trim() || undefined : undefined,
         category: category ?? undefined,
         expertise: expertise ?? "technical",
       });
@@ -232,7 +233,7 @@ export default function NewProjectPage() {
       const project = await api.createProject({
         // a non-technical user may leave the name empty: IdeaForm names the project
         title: title.trim() || undefined,
-        location: location.trim() || undefined,
+        location: placed ? location.trim() || undefined : undefined,
         idea_text: idea.trim(),
         category,
         help_level: guided ? "everything" : helpLevel,
@@ -511,30 +512,32 @@ export default function NewProjectPage() {
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="project-location"
-                    className="flex items-center justify-between text-[14px] font-medium text-ink"
-                  >
-                    <span>
-                      Where are you based? <span className="font-normal text-muted">(optional)</span>
-                    </span>
-                    <span className="text-[12px] font-normal text-muted">
-                      {category === "business"
-                        ? "Finds incubators, grants and local rules for your launch plan"
-                        : "Used for local market and compliance research"}
-                    </span>
-                  </label>
-                  <input
-                    id="project-location"
-                    value={location}
-                    maxLength={200}
-                    autoComplete="address-level2"
-                    onChange={(event) => setLocation(event.target.value)}
-                    placeholder="City and country, e.g. Lahore, Pakistan"
-                    className="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-[14px] text-ink outline-none transition-colors placeholder:text-muted focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
-                  />
-                </div>
+                {placed && (
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="project-location"
+                      className="flex items-center justify-between text-[14px] font-medium text-ink"
+                    >
+                      <span>
+                        Where are you based? <span className="font-normal text-muted">(optional)</span>
+                      </span>
+                      <span className="text-[12px] font-normal text-muted">
+                        {category === "business"
+                          ? "Finds places to rent, grants and local rules for your launch plan"
+                          : "Used for local market and compliance research"}
+                      </span>
+                    </label>
+                    <input
+                      id="project-location"
+                      value={location}
+                      maxLength={200}
+                      autoComplete="address-level2"
+                      onChange={(event) => setLocation(event.target.value)}
+                      placeholder="City and country, e.g. Lahore, Pakistan"
+                      className="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-[14px] text-ink outline-none transition-colors placeholder:text-muted focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
+                    />
+                  </div>
+                )}
 
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
@@ -597,7 +600,9 @@ export default function NewProjectPage() {
                       <p className="min-w-0 flex-1 basis-56 text-[12px] leading-snug text-muted" aria-live="polite">
                         {improving
                           ? "Writing the requirements, users, costs and rules your idea needs. This usually takes 5 to 30 seconds."
-                          : "Adds functional and non-functional requirements, users, costs and rules. You check the result before anything runs."}
+                          : placed
+                            ? "Adds requirements, users, costs, rules and the kind of place your idea needs. You check the result before anything runs."
+                            : "Adds functional and non-functional requirements, users, costs and rules. You check the result before anything runs."}
                       </p>
                     </div>
                   )}
@@ -707,13 +712,13 @@ export default function NewProjectPage() {
                     (guided
                       ? [
                           { label: "Name", value: title.trim() || "Named by IdeaForm", step: "describe" },
-                          { label: "Location", value: location.trim() || "Not given", step: "describe" },
+                          ...(placed ? [{ label: "Location", value: location.trim() || "Not given", step: "describe" }] : []),
                           { label: "Category", value: category ?? "—", step: "category" },
                           { label: "Mode", value: "IdeaForm decides the details", step: "expertise" },
                         ]
                       : [
                           { label: "Title", value: title.trim(), step: "describe" },
-                          { label: "Location", value: location.trim() || "Not given", step: "describe" },
+                          ...(placed ? [{ label: "Location", value: location.trim() || "Not given", step: "describe" }] : []),
                           { label: "Category", value: category ?? "—", step: "category" },
                           { label: "Depth", value: HELP_LEVEL_LABEL[helpLevel], step: "depth" },
                         ]) as { label: string; value: string; step: StepKey }[]

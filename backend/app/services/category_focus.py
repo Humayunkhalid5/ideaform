@@ -7,7 +7,9 @@ from __future__ import annotations
 SPEC_FOCUS = {
     "business": """This is a BUSINESS: the venture comes first and software only supports it.
 Decide the offer, who pays and how much, the first market, suppliers or partners, daily
-operations and staffing, and the licences and registration it needs. Requirements must cover the
+operations and staffing, the kind of place it runs from (premises to rent, a workspace, or none),
+and the licences and registration it needs. Mention incubators or coworking only for a team that
+develops technology, never for a venture that serves people at its own premises. Requirements must cover the
 customer's journey from discovery to repeat purchase, how money is taken and refunded, how the
 service is delivered, and how the first customers are won. Keep the technology to the simplest
 tools that run the business; do not turn a shop or service into a software product.""",

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
@@ -10,8 +12,12 @@ from app.api.projects import current_version, get_owned_project, mark_spec_chang
 from app.core.rate_limit import limit_geo, limit_heavy
 from app.db.session import get_db
 from app.models.project import Project
-from app.schemas.places import AreasOut, GeoPlace, PlacesOut, SuggestOut
-from app.services.places import ecosystem, geocoder
+from app.schemas.places import AreasOut, GeoPlace, PlaceNeeds, PlacesOut, RentalsOut, SuggestOut
+from app.services.llm.base import LLMError
+from app.services.places import areas as saved
+from app.services.places import ecosystem, geocoder, needs, rentals
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["places"])
 
@@ -45,8 +51,29 @@ def reverse(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=18
     return place
 
 
+def placed_project(project: Project = Depends(get_owned_project)) -> Project:
+    """A project that works with places. Software is built, not located: it has no map or areas."""
+    if not needs.applies(project.category):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Software projects do not use a location or a map.")
+    return project
+
+
 def _areas(project: Project) -> list[GeoPlace]:
-    return [GeoPlace.model_validate(a) for a in project.areas or []]
+    return saved.of(project)
+
+
+def _needs(db: Session, project: Project) -> PlaceNeeds:
+    version = current_version(db, project)
+    if version is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This project has no idea text yet.")
+    try:
+        return needs.needs_for(db, project, version)
+    except LLMError as exc:
+        # no guess: showing every kind of place is exactly what misleads the founder
+        logger.warning("place needs failed: %s", exc)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            "IdeaForm could not work out which places this idea needs right now. "
+                            "Try again in a minute.") from exc
 
 
 def _one(areas: list[GeoPlace], area_id: str) -> GeoPlace:
@@ -70,30 +97,14 @@ def _save(db: Session, project: Project, areas: list[GeoPlace]) -> AreasOut:
 
 
 @router.get("/projects/{project_id}/areas", response_model=AreasOut)
-def list_areas(project: Project = Depends(get_owned_project), db: Session = Depends(get_db)) -> AreasOut:
+def list_areas(project: Project = Depends(placed_project), db: Session = Depends(get_db)) -> AreasOut:
     """The saved areas. A location typed earlier, or found in the idea, is geocoded on first use."""
-    areas = _areas(project)
-    location = (project.location or "").strip()
-    changed = bool(areas) and areas[0].label != location  # edited outside the map
-    if location and (not areas or changed):
-        try:
-            found, _ = geocoder.suggest(location, limit=3, final=True)
-        except geocoder.GeocoderDown:
-            return AreasOut(areas=areas, location=project.location)
-        first = location.split(",")[0].strip().lower()
-        match = next((p for p in found if first in p.label.lower()), None)
-        if match:
-            # the user's own words stay the label, so the project's location does not change
-            main = match.model_copy(update={"label": location[:200], "origin": "saved"})
-            areas = [main, *(a for a in areas[1:] if a.id != main.id)]
-            project.areas = [a.model_dump(mode="json") for a in areas]
-            db.commit()
-    return AreasOut(areas=areas, location=project.location)
+    return AreasOut(areas=saved.load(db, project), location=project.location)
 
 
 @router.post("/projects/{project_id}/areas", response_model=AreasOut, status_code=status.HTTP_201_CREATED)
 def add_area(
-    place: GeoPlace, project: Project = Depends(get_owned_project), db: Session = Depends(get_db)
+    place: GeoPlace, project: Project = Depends(placed_project), db: Session = Depends(get_db)
 ) -> AreasOut:
     areas = _areas(project)
     for known in areas:
@@ -106,14 +117,14 @@ def add_area(
 
 @router.delete("/projects/{project_id}/areas/{area_id}", response_model=AreasOut)
 def remove_area(
-    area_id: str, project: Project = Depends(get_owned_project), db: Session = Depends(get_db)
+    area_id: str, project: Project = Depends(placed_project), db: Session = Depends(get_db)
 ) -> AreasOut:
     return _save(db, project, [a for a in _areas(project) if a.id != area_id])
 
 
 @router.post("/projects/{project_id}/areas/{area_id}/main", response_model=AreasOut)
 def make_main(
-    area_id: str, project: Project = Depends(get_owned_project), db: Session = Depends(get_db)
+    area_id: str, project: Project = Depends(placed_project), db: Session = Depends(get_db)
 ) -> AreasOut:
     """Use this area as the project's location (research and the launch plan follow it)."""
     areas = _areas(project)
@@ -127,8 +138,31 @@ def area_places(
     area_id: str,
     web: bool = False,
     refresh: bool = False,
-    project: Project = Depends(get_owned_project),
+    project: Project = Depends(placed_project),
     db: Session = Depends(get_db),
 ) -> PlacesOut:
     """Listings around the area. ``web=true`` also reads the places' own websites (slower)."""
-    return ecosystem.places(db, _one(_areas(project), area_id), web=web, refresh=refresh)
+    area = _one(_areas(project), area_id)
+    wanted = _needs(db, project)
+    # estate agents help whoever rents premises; the other kinds only when this idea has a use for them
+    kinds = set(wanted.place_kinds) | ({"rental", "commercial"} if wanted.needs_space else set())
+    return ecosystem.places(db, area, web=web, refresh=refresh, kinds=kinds)
+
+
+@router.get("/projects/{project_id}/areas/{area_id}/rentals", response_model=RentalsOut,
+            dependencies=[Depends(limit_heavy)])
+def area_rentals(
+    area_id: str,
+    refresh: bool = False,
+    project: Project = Depends(placed_project),
+    db: Session = Depends(get_db),
+) -> RentalsOut:
+    """Property advertised for rent around the area, of the types this idea needs, cheapest first."""
+    area = _one(_areas(project), area_id)
+    return rentals.rentals(db, area, _needs(db, project), refresh=refresh)
+
+
+@router.get("/projects/{project_id}/place-needs", response_model=PlaceNeeds)
+def place_needs(project: Project = Depends(placed_project), db: Session = Depends(get_db)) -> PlaceNeeds:
+    """What kind of place this idea needs, and which kinds it does not."""
+    return _needs(db, project)

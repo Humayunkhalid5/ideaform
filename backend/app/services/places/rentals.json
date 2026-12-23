@@ -1,0 +1,32 @@
+{
+  "portals": [
+    {
+      "name": "Lamudi.pk",
+      "country": "Pakistan",
+      "currency": "PKR",
+      "base": "https://www.lamudi.pk",
+      "types": {
+        "office": "offices-to-rent",
+        "shop": "shops-to-rent",
+        "building": "buildings-to-rent",
+        "warehouse": "warehouses-to-rent",
+        "factory": "factories-to-rent",
+        "house": "houses-to-rent",
+        "land": "commercial-plots-to-rent"
+      },
+      "cities": {
+        "lahore": {"id": 1, "at": [31.5204, 74.3587]},
+        "karachi": {"id": 2, "at": [24.8607, 67.0011]},
+        "islamabad": {"id": 3, "at": [33.6938, 73.0652]},
+        "multan": {"id": 15, "at": [30.1575, 71.5249]},
+        "faisalabad": {"id": 16, "at": [31.4504, 73.135]},
+        "peshawar": {"id": 17, "at": [34.0151, 71.5249]},
+        "quetta": {"id": 18, "at": [30.1798, 66.975]},
+        "jhelum": {"id": 19, "at": [32.9425, 73.7257]},
+        "gujrat": {"id": 20, "at": [32.5731, 74.1005]},
+        "rawalpindi": {"id": 41, "at": [33.5651, 73.0169]},
+        "sialkot": {"id": 480, "at": [32.4945, 74.5229]}
+      }
+    }
+  ]
+}

@@ -7,8 +7,8 @@ import json
 import httpx
 import pytest
 
-from app.schemas.places import GeoPlace
-from app.services.places import classify, directory, ecosystem, geocoder, website
+from app.schemas.places import GeoPlace, PlaceNeeds
+from app.services.places import classify, directory, ecosystem, geocoder, needs, website
 from app.services.research import openweb
 
 GULBERG = {"id": "N1", "name": "Gulberg", "label": "Gulberg, Lahore, Punjab, Pakistan", "kind": "district",
@@ -237,6 +237,16 @@ def test_directory_file_only_points_at_pages():
 # ---------------------------------------------------------------- endpoints
 
 
+@pytest.fixture
+def project(client, auth, monkeypatch):
+    """A business whose team needs a workspace (a software project has no map)."""
+    monkeypatch.setattr(needs, "needs_for", lambda db, project, version: PlaceNeeds(
+        needs_space=True, space_types=["office"], place_kinds=["incubator", "coworking"]))
+    return client.post("/projects", headers=auth, json={
+        "title": "Software house", "category": "business",
+        "idea_text": "A software house that builds stock systems for factories."}).json()
+
+
 def test_areas_add_compare_main_and_remove(client, auth, other_auth, project, web):
     base = f"/projects/{project['id']}/areas"
     assert client.get(base, headers=auth).json() == {"areas": [], "location": None}
@@ -253,7 +263,8 @@ def test_areas_add_compare_main_and_remove(client, auth, other_auth, project, we
     assert client.get(f"/projects/{project['id']}", headers=auth).json()["analysis"]["spec_changed_at"] != spec
 
     found = client.get(f"{base}/N1/places", headers=auth).json()
-    assert {x["name"] for x in found["listings"]} == {"Colossal Offices", "Ali Tower"}
+    # Ali Tower is a commercial building, but no source says that anything in it is to let
+    assert {x["name"] for x in found["listings"]} == {"Colossal Offices"}
     assert all(x["proofs"][0]["url"].startswith("https://") and x["proofs"][0]["snippet"] for x in found["listings"])
     assert client.get(f"{base}/nope/places", headers=auth).status_code == 404
     assert client.get(f"{base}/N1/places", headers=other_auth).status_code == 404

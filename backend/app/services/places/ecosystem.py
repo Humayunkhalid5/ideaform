@@ -40,7 +40,7 @@ from app.services.research import openweb, sources
 logger = logging.getLogger(__name__)
 
 WDQS = "https://query.wikidata.org/sparql"
-CACHE_VERSION = 3  # raise it when the shape or the rules change
+CACHE_VERSION = 4  # raise it when the shape or the rules change
 CAPS = {"incubator": 15, "innovation": 15, "coworking": 20, "rental": 20, "commercial": 20, "university": 12,
         "support": 12, "company": 15}
 WIDE = {"incubator", "innovation", "coworking", "rental", "university"}  # scarce, worth a longer trip
@@ -49,6 +49,7 @@ WEBSITES_MAX = 16
 CAMPUSES_MAX = 8  # universities: their sites name the incubators they run
 WEBSITE_SECONDS = 45
 DIRECTORY_SECONDS = 20
+DIRECTORY_KINDS = {"incubator", "innovation", "coworking"}  # what directory.json points at
 SITE_ORDER = ["coworking", "incubator", "rental", "innovation", "commercial", "support", "company", "university"]
 
 # scarce kinds, searched in the wide box
@@ -301,16 +302,16 @@ def _site(raw: str, mapped: dict) -> str:
     return url if url and website.in_country(url, mapped.get("country_code", "")) else ""
 
 
-def _osm_listings(rows: list[dict], mapped: dict[str, dict], now: datetime) -> tuple[list[Listing], int]:
+def _osm_listings(rows: list[dict], mapped: dict[str, dict], now: datetime) -> tuple[list[Listing], Counter]:
     """Listings for the map entries that have an address and a proof; plus how many had not."""
     listings: list[Listing] = []
-    excluded = 0
+    excluded: Counter = Counter()
     for row in rows:
         tags = row["tags"]
         address = build_address(tags, mapped.get(row["oid"], {}))
         snippet = _snippet(tags)
         if address is None or not snippet:
-            excluded += 1
+            excluded[row["category"]] += 1
             continue
         listings.append(Listing(
             id=row["oid"], name=row["name"], category=row["category"], kind=row["kind"], lat=row["lat"],
@@ -376,7 +377,7 @@ def collect(area: GeoPlace) -> PlacesOut:
                 parts = geocoder.point_address(client, item["lat"], item["lon"])
             address = build_address({"addr:full": item["addr"]} if item["addr"] else {}, parts)
             if address is None:
-                excluded += 1
+                excluded[item["category"]] += 1
                 continue
             listings.append(Listing(
                 id=item["qid"], name=item["name"], category=item["category"], kind=item["kind"], lat=item["lat"],
@@ -384,12 +385,14 @@ def collect(area: GeoPlace) -> PlacesOut:
                 website=_site(item["site"], {"country_code": country}), proofs=[proof]))
 
     listings.sort(key=lambda x: x.distance_m)
-    logger.info("ecosystem: %s listings, %s left out, %.1f s", len(listings), excluded, time.monotonic() - started)
-    return PlacesOut(area_id=area.id, radius_m=near, wide_radius_m=wide, listings=listings, excluded=excluded,
-                     capped=sum(capped.values()), more_in=sorted(capped), partial=partial, notices=notices, fetched_at=now)
+    logger.info("ecosystem: %s listings, %s left out, %.1f s", len(listings), excluded.total(), time.monotonic() - started)
+    return PlacesOut(area_id=area.id, radius_m=near, wide_radius_m=wide, listings=listings,
+                     excluded=excluded.total(), excluded_by=dict(excluded), capped=capped.total(), capped_by=dict(capped),
+                     more_in=sorted(capped), partial=partial, notices=notices, fetched_at=now)
 
 
-def read_websites(result: PlacesOut, area: GeoPlace, *, fresh: bool = False) -> PlacesOut:
+def read_websites(result: PlacesOut, area: GeoPlace, *, fresh: bool = False,
+                  kinds: set[str] | None = None) -> PlacesOut:
     """Add the proof found on the places' own websites (nearest and most useful kinds first)."""
     near_names = {p.strip().lower() for p in area.label.split(",")[:3] if len(p.strip()) > 3}
     ranked = sorted((x for x in result.listings if x.website),
@@ -405,9 +408,10 @@ def read_websites(result: PlacesOut, area: GeoPlace, *, fresh: bool = False) -> 
         jobs.append({"id": x.id, "url": x.website, "name": x.name, "category": x.category, "kind": x.kind,
                      "places": near_names})
     with ThreadPoolExecutor(max_workers=1) as pool:
-        listed = pool.submit(directory.near, area.lat, area.lon, DIRECTORY_SECONDS)
+        wanted = kinds is None or bool(kinds & DIRECTORY_KINDS)
+        listed = pool.submit(directory.near, area.lat, area.lon, DIRECTORY_SECONDS) if wanted else None
         found = website.prove_all(jobs, WEBSITE_SECONDS, fresh=fresh)
-        branches, all_read = listed.result()
+        branches, all_read = listed.result() if listed else ([], True)
     out = result.model_copy(deep=True)
     out.websites_checked = True
     now = _now()
@@ -460,26 +464,58 @@ def _add_branches(out: PlacesOut, area: GeoPlace, branches: list[directory.Found
             approximate=True, website=b.url, offers_rent=b.offers_rent, proofs=[proof]))
 
 
+def _useful(result: PlacesOut, kinds: set[str] | None) -> PlacesOut:
+    """What is worth a website visit: the useful kinds, plus universities, whose sites name incubators."""
+    if kinds is None:
+        return result
+    extra = {"university"} if kinds & {"incubator", "innovation"} else set()
+    out = result.model_copy(deep=True)
+    out.listings = [x for x in out.listings if x.category in kinds | extra]
+    return out
+
+
 def _lock(key: str) -> threading.Lock:
     with _locks_guard:
         return _locks.setdefault(key, threading.Lock())
 
 
-def places(db: Session, area: GeoPlace, *, web: bool = False, refresh: bool = False) -> PlacesOut:
-    """The listings around an area, from the cache or fetched now.
+def only(result: PlacesOut, kinds: set[str] | None) -> PlacesOut:
+    """The part of a result that this idea has a use for (``places/needs.py``); None keeps all.
+
+    A mapped commercial building says nothing about a vacancy, so for an idea it is listed only
+    when a source states that space there can be rented.
+    """
+    if kinds is None:
+        return result
+    out = result.model_copy(deep=True)
+    out.listings = [x for x in out.listings if x.category in kinds and (x.category != "commercial" or x.offers_rent)]
+    out.excluded_by = {k: n for k, n in out.excluded_by.items() if k in kinds}
+    out.capped_by = {k: n for k, n in out.capped_by.items() if k in kinds}
+    out.excluded, out.capped = sum(out.excluded_by.values()), sum(out.capped_by.values())
+    out.more_in = [k for k in out.more_in if k in kinds]
+    if not kinds & {"university", "incubator", "innovation"}:  # a gap that does not matter to this idea
+        out.notices = [n for n in out.notices if not n.startswith("Wikidata")]
+    return out
+
+
+def places(db: Session, area: GeoPlace, *, web: bool = False, refresh: bool = False,
+           kinds: set[str] | None = None) -> PlacesOut:
+    """The listings around an area, from the cache or fetched now; ``kinds`` keeps those categories.
 
     The database connection goes back to the pool while the slow public services answer.
     """
     near, _ = radii(area)
     query = f"v{CACHE_VERSION} {area.lat:.3f},{area.lon:.3f}"
     step = "ecosystem-web" if web else "ecosystem"
+    if web and kinds is not None:  # only the websites of useful places are read, so the results differ
+        query += " " + ",".join(sorted(kinds))
     with _lock(f"{step}|{query}|{near}"):  # two tabs asking for the same area: one lookup
         row, fresh = openweb._cached(db, step, query, near)
         if row is not None and row.results and fresh and not refresh:
-            return _for_area(PlacesOut.model_validate(row.results[0]), area)
+            return only(_for_area(PlacesOut.model_validate(row.results[0]), area), kinds)
         db.commit()  # ends the read, so the connection is free while we wait
         if web:
-            result = read_websites(places(db, area), area, fresh=refresh)
+            result = read_websites(_useful(places(db, area), kinds), area, fresh=refresh, kinds=kinds)
         else:
             result = collect(area)
         row, _ = openweb._cached(db, step, query, near)
@@ -489,8 +525,8 @@ def places(db: Session, area: GeoPlace, *, web: bool = False, refresh: bool = Fa
         elif row is not None and row.results and len(row.results[0]["listings"]) > len(result.listings):
             old = PlacesOut.model_validate(row.results[0])
             old.notices = ["The public map services are busy, so this is the last saved result."]
-            return _for_area(old, area)
-        return _for_area(result, area)
+            return only(_for_area(old, area), kinds)
+        return only(_for_area(result, area), kinds)
 
 
 def _for_area(result: PlacesOut, area: GeoPlace) -> PlacesOut:

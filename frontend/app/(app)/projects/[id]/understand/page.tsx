@@ -661,15 +661,18 @@ export default function UnderstandPage() {
         </div>
       </section>
 
-      <AreaExplorer
-        projectId={id}
-        purpose={
-          project.category === "business"
-            ? "Research and the launch plan look for sources, incubators, grants and rules in the starred one."
-            : "Research looks for market and compliance sources about the starred one."
-        }
-        onLocationChange={locationChanged}
-      />
+      {/* software is built, not located: no map, no places */}
+      {project.category !== "software" && (
+        <AreaExplorer
+          projectId={id}
+          purpose={
+            project.category === "business"
+              ? "Research and the launch plan use the starred one for rents, funding and local rules."
+              : "Research looks for market and compliance sources about the starred one."
+          }
+          onLocationChange={locationChanged}
+        />
+      )}
 
       <div className="flex flex-col gap-6">
         {/* two columns that end level; CSS columns clipped a tall card and let the next one overlap it */}

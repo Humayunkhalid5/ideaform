@@ -460,7 +460,7 @@ Web app (`frontend/app`):
 | `/dashboard` | The user's projects |
 | `/projects/new` | New project wizard and Improve prompt (§7d) |
 | `/projects/[id]` | Overview: `AtAGlance`, then the stage cards |
-| `/projects/[id]/understand` | The specification or extracted requirements, and the areas and places map |
+| `/projects/[id]/understand` | The specification or extracted requirements, and, except for software, the areas map and places to rent |
 | `/projects/[id]/research` | Evidence for the requirements, source insights |
 | `/projects/[id]/evaluation` | Scores, improvement plan, risks, devil's advocate |
 | `/projects/[id]/missing` | Missing information (technical users only) |
@@ -491,7 +491,7 @@ All paths are under `frontend/components/`.
 | `evaluation/` | `ScoreCard`, `ClaimChip`, `ConfidenceBadge`, `DeltaChip`, `CitedText`, `EvidenceItem`, `Disclaimer`, `DimensionRadar`, `ScoreBars` |
 | `project/`, `plan/`, `understand/` | `AtAGlance`, `AutoPilot`, `PromptReviewPanel`; `PlanAdvisor`; `ClarifyCard` |
 | `research/`, `run/` | `EvidenceForRequirements`, `SourceInsights`; `AnalysisProgress`, `PipelineLiveTracker`, `PipelineTimeline` |
-| `blueprint/`, `areas/` | `MarkdownDoc`, `MermaidDiagram`; `AreaExplorer`, `EcosystemMap`, `ListingCard`, `PlaceSearch` |
+| `blueprint/`, `areas/` | `MarkdownDoc`, `MermaidDiagram`; `AreaExplorer`, `EcosystemMap`, `ListingCard`, `PlaceSearch`, `RentalList` |
 | `landing/`, `auth/`, `qa/` | §7; §7e; §7c |
 
 Buttons: `primary` (one per view), `secondary`, `ghost`, `solid` (Oceanic Slate), `danger`; sizes `sm` 36px,

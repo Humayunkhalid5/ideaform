@@ -48,7 +48,7 @@ def test_one_idea_produces_a_complete_blueprint(client, auth, project, fake_blue
     for a in bp["artifacts"]:
         assert a["artifact_version"] == 1 and a["edited_by_user"] is False and a["format"] == "markdown"
         assert a["content"].startswith("# ") and a["stale_inputs"] == []
-        assert a["data"]["prompt_version"] == "blueprint/v3" and "result" in a["data"]
+        assert a["data"]["prompt_version"] == "blueprint/v4" and "result" in a["data"]
     by_type = {a["artifact_type"]: a for a in bp["artifacts"]}
     assert "```mermaid\nflowchart LR" in by_type["architecture"]["content"]
     assert "```mermaid\nerDiagram" in by_type["database_schema"]["content"]
@@ -58,7 +58,7 @@ def test_one_idea_produces_a_complete_blueprint(client, auth, project, fake_blue
     assert by_type["roadmap"]["data"]["notices"] == []  # notices only where they apply
 
     run = db_session.scalar(select(AgentRun).where(AgentRun.agent_name == "blueprint"))
-    assert run.status == "succeeded" and run.prompt_version == "blueprint/v3" and run.tokens_in > 0
+    assert run.status == "succeeded" and run.prompt_version == "blueprint/v4" and run.tokens_in > 0
     assert run.output_ref["sections"] == {t: 1 for t in BUSINESS}
     # the project had no structure yet, so understanding ran first on its own run
     assert db_session.scalar(select(AgentRun).where(AgentRun.agent_name == "understanding"))

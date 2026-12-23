@@ -1,7 +1,8 @@
 # Areas and the ecosystem map
 
 The Location section of the Understanding tab: search for areas, compare up to six on a map, and
-read what is around each one. Everything uses free services without a key or an account.
+read what is around each one. Business and Technology projects have it; Software projects have no location,
+map or places (the endpoints answer 409). Everything uses free services without a key or an account.
 
 ## Flow
 
@@ -19,6 +20,27 @@ read what is around each one. Everything uses free services without a key or an 
    and Wikidata, classified by rules (`classify.py`). With `web=true` also the places' own websites
    (`website.py`, robots.txt respected) and operators' pages (`directory.py`, `directory.json`).
    `pending` means some pages are still being read: the same request again returns the rest.
+
+## What this idea needs
+
+`services/places/needs.py` reads the user's own text and decides which kind of place the venture needs, how
+large, and whether incubators, innovation hubs or coworking help it (`GET /projects/{id}/place-needs`,
+one strong-tier call, cached per text). There is no list of business types: a school or a shop rents
+premises, a technology team can also use an incubator, a home business needs nothing. When the model cannot
+answer, the page says so (503) and never guesses. `/places` returns only the kinds the idea needs.
+
+## Places to rent
+
+`services/places/rentals.py` (`GET /projects/{id}/areas/{area_id}/rentals`) reads public rent adverts of
+the needed kinds around the area: price, size, locality, date and link, kept 24 hours, without
+advertisers' names or phone numbers. `rentals.json` names the source and its cities (Lamudi.pk,
+Pakistani cities only; robots.txt is checked on every read). Elsewhere the status is `no_source` and no price is shown.
+
+- At most nine pages are read, the area's own locality first, so the list is the nearest adverts, not all of them.
+- `size_fits` compares with the size the idea needs. `price_check` marks a rent per m² under 25% of the usual one.
+- One advert is `best_value`: right type and size, not suspicious, not above the median rent, then low
+  rent, short distance and a recent date. It is the only property the launch plan uses.
+- Adverts are placed at their locality, so distances and pins are approximate.
 
 ## What may be listed
 
@@ -40,4 +62,4 @@ Pin colours are the `--if-pin-*` tokens, always paired with the category's icon 
 Limits: at most one Nominatim request per second for the whole application, one Overpass query at a
 time. The public OpenStreetMap tile server is for modest use; a busy deployment needs its own tiles.
 
-Tests: `tests/test_places.py` (all HTTP mocked).
+Tests: `tests/test_places.py`, `tests/test_place_needs.py` (all HTTP mocked).

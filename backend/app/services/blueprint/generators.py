@@ -19,6 +19,7 @@ from app.schemas.blueprint import (
     ApiResult,
     ArchitectureResult,
     PrdResult,
+    PremisesPlan,
     ProductDesignResult,
     RoadmapResult,
     SchemaResult,
@@ -101,6 +102,7 @@ class Context:
     local_support: list[dict] = field(default_factory=list)  # web-search passages for that place
     local_search: str = "ok"  # ok | empty (searched, nothing found) | off (search unreachable)
     local_places: list[dict] = field(default_factory=list)  # OpenStreetMap places near the founder
+    place: PremisesPlan | None = None  # what place the idea needs, and the best-value one to rent
 
 
 @dataclass
@@ -265,6 +267,8 @@ def generate_section(
         parts.append("LOCAL SUPPORT (web search results for that place):\n" + (
             references_block(refs, max_chars=380) if refs
             else "(no local search results; name no organisations)"))
+        if ctx.place is not None:
+            parts.append(prompts.place_block(ctx.place))
     if instructions and instructions.strip():
         parts.append(prompts.INSTRUCTIONS_NOTE.format(instructions=instructions.strip()[:2_000]))
 
@@ -290,6 +294,9 @@ def generate_section(
     result = schema.model_validate(strip_unknown_refs(result.model_dump(), valid))
     if artifact_type == "launch_plan":
         result.location = ctx.location  # the project's place, never one the model chose
+        result.place = ctx.place
+        if ctx.place is not None and not ctx.place.startup_places:  # whatever the model wrote
+            result.support_programs = [p for p in result.support_programs if p.kind not in prompts.STARTUP_ONLY]
         # real mapped places only: the model never writes this list
         result.workspaces = [Workspace(**{k: p.get(k, "") for k in ("kind", "name", "address", "website", "osm_url")})
                              for p in ctx.local_places if p.get("name")]

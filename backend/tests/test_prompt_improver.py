@@ -114,11 +114,30 @@ def test_improve_prompt_endpoint(client, auth, fake_draft):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["prompt"].startswith(VAGUE)
-    assert len(body["areas"]) == 10
+    assert len(body["areas"]) == 11
     assert body["questions"][0]["area_label"] == "Pricing and costs"
     assert any("Lahore, Pakistan" in m for m in fake_draft)
     assert any("not technical" in m for m in fake_draft)
     assert client.get("/projects", headers=auth).json() == []  # nothing is stored
+
+
+@pytest.mark.parametrize(("category", "has_place"), [("business", True), ("technology", True), ("software", False)])
+def test_the_place_an_idea_needs_is_part_of_the_prompt_except_for_software(category, has_place, client, auth, monkeypatch):
+    seen: list[str] = []
+
+    def generate(_provider, messages, _schema, **_kwargs):
+        seen.append(messages[0].content)
+        return PromptDraft(details=[
+            PromptDetail(area="problem", text="Teach special children"),
+            PromptDetail(area="place", text="Rents a whole building; no incubator is needed")]), RESULT
+
+    monkeypatch.setattr(prompt_improver, "get_llm", lambda: None)
+    monkeypatch.setattr(prompt_improver, "generate_json", generate)
+    body = client.post("/projects/improve-prompt", headers=auth, json={
+        "idea_text": "I want to create a school", "category": category}).json()
+    assert ("Place it needs\n- Rents a whole building; no incubator is needed (assumption)" in body["prompt"]) is has_place
+    assert ("place" in {a["key"] for a in body["areas"]}) is has_place
+    assert ("whether an incubator or\n  coworking space helps it" in seen[0]) is has_place and "{place}" not in seen[0]
 
 
 def test_improve_prompt_needs_sign_in_and_text(client, auth):
