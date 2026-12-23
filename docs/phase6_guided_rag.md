@@ -23,6 +23,24 @@ location. The brief replaces `idea_text`; the founder's words stay in
 `structured_idea.user_text`. A row is labelled "from your words" only when the founder's
 text carries most of its key words (`pipeline._stated_in`).
 
+### Improve prompt (both kinds of user)
+
+"I want to open a coffee shop" gives extraction and research almost nothing to work with. On the
+new project page, **Improve prompt** (`POST /projects/improve-prompt`, `services/nlp/prompt_improver.py`,
+one strong-tier call, nothing stored) completes the idea into ten areas: problem, users, functional and
+non-functional requirements, operations, pricing and costs, market, rules, launch, success measures.
+
+- The result is plain text in the same box: the user's sentence first, word for word, then the areas.
+  The user edits it, answers up to five questions only they can answer, or restores their own words.
+- Every detail the user did not state ends with `(assumption)`. The code decides this by comparing the
+  detail with the user's text; the model's own claim is not enough. City, budget and dates are asked, not assumed.
+- `services/nlp/provenance.py` reads the marks in every later stage: assumptions are never stored as
+  `extracted` or as the user's words, and never set the location. Unanswered questions are missing
+  information. Removing a mark confirms the line.
+- "N of 10 areas have details" is counted from the text on screen. It measures coverage, not correctness.
+- Limits: the daily AI budget must not be used up, and 20 calls per user per hour. There is no project yet
+  to book the tokens on, so these calls are not added to the daily total.
+
 ## 2. Consolidated improvement plans
 
 The critique returns one end-state plan (5–8 changes) that covers every dimension below

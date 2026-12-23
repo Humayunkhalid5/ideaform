@@ -736,3 +736,14 @@ export interface PlacesResponse {
   notices: string[];
   fetched_at: string;
 }
+
+/** A question of an improved prompt that only the user can answer. */
+export type PromptQuestion = { area: string; area_label: string; question: string; why: string };
+
+/** POST /projects/improve-prompt: the completed text and what it covers. */
+export type ImprovedPrompt = {
+  prompt: string;
+  /** details found in the user's words (stated) and added by IdeaForm (assumed), per area */
+  areas: { key: string; label: string; stated: number; assumed: number }[];
+  questions: PromptQuestion[];
+};

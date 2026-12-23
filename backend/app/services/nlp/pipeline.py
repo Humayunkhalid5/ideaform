@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import uuid
 from datetime import datetime, timezone
 
@@ -16,6 +15,7 @@ from app.models.project import Project, ProjectRequirement, ProjectVersion
 from app.schemas.nlp import RequirementItem
 from app.services.nlp import clarity
 from app.services.nlp.autocomplete import autocomplete_spec, derive_title, merge_requirements
+from app.services.nlp.provenance import is_marked, stated_in, stated_text, without_open_questions
 from app.services.nlp.extraction import (
     classify_idea,
     extract_idea,
@@ -96,9 +96,30 @@ def is_non_technical(project: Project) -> bool:
 
 
 def _user_text(version: ProjectVersion) -> str:
-    """The founder's own words: kept aside once the brief has replaced ``idea_text``."""
+    """The founder's own words: kept aside once the brief has replaced ``idea_text``.
+
+    An improved prompt also holds IdeaForm's assumptions; those are never the user's words."""
     stored = (version.structured_idea or {}).get("user_text")
-    return stored if isinstance(stored, str) and len(stored.strip()) >= 20 else version.idea_text
+    return stored if isinstance(stored, str) and stored.strip() else stated_text(version.idea_text)
+
+
+def _checked_sources(items: list[RequirementItem], user_text: str) -> list[RequirementItem]:
+    """"From your words" must be true: a row counts as extracted only when the user's own text
+    carries most of its key words; everything else is IdeaForm's suggestion."""
+    return [
+        item if item.source != "extracted" or stated_in(item.description, user_text)
+        else item.model_copy(update={"source": "ai_suggestion"})
+        for item in items
+    ]
+
+
+def _extract_requirements_for_technical(
+    version: ProjectVersion, structured: dict | None
+) -> tuple[list[RequirementItem], LLMResult]:
+    requirements, result = extract_requirements(version.idea_text, structured)
+    if is_marked(version.idea_text):  # an improved prompt: its assumptions are not the user's words
+        requirements = _checked_sources(requirements, _user_text(version))
+    return requirements, result
 
 
 def active_requirements(version: ProjectVersion) -> list[ProjectRequirement]:
@@ -140,21 +161,6 @@ def adopt_location(project: Project, candidate: str | None, user_text: str) -> N
 
 
 EVIDENCE_PASSAGES = 6
-_WORD = re.compile(r"[a-z0-9]{4,}")
-
-
-def _stated_in(description: str, user_text: str, share: float = 0.5) -> bool:
-    """True when at least ``share`` of the row's key words (4+ letters) occur in the user's text."""
-    words = set(_WORD.findall(description.lower()))
-    if not words:
-        return False
-    said = set(_WORD.findall(user_text.lower()))
-    # crude stemming so "borrow"/"borrowing" and "tool"/"tools" match
-    said |= {w.rstrip("s") for w in said} | {w[:-3] for w in said if w.endswith("ing")}
-    hits = sum(1 for w in words if w in said or w.rstrip("s") in said)
-    return hits / len(words) >= share
-
-
 def _evidence_for(db: Session, project: Project, query: str) -> tuple[str, int]:
     """RAG: the knowledge-base passages (KB-A/B and this project's KB-C) most relevant to the idea.
 
@@ -187,20 +193,17 @@ def _complete_for_non_technical(
     """
     user_text = _user_text(version)
     # an improved version already holds a fuller specification: build on it, not from scratch
-    current_spec = version.idea_text if version.idea_text.strip() != user_text.strip() else ""
+    # (an improved prompt is one too: its assumptions are kept as decisions, not as their words)
+    current_spec = (
+        without_open_questions(version.idea_text) if version.idea_text.strip() != user_text.strip() else ""
+    )
     evidence, evidence_used = _evidence_for(db, project, f"{project.title}. {user_text}")
     spec, spec_result = autocomplete_spec(
         user_text, category, evidence=evidence, current_spec=current_spec,
         location=project.location or "",
     )
     results = [spec_result]
-    # "from your words" must be true: a row counts as extracted only when the founder's
-    # own text carries most of its key words; everything else is IdeaForm's decision
-    spec.requirements = [
-        item if item.source != "extracted" or _stated_in(item.description, user_text)
-        else item.model_copy(update={"source": "ai_suggestion"})
-        for item in spec.requirements
-    ]
+    spec.requirements = _checked_sources(spec.requirements, user_text)
     brief = spec.brief.strip()
     if len(brief) >= max(20, len(user_text.strip()) // 2):
         version.idea_text = brief
@@ -318,7 +321,7 @@ def run_requirements(
             version.structured_idea = {**(version.structured_idea or {}), **extra}
             result = results[0]
         else:
-            requirements, result = extract_requirements(version.idea_text, version.structured_idea)
+            requirements, result = _extract_requirements_for_technical(version, version.structured_idea)
         kept = _keep_user_rows(db, version, replace_confirmed=is_non_technical(project))
         added = 0
         for item in requirements:
@@ -377,8 +380,8 @@ def run_understanding(
             req_result = _sum_results(extra_results)
         structured, idea_result = extract_idea(version.idea_text, classification.category)
         if not non_technical:
-            requirements, req_result = extract_requirements(
-                version.idea_text, {**structured.model_dump(), "category": classification.category}
+            requirements, req_result = _extract_requirements_for_technical(
+                version, {**structured.model_dump(), "category": classification.category}
             )
 
         if non_technical:

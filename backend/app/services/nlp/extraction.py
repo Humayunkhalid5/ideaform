@@ -15,6 +15,7 @@ from app.schemas.nlp import (
 )
 from app.services.llm import ChatMessage, generate_json, get_llm
 from app.services.llm.base import LLMResult, LLMTier
+from app.services.nlp.provenance import MARKED_TEXT_RULES, is_marked
 
 CATEGORY_GUIDE = (
     "business: a venture, service or go-to-market idea (platforms, marketplaces, "
@@ -33,8 +34,9 @@ SYSTEM = (
 
 
 def _messages(task: str, idea_text: str) -> list[ChatMessage]:
+    marked = f"\n\n{MARKED_TEXT_RULES}" if is_marked(idea_text) else ""
     return [
-        ChatMessage.system(f"{SYSTEM}\n\n{task}"),
+        ChatMessage.system(f"{SYSTEM}\n\n{task}{marked}"),
         ChatMessage.user(f"IDEA:\n{idea_text}"),
     ]
 
@@ -95,6 +97,11 @@ from. Rules:
 - priority: must for what the idea cannot work without (its core features as written), should
   for important but not essential, could for nice-to-have; at least one requirement is a must."""
 
+# an improved prompt already carries functional and non-functional lines: keep all of them
+FULL_COVERAGE = """The text is a completed brief, so write 16-24 requirements instead: turn every
+line under its functional and non-functional sections into a requirement, then the rules, costs
+and launch limits that constrain the project."""
+
 SUGGEST_TASK = """The idea leaves some questions open (MISSING below) and already has the
 requirements listed under EXISTING. Propose 3-6 NEW requirements a first version would really
 need, closing the most important gaps first. Rules:
@@ -124,7 +131,10 @@ def extract_requirements(
 ) -> tuple[list[RequirementItem], LLMResult]:
     parsed, result = generate_json(
         get_llm(),
-        _messages(REQUIREMENTS_TASK, _context(idea_text, structured)),
+        _messages(
+            f"{REQUIREMENTS_TASK}\n\n{FULL_COVERAGE}" if is_marked(idea_text) else REQUIREMENTS_TASK,
+            _context(idea_text, structured),
+        ),
         RequirementList,
         tier=LLMTier.STRONG,
         temperature=0.2,

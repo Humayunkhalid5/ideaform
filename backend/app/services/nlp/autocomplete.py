@@ -62,7 +62,8 @@ Do not invent statistics, company names or prices presented as facts."""
 
 def derive_title(idea_text: str) -> str:
     """A readable stand-in title from the first words of the idea (replaced after understanding)."""
-    words = re.sub(r"\s+", " ", idea_text).strip().split(" ")
+    first = idea_text.strip().split("\n\n")[0]  # an improved prompt has sections after the idea itself
+    words = re.sub(r"\s+", " ", first).strip().split(" ")
     title = " ".join(words[:TITLE_WORDS]).strip(" .,;:-")
     if len(words) > TITLE_WORDS:
         title += "…"

@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api import advisor, auth, blueprint, evaluation, health, orchestration, places, projects, research, runs, versions
-from app.api import account, assistant, platform, qa_agent, support
+from app.api import account, assistant, platform, prompts, qa_agent, support
 from app.config import check_jwt_secret, get_settings
 
 settings = get_settings()
@@ -96,6 +96,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(prompts.router)  # before /projects/{project_id}
 app.include_router(projects.router)
 app.include_router(versions.router)
 app.include_router(places.router)

@@ -21,9 +21,11 @@ import {
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { PromptReviewPanel } from "@/components/project/PromptReviewPanel";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { CATEGORIES, HELP_LEVELS, HELP_LEVEL_LABEL } from "@/lib/idea";
+import { applyAnswers, type PromptReview } from "@/lib/prompt";
 import type { Category, Expertise, HelpLevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -95,7 +97,8 @@ const IDEA_HINTS = [
   { label: "Today's alternative", text: "Today people solve this by " },
 ];
 
-const MAX_IDEA = 2000;
+const MAX_IDEA = 12_000; // an improved prompt is about 3,500 characters
+const FULL_IDEA = 2000; // the length the readiness meter counts as a full description
 
 type Check_ = { label: string; hint: string; test: RegExp };
 
@@ -133,6 +136,9 @@ export default function NewProjectPage() {
   const [helpLevel, setHelpLevel] = useState<HelpLevel>("everything");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<PromptReview | null>(null);
+  const [improving, setImproving] = useState(false);
+  const [improveError, setImproveError] = useState<string | null>(null);
 
   const checks = useMemo(
     () => READINESS_CHECKS.map((check) => ({ ...check, passed: check.test.test(idea) })),
@@ -141,7 +147,7 @@ export default function NewProjectPage() {
 
   const passed = checks.filter((check) => check.passed).length;
   const density = Math.round(
-    Math.min(100, (idea.trim().length / MAX_IDEA) * 55 + (passed / checks.length) * 45),
+    Math.min(100, Math.min(1, idea.trim().length / FULL_IDEA) * 55 + (passed / checks.length) * 45),
   );
   const readinessLabel =
     density >= 75 ? "High potential" : density >= 45 ? "Getting there" : "Needs detail";
@@ -159,7 +165,7 @@ export default function NewProjectPage() {
       : current === "category"
         ? category !== null
         : current === "describe"
-          ? titleOk && idea.trim().length >= 20
+          ? titleOk && idea.trim().length >= 20 && !improving
           : true;
 
   function chooseExpertise(value: Expertise) {
@@ -179,8 +185,42 @@ export default function NewProjectPage() {
     });
   }
 
+  async function improve() {
+    setImproving(true);
+    setImproveError(null);
+    try {
+      const result = await api.improvePrompt({
+        idea_text: idea.trim(),
+        title: title.trim() || undefined,
+        location: location.trim() || undefined,
+        category: guided ? undefined : (category ?? undefined),
+        expertise: expertise ?? "technical",
+      });
+      setReview({ original: idea, areas: result.areas, questions: result.questions, answers: {} });
+      setIdea(result.prompt);
+    } catch (err) {
+      setImproveError(err instanceof Error ? err.message : "Could not improve the prompt.");
+    } finally {
+      setImproving(false);
+    }
+  }
+
+  function addAnswers() {
+    if (!review) return;
+    setIdea(applyAnswers(idea, review));
+    const open = review.questions.filter((q) => !review.answers[q.question]?.trim());
+    setReview({ ...review, questions: open, answers: {} });
+  }
+
+  function restoreWords() {
+    if (!review) return;
+    setIdea(review.original);
+    setReview(null);
+  }
+
   function next() {
     if (!canContinue) return;
+    if (current === "describe") addAnswers(); // typed but not added yet: never lose them
     setStep((value) => Math.min(flow.length - 1, value + 1));
   }
 
@@ -315,13 +355,15 @@ export default function NewProjectPage() {
                   ? "The category decides which questions matter. You can change it later."
                   : current === "describe"
                     ? guided
-                      ? "A few sentences are enough: what it is, who it is for and what problem it solves. IdeaForm decides everything else and lists every choice it makes."
-                      : "Write it the way you would say it out loud. IdeaForm only records what you state and lists the rest as missing information."
+                      ? "One sentence is enough to start. Improve prompt turns it into a full description you can check, and IdeaForm decides whatever is still open."
+                      : "Write it the way you would say it out loud. IdeaForm records what you state and lists the rest as missing information. Improve prompt fills the gaps with marked assumptions you can check."
                     : current === "depth"
                       ? "Depth is saved with the project so the analysis knows how far to take it."
                       : guided
                         ? "IdeaForm writes the full specification from your words and the evidence it finds, researches and evaluates it, improves it itself over several rounds, and builds the blueprint from the best version. Your own words are kept unchanged."
-                        : "Nothing is invented. Extraction reads this version of the idea text."}
+                        : review
+                          ? "Extraction reads the improved prompt. What you did not state or confirm stays labelled as a suggestion."
+                          : "Nothing is invented. Extraction reads this version of the idea text."}
             </p>
           </div>
 
@@ -512,9 +554,11 @@ export default function NewProjectPage() {
                   </div>
                   <textarea
                     id="idea"
-                    rows={7}
+                    rows={review ? 18 : 7}
                     maxLength={MAX_IDEA}
                     value={idea}
+                    readOnly={improving}
+                    aria-busy={improving}
                     onChange={(event) => setIdea(event.target.value)}
                     placeholder={
                       guided
@@ -530,8 +574,37 @@ export default function NewProjectPage() {
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <span className="text-[12px] text-muted">Add a prompt:</span>
+                  {!review && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={improve}
+                        disabled={improving || idea.trim().length < 3}
+                      >
+                        {improving ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <Sparkles className="size-4 text-primary" />
+                        )}
+                        {improving ? "Improving prompt…" : "Improve prompt"}
+                      </Button>
+                      <p className="min-w-0 flex-1 basis-56 text-[12px] leading-snug text-muted" aria-live="polite">
+                        {improving
+                          ? "Writing the requirements, users, costs and rules your idea needs. This usually takes 5 to 30 seconds."
+                          : "Adds functional and non-functional requirements, users, costs and rules. You check the result before anything runs."}
+                      </p>
+                    </div>
+                  )}
+                  {improveError && (
+                    <p role="alert" className="text-[12.5px] text-danger">
+                      {improveError}
+                    </p>
+                  )}
+
+                  <div className={cn("flex flex-wrap items-center gap-2 pt-1", (review || improving) && "hidden")}>
+                    <span className="text-[12px] text-muted">Start a sentence:</span>
                     {IDEA_HINTS.map((hint) => (
                       <button
                         key={hint.label}
@@ -545,7 +618,19 @@ export default function NewProjectPage() {
                   </div>
                 </div>
 
-                <div className={cn("rounded-lg bg-surface-soft p-3.5", guided && "hidden")}>
+                {review && (
+                  <PromptReviewPanel
+                    text={idea}
+                    review={review}
+                    onAnswer={(question, answer) =>
+                      setReview({ ...review, answers: { ...review.answers, [question]: answer } })
+                    }
+                    onAddAnswers={addAnswers}
+                    onRestore={restoreWords}
+                  />
+                )}
+
+                <div className={cn("rounded-lg bg-surface-soft p-3.5", (guided || review) && "hidden")}>
                   <p className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
                     <Sparkles className="size-3.5 text-primary" />
                     {passed} of {checks.length} description signals detected
@@ -652,7 +737,7 @@ export default function NewProjectPage() {
                   ))}
                   <div className="flex flex-col gap-1.5 px-3.5 py-3">
                     <dt className="t-label text-muted">Idea</dt>
-                    <dd className="line-clamp-5 text-[12.5px] leading-relaxed text-muted">
+                    <dd className="line-clamp-5 whitespace-pre-line text-[12.5px] leading-relaxed text-muted">
                       {idea.trim()}
                     </dd>
                   </div>
@@ -768,7 +853,7 @@ export default function NewProjectPage() {
             className={cn(
               "rounded-xl border border-line bg-surface p-5 shadow-sm",
               // writing tips only help someone who writes the full description themselves
-              (guided || current === "expertise") && "hidden",
+              (guided || current === "expertise" || review) && "hidden",
             )}
           >
             <div className="mb-3 flex items-center justify-between">
@@ -805,8 +890,7 @@ export default function NewProjectPage() {
               <h2 className="t-title text-ink">Tips for a clean extraction</h2>
             </div>
             <p className="mb-3 text-[12px] leading-snug text-muted">
-              These four answers give the parser the most to work with. Nothing is invented on your
-              behalf.
+              These four answers give the parser the most to work with.
             </p>
             <ul className="flex flex-col gap-2">
               {checks.map((check) => (

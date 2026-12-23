@@ -1,5 +1,7 @@
 import type {
   Advice,
+  Category,
+  ImprovedPrompt,
   AdviceApplyResult,
   AdviceDecision,
   Artifact,
@@ -126,6 +128,14 @@ export const api = {
     }),
   me: () => request<User>("/auth/me"),
   projects: () => request<Project[]>("/projects"),
+  /** completes a vague idea into a reviewable prompt; nothing is stored */
+  improvePrompt: (payload: {
+    idea_text: string;
+    title?: string;
+    location?: string;
+    category?: Category;
+    expertise: Expertise;
+  }) => request<ImprovedPrompt>("/projects/improve-prompt", { method: "POST", body: JSON.stringify(payload) }),
   createProject: (payload: {
     title?: string;
     idea_text: string;
