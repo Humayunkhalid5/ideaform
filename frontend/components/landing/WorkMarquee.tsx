@@ -2,7 +2,7 @@ import { ArrowRight, Check, CircleHelp, FileText, Quote } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 /*
- * The band of cards that passes behind the figure. Each card shows what one part of the product
+ * The stream of cards that floats up behind the figure. Each card shows what one part of the product
  * hands over. Cards with invented content (the sample idea "Tutor Match") are marked "Example";
  * their scores match the evaluation preview further down the page.
  */
@@ -120,12 +120,16 @@ function Run({ copy = false }: { copy?: boolean }) {
   );
 }
 
-/** Two identical runs side by side, moved by exactly one run, so the loop has no seam. */
-export function WorkMarquee({ paused }: { paused: boolean }) {
+/**
+ * Three identical runs in a row, moved by exactly one run, so the loop has no seam and the tilted
+ * band still reaches past both edges of a very wide screen. The band's slope is in landing.css.
+ */
+export function WorkMarquee() {
   return (
-    <div className="work-band" data-paused={paused || undefined}>
+    <div className="work-band">
       <div className="work-track">
         <Run />
+        <Run copy />
         <Run copy />
       </div>
     </div>

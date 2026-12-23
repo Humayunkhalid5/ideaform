@@ -237,17 +237,18 @@ GSAP or Three.js, or use `motion` on Product screens, without asking the user fi
   `update` only writes CSS custom properties (`--a`, `--p`).
   All visuals read those variables in `landing.css` through `transform` / `opacity`.
 - `EditorialHero` has three layers, back to front (classes `.ed-*` in `landing.css`):
-  1. `WorkMarquee`: an endless band of tilted cards, one per product step or output. Invented
-     content is marked "Example"; keep its scores equal to the evaluation preview.
-  2. `AssistantBust`: the figure, with chrome-glass liquid drawn by one WebGL2 shader (`liquid.ts`,
-     7 s loop, no library) and masked by the picture's own alpha. It shows
-     `public/assistant-bust.png` when that file exists, otherwise the built-in
-     `public/assistant-bust.svg`; the prompt for the PNG is at the top of `EditorialHero.tsx`.
-  3. Headline, summary, call to action and `AssistantStatus`, which polls the API's `/health` and
-     says so honestly when the API is down. It reports availability, never release status.
-  The pause button stops the band and the liquid. Reduced motion shows one still frame; without
+  1. `WorkMarquee`: an endless stream of cards that climbs a 9 degree slope from low left to high
+     right, each card bobbing on its own beat, faded and slightly blurred at the screen edges. One
+     card per product step or output. Invented content is marked "Example"; keep its scores equal
+     to the evaluation preview.
+  2. `AssistantBust`: the user's robot, `public/assistant-bust.png` (cut out of the supplied picture,
+     framed to head and chest), the only picture used. One WebGL2 shader (`liquid.ts`, 7 s loop, no
+     library) draws chrome-glass liquid over it, masked by the picture's own alpha.
+  3. The headline alone. The user removed the summary, the call to action, the status and pause buttons and the
+     header's "Start a project" button; do not bring them back.
+  Everything plays by itself; the cards wait while the pointer is on them. Reduced motion shows one still frame; without
   WebGL or JavaScript the plain picture shows.
-- Pill-shaped buttons belong to the landing header and hero only; everywhere else `rounded-lg`.
+- Buttons are `rounded-lg`.
 - `StagesScene`: stage names on a 3D drum, one face per stage. When a phase
   ships, edit the `stages` array in `app/page.tsx` (status `"Live"`).
 - `Reveal` shows a whole section once; `TiltSurface` leans toward the pointer.

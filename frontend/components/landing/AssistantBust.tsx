@@ -3,17 +3,14 @@
 import { useMotionValue, useMotionValueEvent, useScroll, useSpring, useVelocity } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
-import { DEFAULT_BUST_SRC, PORTRAIT_SRC } from "./bust-sources";
 import { createLiquid } from "./liquid";
 
-/*
- * The figure in the middle of the hero. How to swap in your own portrait, and the prompt for
- * generating one, are at the top of EditorialHero.tsx.
- */
+/* The figure in the middle of the hero: a transparent picture whose alpha masks the liquid. */
+const BUST_SRC = "/assistant-bust.png";
 
 const SPRING = { stiffness: 60, damping: 16, mass: 0.9 };
 const STILL_TIME = 4.6; // the frame shown when nothing may move: liquid on the crown and chest, face clear
-const MAX_PIXEL_RATIO = 1.5;
+const MAX_PIXEL_RATIO = 2;
 
 /** A CSS colour token as 0..1 RGB for the shader. */
 function token(name: string): [number, number, number] {
@@ -25,17 +22,9 @@ function token(name: string): [number, number, number] {
   return [r / 255, g / 255, b / 255];
 }
 
-export function AssistantBust({
-  imageSrc = PORTRAIT_SRC,
-  paused = false,
-}: {
-  imageSrc?: string;
-  paused?: boolean;
-}) {
+export function AssistantBust() {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [src, setSrc] = useState(imageSrc);
-  const [ratio, setRatio] = useState(1000 / 1100);
   const [drawn, setDrawn] = useState(false);
 
   // where the figure looks, and how busy it is (hover or fast scrolling)
@@ -50,13 +39,6 @@ export function AssistantBust({
   const busy = useSpring(effort, SPRING);
   const updateEffort = () => effort.set(Math.min(1, hover.current + Math.abs(speed.get()) / 1600));
   useMotionValueEvent(speed, "change", updateEffort);
-
-  const pausedRef = useRef(paused);
-  const wakeRef = useRef(() => {});
-  useEffect(() => {
-    pausedRef.current = paused;
-    wakeRef.current();
-  }, [paused]);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -87,7 +69,7 @@ export function AssistantBust({
     };
     const wake = () => {
       if (!alive || !loaded) return;
-      const moving = visible && !reduced.matches && !pausedRef.current;
+      const moving = visible && !reduced.matches;
       if (moving && !frame) frame = requestAnimationFrame(tick);
       if (!moving) {
         cancelAnimationFrame(frame);
@@ -96,7 +78,6 @@ export function AssistantBust({
         if (visible) paint();
       }
     };
-    wakeRef.current = wake;
 
     const fit = () => {
       const scale = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
@@ -113,30 +94,25 @@ export function AssistantBust({
     seen.observe(box);
 
     const load = async () => {
-      for (const candidate of [imageSrc, DEFAULT_BUST_SRC]) {
-        const image = new Image();
-        image.src = candidate;
-        try {
-          await image.decode();
-        } catch {
-          continue; // no such file: use the built-in bust
-        }
-        if (!alive) return;
-        setSrc(candidate);
-        setRatio(image.naturalWidth / image.naturalHeight);
-        loaded = true;
-        if (liquid) {
-          liquid.setImage(image);
-          setDrawn(true);
-        }
-        wake();
+      const image = new Image();
+      image.src = BUST_SRC;
+      try {
+        await image.decode();
+      } catch {
         return;
       }
+      if (!alive) return;
+      loaded = true;
+      if (liquid) {
+        liquid.setImage(image);
+        setDrawn(true);
+      }
+      wake();
     };
     void load();
 
     const onPointer = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse" || reduced.matches || pausedRef.current) return;
+      if (event.pointerType !== "mouse" || reduced.matches) return;
       lookX.set((event.clientX / window.innerWidth) * 2 - 1);
       lookY.set((event.clientY / window.innerHeight) * 2 - 1);
     };
@@ -164,7 +140,7 @@ export function AssistantBust({
       canvas.removeEventListener("webglcontextlost", onLost);
       liquid?.dispose();
     };
-  }, [imageSrc, busy, lookX, lookY, x, y]);
+  }, [busy, lookX, lookY, x, y]);
 
   const setHover = (value: number) => {
     hover.current = value;
@@ -172,7 +148,7 @@ export function AssistantBust({
   };
 
   return (
-    <div className="bust" style={{ "--bust-ratio": ratio } as React.CSSProperties}>
+    <div className="bust">
       <div
         ref={boxRef}
         className="bust-figure"
@@ -181,7 +157,7 @@ export function AssistantBust({
       >
         {/* also what people see before the first frame, without WebGL and without JavaScript */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="" className="bust-still" data-covered={drawn || undefined} draggable={false} />
+        <img src={BUST_SRC} alt="" className="bust-still" data-covered={drawn || undefined} draggable={false} />
         <canvas ref={canvasRef} className="bust-liquid" aria-hidden="true" />
       </div>
     </div>
