@@ -332,7 +332,7 @@ class Orchestrator:
             }
         out: ProjectState = {
             **state,
-            "category": s.get("category") or project.category,
+            "category": project.category,
             "idea_summary": (s.get("problem") or version.idea_text)[:300],
         }
         # the design sections wait for no score: start them now, while research runs, and give

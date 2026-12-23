@@ -51,7 +51,7 @@ flowchart LR
 1. **Cleaning:** trim, normalise whitespace, reject empty or extremely short input (under 15 words triggers clarifying questions), limit length (for example 3,000 characters).
 2. **spaCy pass:** sentence splitting, named entities (organisations, locations, products), and noun chunks used as keyword hints (for example "university students", "affordable tutors").
 3. **LLM extraction** into the schema below, using the spaCy hints as context.
-4. **Classification** into `business`, `software`, or `technology`, plus a sub-domain (for example education, healthcare, fintech). The user's selected category is a strong hint; the model flags a mismatch instead of silently overriding it.
+4. **Classification** into `business`, `software`, or `technology`, plus a sub-domain (for example education, healthcare, fintech). A category the user selected is final and skips this call; the model classifies only when none was given.
 5. **Requirement generation:** functional and non-functional candidates, each marked `source = extracted` or `ai_suggestion`.
 6. **Completeness check:** lists missing information (target market, monetisation, platform, scale) and produces up to 5 clarifying questions.
 

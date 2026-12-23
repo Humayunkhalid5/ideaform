@@ -93,6 +93,7 @@ CREATE TABLE projects (
     user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title       TEXT NOT NULL,
     category    TEXT NOT NULL CHECK (category IN ('business','software','technology')),
+    category_chosen BOOLEAN NOT NULL DEFAULT false, -- picked by the user: never re-classified
     help_level  TEXT NOT NULL CHECK (help_level IN ('evaluate','research','blueprint','everything')),
     status      TEXT NOT NULL DEFAULT 'draft'
                 CHECK (status IN ('draft','analysing','ready','failed','archived')),

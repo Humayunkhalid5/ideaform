@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 from app.schemas.nlp import AutoSpec, RequirementItem
+from app.services.category_focus import spec_focus
 from app.services.llm import ChatMessage, generate_json, get_llm
 from app.services.llm.base import LLMResult, LLMTier
 
@@ -104,7 +105,7 @@ def autocomplete_spec(
     return generate_json(
         get_llm(),
         [
-            ChatMessage.system(f"{TASK}\n\n{GROUNDING}\n\nCategory: {category}"),
+            ChatMessage.system(f"{TASK}\n\n{GROUNDING}\n\nCategory: {category}\n{spec_focus(category)}"),
             ChatMessage.user("\n\n".join(parts)),
         ],
         AutoSpec,

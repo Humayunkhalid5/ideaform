@@ -52,6 +52,10 @@ class Project(UUIDPrimaryKey, Timestamps, Base):
     )
     title: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(Text, nullable=False)
+    # the user picked the category: understanding keeps it instead of classifying the idea
+    category_chosen: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     help_level: Mapped[str] = mapped_column(Text, nullable=False, default="everything")
     status: Mapped[str] = mapped_column(Text, nullable=False, default="draft")
     expertise: Mapped[str] = mapped_column(

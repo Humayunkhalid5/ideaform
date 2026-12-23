@@ -12,11 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.models.agent import AgentRun
 from app.models.project import Project, ProjectRequirement, ProjectVersion
-from app.schemas.nlp import RequirementItem
+from app.schemas.nlp import IdeaClassification, RequirementItem
 from app.services.nlp import clarity
 from app.services.nlp.autocomplete import autocomplete_spec, derive_title, merge_requirements
 from app.services.nlp.provenance import is_marked, stated_in, stated_text, without_open_questions
 from app.services.nlp.extraction import (
+    chosen_classification,
     classify_idea,
     extract_idea,
     extract_requirements,
@@ -93,6 +94,13 @@ def _sum_results(results: list[LLMResult]) -> LLMResult:
 
 def is_non_technical(project: Project) -> bool:
     return getattr(project, "expertise", "technical") == "non_technical"
+
+
+def _classify(project: Project, version: ProjectVersion) -> tuple[IdeaClassification, LLMResult | None]:
+    """The category the user picked, or the model's reading of their words when they picked none."""
+    if getattr(project, "category_chosen", False):
+        return chosen_classification(project.category), None
+    return classify_idea(_user_text(version))
 
 
 def _user_text(version: ProjectVersion) -> str:
@@ -370,7 +378,7 @@ def run_understanding(
 
     try:
         non_technical = is_non_technical(project)
-        classification, cls_result = classify_idea(_user_text(version))
+        classification, cls_result = _classify(project, version)
         extra: dict = {}
         if non_technical:
             # IdeaForm decides the details itself: no questions, no review step
@@ -398,6 +406,7 @@ def run_understanding(
             )
         version.structured_idea = {
             **structured.model_dump(),
+            "category": classification.category,  # the extraction may echo another one
             "classification": classification.model_dump(),
             "clarity": assessed,
             **extra,
@@ -432,8 +441,11 @@ def run_understanding(
             run.model_name = idea_result.model
             extra_in = sug_result.tokens_in if sug_result else 0
             extra_out = sug_result.tokens_out if sug_result else 0
-            run.tokens_in = cls_result.tokens_in + idea_result.tokens_in + req_result.tokens_in + extra_in
-            run.tokens_out = cls_result.tokens_out + idea_result.tokens_out + req_result.tokens_out + extra_out
+            if cls_result is not None:
+                extra_in += cls_result.tokens_in
+                extra_out += cls_result.tokens_out
+            run.tokens_in = idea_result.tokens_in + req_result.tokens_in + extra_in
+            run.tokens_out = idea_result.tokens_out + req_result.tokens_out + extra_out
             run.output_ref = {
                 "category": classification.category,
                 "requirements": len(requirements),

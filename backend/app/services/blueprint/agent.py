@@ -342,7 +342,8 @@ def run_blueprint(
             project.status = "analysing"
             db.commit()
 
-        # decided after understanding: it may change the category (business adds the launch plan)
+        # decided after understanding, which sets the category when the user picked none
+        # (business adds the launch plan)
         allowed = applicable_types(project.category)
         wanted = [t for t in generators.ORDER if t in (types or generators.ORDER) and t in allowed]
         if not wanted:
@@ -392,6 +393,7 @@ def run_blueprint(
         reqs = _requirements(db, version.id)
         ctx = Context(
             title=project.title,
+            category=project.category,
             idea=generators.idea_block(project.title, project.category, version.idea_text,
                                        version.structured_idea, reqs),
             evaluation=evaluation,

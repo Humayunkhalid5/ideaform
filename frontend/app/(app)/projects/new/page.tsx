@@ -39,9 +39,9 @@ const STEP_LABEL: Record<StepKey, string> = {
   review: "Review & start",
 };
 
-// a non-technical user only describes the idea: IdeaForm decides category, depth and every requirement
+// a non-technical user picks the kind of project and describes it: IdeaForm decides depth and every requirement
 const FLOW: Record<Expertise, StepKey[]> = {
-  non_technical: ["expertise", "describe", "review"],
+  non_technical: ["expertise", "category", "describe", "review"],
   technical: ["expertise", "category", "describe", "depth", "review"],
 };
 
@@ -55,9 +55,9 @@ const EXPERTISE_OPTIONS: {
   {
     id: "non_technical",
     title: "I'm not technical",
-    blurb: "Tell IdeaForm what you are building in your own words. It decides the rest.",
+    blurb: "Pick the kind of project and describe it in your own words. IdeaForm decides the rest.",
     bullets: [
-      "No categories, forms or requirement lists to fill in",
+      "No long forms or requirement lists to fill in",
       "Security, privacy and launch scope set for you",
       "Every decision listed so you can see what was chosen",
     ],
@@ -77,7 +77,7 @@ const EXPERTISE_OPTIONS: {
 ];
 
 const AUTO_DECIDES = [
-  "The category and how deep to analyse",
+  "How deep to analyse",
   "Answers to the questions an analyst would ask",
   "A full brief and 15–30 end-to-end requirements",
   "Security, privacy and compliance requirements",
@@ -193,7 +193,7 @@ export default function NewProjectPage() {
         idea_text: idea.trim(),
         title: title.trim() || undefined,
         location: location.trim() || undefined,
-        category: guided ? undefined : (category ?? undefined),
+        category: category ?? undefined,
         expertise: expertise ?? "technical",
       });
       setReview({ original: idea, areas: result.areas, questions: result.questions, answers: {} });
@@ -225,7 +225,7 @@ export default function NewProjectPage() {
   }
 
   async function submit(mode: "analyse" | "understand") {
-    if (!expertise || (!guided && !category)) return;
+    if (!expertise || !category) return;
     setBusy(true);
     setError(null);
     try {
@@ -234,7 +234,7 @@ export default function NewProjectPage() {
         title: title.trim() || undefined,
         location: location.trim() || undefined,
         idea_text: idea.trim(),
-        category: guided ? undefined : (category ?? undefined),
+        category,
         help_level: guided ? "everything" : helpLevel,
         expertise,
       });
@@ -278,13 +278,13 @@ export default function NewProjectPage() {
                       "flex items-center gap-1.5 whitespace-nowrap rounded-full py-1 pl-1 pr-2.5 text-[13px] transition-colors",
                       active && "bg-primary-soft font-semibold text-primary shadow-sm",
                       done && "font-medium text-ink",
-                      !active && !done && "text-muted/70",
+                      !active && !done && "text-muted",
                     )}
                   >
                     <span
                       className={cn(
                         "grid size-6 place-items-center rounded-full font-mono text-[11px]",
-                        active && "bg-primary-solid text-on-primary",
+                        active && "bg-cyan-deep text-white",
                         done && "bg-success-soft text-success",
                         !active && !done && "bg-surface-soft text-muted",
                       )}
@@ -321,7 +321,9 @@ export default function NewProjectPage() {
                 {current === "expertise"
                   ? "Decides how much IdeaForm does for you"
                   : current === "category"
-                    ? "Category guides the extraction"
+                    ? guided
+                      ? "Shapes everything IdeaForm writes"
+                      : "Category guides the extraction"
                     : current === "describe"
                       ? guided
                         ? "IdeaForm fills in the details"
@@ -352,7 +354,9 @@ export default function NewProjectPage() {
               {current === "expertise"
                 ? "Choose how you want to work. You can switch later on the project's understanding page."
                 : current === "category"
-                  ? "The category decides which questions matter. You can change it later."
+                  ? guided
+                    ? "Choose the closest match. IdeaForm keeps your choice and writes the requirements and plan to fit it."
+                    : "The category decides which questions matter, and IdeaForm keeps your choice."
                   : current === "describe"
                     ? guided
                       ? "One sentence is enough to start. Improve prompt turns it into a full description you can check, and IdeaForm decides whatever is still open."
@@ -393,7 +397,7 @@ export default function NewProjectPage() {
                         <span
                           className={cn(
                             "grid size-9 place-items-center rounded-lg",
-                            selected ? "bg-primary-solid text-on-primary" : "bg-surface-soft text-primary",
+                            selected ? "bg-cyan-deep text-white" : "bg-surface-soft text-primary",
                           )}
                         >
                           <Icon className="size-4.5" />
@@ -417,7 +421,7 @@ export default function NewProjectPage() {
               </div>
             )}
 
-            {/* ---- Category (technical) ---- */}
+            {/* ---- Category ---- */}
             {current === "category" && (
               <div
                 role="radiogroup"
@@ -446,7 +450,7 @@ export default function NewProjectPage() {
                         <span
                           className={cn(
                             "grid size-9 place-items-center rounded-lg",
-                            selected ? "bg-primary-solid text-on-primary" : "bg-surface-soft text-primary",
+                            selected ? "bg-cyan-deep text-white" : "bg-surface-soft text-primary",
                           )}
                         >
                           <Icon className="size-4.5" />
@@ -499,7 +503,7 @@ export default function NewProjectPage() {
                       maxLength={200}
                       onChange={(event) => setTitle(event.target.value)}
                       placeholder="e.g. Tutor Match — campus tutoring marketplace"
-                      className="h-11 w-full rounded-lg border border-line bg-surface px-3.5 pr-10 text-[14px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
+                      className="h-11 w-full rounded-lg border border-line bg-surface px-3.5 pr-10 text-[14px] text-ink outline-none transition-colors placeholder:text-muted focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
                     />
                     {title.trim().length >= 3 && (
                       <CheckCircle2 className="absolute right-3 size-4 text-success" />
@@ -516,7 +520,7 @@ export default function NewProjectPage() {
                       Where are you based? <span className="font-normal text-muted">(optional)</span>
                     </span>
                     <span className="text-[12px] font-normal text-muted">
-                      {category === "business" || guided
+                      {category === "business"
                         ? "Finds incubators, grants and local rules for your launch plan"
                         : "Used for local market and compliance research"}
                     </span>
@@ -528,7 +532,7 @@ export default function NewProjectPage() {
                     autoComplete="address-level2"
                     onChange={(event) => setLocation(event.target.value)}
                     placeholder="City and country, e.g. Lahore, Pakistan"
-                    className="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-[14px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
+                    className="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-[14px] text-ink outline-none transition-colors placeholder:text-muted focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
                   />
                 </div>
 
@@ -565,7 +569,7 @@ export default function NewProjectPage() {
                         ? "e.g. An app where university students can find and book affordable tutors near campus."
                         : "Describe your customer's current alternative, pain point, and core mechanism…"
                     }
-                    className="w-full resize-none rounded-lg border border-line bg-surface p-3.5 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
+                    className="w-full resize-none rounded-lg border border-line bg-surface p-3.5 text-[14px] leading-relaxed text-ink outline-none transition-colors placeholder:text-muted focus:border-primary/60 focus:ring-4 focus:ring-primary/10"
                   />
                   {idea.trim().length > 0 && idea.trim().length < 20 && (
                     <p className="flex items-center gap-1.5 text-[12px] text-warning">
@@ -704,6 +708,7 @@ export default function NewProjectPage() {
                       ? [
                           { label: "Name", value: title.trim() || "Named by IdeaForm", step: "describe" },
                           { label: "Location", value: location.trim() || "Not given", step: "describe" },
+                          { label: "Category", value: category ?? "—", step: "category" },
                           { label: "Mode", value: "IdeaForm decides the details", step: "expertise" },
                         ]
                       : [
@@ -830,7 +835,7 @@ export default function NewProjectPage() {
                 <h2 className="t-title text-ink">What IdeaForm decides for you</h2>
               </div>
               <p className="mb-3 text-[12px] leading-snug text-muted">
-                You only describe the idea. Everything below is decided and kept up to date by
+                You choose the category and describe the idea. Everything below is decided and kept up to date by
                 IdeaForm, and each choice is listed on the understanding page.
               </p>
               <ul className="flex flex-col gap-2">

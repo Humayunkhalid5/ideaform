@@ -6,7 +6,7 @@ bounded to keep every call inside the Groq free tier (8k tokens per minute per m
 
 from __future__ import annotations
 
-PROMPT_VERSION = "blueprint/v2"
+PROMPT_VERSION = "blueprint/v3"
 
 COMMON_RULES = """You are part of Ideaform, an evidence-based project analysis system that turns a
 validated idea into a development-ready blueprint.

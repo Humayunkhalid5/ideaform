@@ -25,6 +25,7 @@ from app.schemas.blueprint import (
     Workspace,
 )
 from app.services.blueprint import prompts, render
+from app.services.category_focus import blueprint_focus
 from app.services.llm import ChatMessage, generate_json
 from app.services.llm.base import LLMProvider, LLMResult, LLMTier
 
@@ -92,6 +93,7 @@ class Upstream:
 class Context:
     title: str
     idea: str  # the IDEA block
+    category: str | None = None  # shapes every section (services/category_focus.py)
     evaluation: str | None = None  # the EVALUATION block, when the version was evaluated
     references: list[dict] = field(default_factory=list)  # id, title, url, content
     requirements: list[dict] = field(default_factory=list)  # kind, priority, text (stored rows)
@@ -266,8 +268,11 @@ def generate_section(
     if instructions and instructions.strip():
         parts.append(prompts.INSTRUCTIONS_NOTE.format(instructions=instructions.strip()[:2_000]))
 
+    # the launch plan's own task already is the business view
+    focus = blueprint_focus(ctx.category) if artifact_type != "launch_plan" else ""
     messages = [
-        ChatMessage.system(prompts.COMMON_RULES + "\n\n" + prompts.TASKS[artifact_type]),
+        ChatMessage.system("\n\n".join(
+            x for x in (prompts.COMMON_RULES, prompts.TASKS[artifact_type], focus) if x)),
         ChatMessage.user("\n\n".join(parts)),
     ]
     result, call = generate_json(

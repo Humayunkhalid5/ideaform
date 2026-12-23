@@ -53,6 +53,17 @@ def classify_idea(idea_text: str) -> tuple[IdeaClassification, LLMResult]:
     )
 
 
+def chosen_classification(category: str) -> IdeaClassification:
+    """The user's own choice in the classifier's shape: certain, and no model call."""
+    return IdeaClassification(category=category, confidence="high", rationale="Chosen by the user.")
+
+
+def with_category(structured: dict, category: str) -> dict:
+    """The structured idea after the user chose this category (a new dict, so JSONB is saved)."""
+    return {**structured, "category": category,
+            "classification": chosen_classification(category).model_dump()}
+
+
 def extract_idea(idea_text: str, category: str) -> tuple[StructuredIdea, LLMResult]:
     return generate_json(
         get_llm(),

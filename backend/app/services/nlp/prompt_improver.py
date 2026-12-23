@@ -15,6 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.services.category_focus import spec_focus
 from app.services.llm import ChatMessage, generate_json, get_llm
 from app.services.llm.base import LLMResult, LLMTier
 from app.services.nlp.provenance import (
@@ -230,7 +231,8 @@ def improve_prompt(
     draft, result = generate_json(
         get_llm(),
         [
-            ChatMessage.system(f"{TASK}\n\n{AUDIENCE.get(expertise, AUDIENCE['technical'])}"),
+            ChatMessage.system("\n\n".join(x for x in (
+                TASK, AUDIENCE.get(expertise, AUDIENCE["technical"]), spec_focus(category)) if x)),
             ChatMessage.user("\n\n".join(facts)),
         ],
         PromptDraft,

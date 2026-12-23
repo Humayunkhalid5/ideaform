@@ -7,7 +7,7 @@ What changed after Phase 5, why, and where it lives in the code. Read with `AI_D
 
 | | Non-technical (`non_technical`) | Technical (`technical`, default) |
 | --- | --- | --- |
-| New project | Background, describe, review (3 steps). Name optional. | Background, category, describe, depth, review. |
+| New project | Background, category, describe, review (4 steps). Name optional. | Background, category, describe, depth, review. |
 | Requirements | IdeaForm writes them all (`services/nlp/autocomplete.py`) and confirms them. | Extracted from the user's words; the user confirms or edits each one. |
 | Research findings | Added to the requirements automatically. | Shown as suggestions with their source; the user adds, edits or dismisses each. |
 | Improvement plan | Applied automatically during the full analysis (§3). | The user reviews one consolidated plan, edits or leaves parts out, applies it. |
@@ -22,6 +22,13 @@ improved brief from earlier rounds (`current_spec`), RAG passages for the idea, 
 location. The brief replaces `idea_text`; the founder's words stay in
 `structured_idea.user_text`. A row is labelled "from your words" only when the founder's
 text carries most of its key words (`pipeline._stated_in`).
+
+**The chosen category is kept (both kinds of user).** `projects.category_chosen` (migration `0017`)
+records that the user picked the category, at creation or later through `PATCH /projects/{id}`.
+Understanding then uses it and makes no classification call, also in every improvement round and
+update. A project created without a category (API only) is still classified from the user's words.
+`services/category_focus.py` says what each category asks for: the specification, Improve prompt and
+every blueprint section read it, and Business adds the startup launch plan.
 
 ### Improve prompt (both kinds of user)
 

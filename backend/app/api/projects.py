@@ -29,6 +29,7 @@ from app.schemas.project import (
 )
 from app.services.llm.base import LLMError
 from app.services.nlp.autocomplete import derive_title
+from app.services.nlp.extraction import with_category
 from app.services.quota import ensure_within_quota
 
 logger = logging.getLogger(__name__)
@@ -172,7 +173,9 @@ def create_project(
     project = Project(
         user_id=current_user.id,
         title=title,
+        # without a choice this is a placeholder until understanding classifies the idea
         category=payload.category or "software",
+        category_chosen=payload.category is not None,
         # a non-technical user is not asked how deep to go: IdeaForm does everything
         help_level="everything" if payload.expertise == "non_technical" else payload.help_level,
         expertise=payload.expertise,
@@ -208,8 +211,13 @@ def update_project(
     spec_fields = {k for k in ("location", "category") if k in values and values[k] != getattr(project, k)}
     for field, value in values.items():
         setattr(project, field, value)
+    version = current_version(db, project) if spec_fields or "category" in values else None
+    if "category" in values:
+        project.category_chosen = True
+        if version is not None and version.structured_idea is not None:
+            # what was understood carries the category to retrieval and the prompts
+            version.structured_idea = with_category(version.structured_idea, project.category)
     if spec_fields:  # the launch plan and the evaluation depend on these
-        version = current_version(db, project)
         if version is not None:
             mark_spec_changed(version)
     db.commit()
